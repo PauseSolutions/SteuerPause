@@ -125,8 +125,8 @@ function EntryDialog({ init, projects, onClose, onSave, onDelete, pending, error
       const work = segs.reduce((sum, sg) => sum + (sg.to - sg.from), 0);
       const valid = segs.reduce((sum, sg) => sum + (sg.gapAfter >= 15 ? sg.gapAfter : 0), 0);
       const need = work > 540 ? 45 : work > 360 ? 30 : 0;
-      if (issues.length === 0 && valid < need) notes.push(`Bei ${hmm(work)} Std. Arbeitszeit sind mindestens ${need} Minuten Pause vorgeschrieben (eingetragen: ${valid}). Du kannst speichern, der Chef sieht den Hinweis.`);
-      if (issues.length === 0 && work > 600) notes.push(`Mehr als 10 Stunden Arbeitszeit am Tag (${hmm(work)} Std.) – das ist gesetzlich nicht zulässig. Du kannst speichern, der Chef sieht den Hinweis.`);
+      if (issues.length === 0 && valid < need) notes.push(`Bei ${hmm(work)} Std. Arbeitszeit sind mindestens ${need} Minuten Pause vorgeschrieben (eingetragen: ${valid}). Du kannst speichern, deine Vorgesetzten sehen den Hinweis.`);
+      if (issues.length === 0 && work > 600) notes.push(`Mehr als 10 Stunden Arbeitszeit am Tag (${hmm(work)} Std.) – das ist gesetzlich nicht zulässig. Du kannst speichern, deine Vorgesetzten sehen den Hinweis.`);
     }
   }
   const segTxt = segs.map((sg) => `${fromMin(sg.from)}–${fromMin(sg.to)}`).join(' und ');
