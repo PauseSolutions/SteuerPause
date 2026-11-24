@@ -1,0 +1,66 @@
+import { existsSync } from 'node:fs';
+import cookie from '@fastify/cookie';
+import helmet from '@fastify/helmet';
+import rateLimit from '@fastify/rate-limit';
+import fastifyStatic from '@fastify/static';
+import Fastify from 'fastify';
+import { ZodError } from 'zod';
+import { config } from './config.js';
+import type { Db } from './db/index.js';
+import { COOKIE, userFromToken } from './lib/auth.js';
+import { HttpError } from './lib/http.js';
+import { absenceRoutes } from './routes/absences.js';
+import { authRoutes } from './routes/auth.js';
+import { holidayRoutes } from './routes/holidays.js';
+import { projectRoutes } from './routes/projects.js';
+import { reportRoutes } from './routes/reports.js';
+import { timeRoutes } from './routes/time.js';
+import { userRoutes } from './routes/users.js';
+
+export async function buildApp(db: Db, opts: { logger?: boolean } = {}) {
+  const app = Fastify({ logger: opts.logger ?? false, trustProxy: true });
+
+  await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'"], imgSrc: ["'self'", 'data:'] } } });
+  await app.register(cookie);
+  await app.register(rateLimit, { global: false });
+
+  app.decorateRequest('user', null);
+  app.addHook('onRequest', async (req) => {
+    req.user = await userFromToken(db, req.cookies[COOKIE]);
+  });
+
+  app.setErrorHandler((err: Error & { statusCode?: number }, req, reply) => {
+    if (err instanceof ZodError) {
+      const first = err.issues[0];
+      return reply.code(400).send({ error: `${first?.path.join('.') || 'Eingabe'}: ${first?.message ?? 'ungültig'}` });
+    }
+    if (err instanceof HttpError) return reply.code(err.status).send({ error: err.message });
+    if (err.statusCode && err.statusCode < 500) return reply.code(err.statusCode).send({ error: err.message });
+    req.log.error(err);
+    return reply.code(500).send({ error: 'Interner Fehler' });
+  });
+
+  await app.register(
+    async (api) => {
+      api.get('/health', async () => ({ ok: true }));
+      await api.register(authRoutes(db));
+      await api.register(userRoutes(db));
+      await api.register(projectRoutes(db));
+      await api.register(timeRoutes(db));
+      await api.register(absenceRoutes(db));
+      await api.register(holidayRoutes(db));
+      await api.register(reportRoutes(db));
+    },
+    { prefix: '/api' },
+  );
+
+  // Produktion: gebautes Frontend ausliefern (SPA-Fallback)
+  if (existsSync(config.webDist)) {
+    await app.register(fastifyStatic, { root: config.webDist });
+    app.setNotFoundHandler((req, reply) => {
+      if (req.url.startsWith('/api/')) return reply.code(404).send({ error: 'Nicht gefunden' });
+      return reply.sendFile('index.html');
+    });
+  }
+  return app;
+}

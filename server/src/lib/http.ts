@@ -1,0 +1,16 @@
+import { z } from 'zod';
+
+export class HttpError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Datum im Format JJJJ-MM-TT erwartet');
+export const uuid = z.string().uuid();
+
+/** Boolean aus Query-String ("true"/"false"); z.coerce.boolean() würde "false" zu true machen */
+export const queryBool = z.enum(['true', 'false', '1', '0']).transform((v) => v === 'true' || v === '1');

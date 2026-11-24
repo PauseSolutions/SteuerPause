@@ -1,0 +1,12 @@
+# Lokales PostgreSQL für den Produktionsmodus:  docker compose up -d db
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: zeit
+      POSTGRES_PASSWORD: zeit
+      POSTGRES_DB: zeit
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+volumes:
+  pgdata:

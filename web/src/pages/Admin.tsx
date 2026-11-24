@@ -1,0 +1,255 @@
+import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { api, dateDE, eur, roleLabel, type Balance, type Customer, type Holiday, type Me, type Project, type Role, type User } from '../api';
+import { Card, ErrorMsg, Field, formData, post, useApiMutation } from '../ui';
+import { YearPicker } from './Absences';
+
+interface StateInfo { code: string; name: string }
+const cents = (v: string | undefined) => (v ? Math.round(parseFloat(v.replace(',', '.')) * 100) : null);
+
+export function AdminPage({ me }: { me: Me }) {
+  const [tab, setTab] = useState<'users' | 'projects' | 'holidays'>('users');
+  return (
+    <>
+      <div className="tabs">
+        <button className={tab === 'users' ? 'on' : ''} onClick={() => setTab('users')}>Benutzer</button>
+        <button className={tab === 'projects' ? 'on' : ''} onClick={() => setTab('projects')}>Kunden &amp; Projekte</button>
+        <button className={tab === 'holidays' ? 'on' : ''} onClick={() => setTab('holidays')}>Feiertage</button>
+      </div>
+      {tab === 'users' && <Users me={me} />}
+      {tab === 'projects' && <Projects />}
+      {tab === 'holidays' && <Holidays />}
+    </>
+  );
+}
+
+function StateSelect({ name, defaultValue, value, onChange }: { name?: string; defaultValue?: string; value?: string; onChange?: (v: string) => void }) {
+  const states = useQuery({ queryKey: ['states'], queryFn: () => api<StateInfo[]>('/states'), staleTime: Infinity });
+  return (
+    <select name={name} {...(onChange ? { value, onChange: (e: React.ChangeEvent<HTMLSelectElement>) => onChange(e.target.value) } : { defaultValue })}>
+      {states.data?.map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
+    </select>
+  );
+}
+
+function Users({ me }: { me: Me }) {
+  const users = useQuery({ queryKey: ['users'], queryFn: () => api<User[]>('/users') });
+  const [editId, setEditId] = useState<string | 'new' | null>(null);
+  const edit = users.data?.find((u) => u.id === editId);
+  const save = useApiMutation(
+    (v: { id?: string; body: Record<string, unknown> }) => (v.id ? api(`/users/${v.id}`, { method: 'PATCH', body: v.body }) : post('/users', v.body)),
+    [['users']],
+    () => setEditId(null),
+  );
+  return (
+    <>
+      <Card title="Benutzer" actions={<button className="btn primary" onClick={() => setEditId('new')}>Neuer Benutzer</button>}>
+        <table>
+          <thead><tr><th>Name</th><th>E-Mail</th><th>Rolle</th><th>Bundesland</th><th className="num">Std./Woche</th><th /></tr></thead>
+          <tbody>
+            {users.data?.map((u) => (
+              <tr key={u.id} className={u.active ? '' : 'inactive'}>
+                <td>{u.name}{!u.active && <span className="badge cancelled">inaktiv</span>}</td>
+                <td>{u.email}</td><td>{roleLabel[u.role]}</td><td>{u.state}</td><td className="num">{u.weeklyHours}</td>
+                <td><button className="link" onClick={() => setEditId(u.id)}>Bearbeiten</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Card>
+      {editId && (
+        <Card title={edit ? `${edit.name} bearbeiten` : 'Neuer Benutzer'}>
+          <form
+            key={editId}
+            className="form two"
+            onSubmit={(e) => {
+              const f = formData(e);
+              save.mutate({
+                id: edit?.id,
+                body: {
+                  name: f.name, email: f.email, role: f.role, state: f.state, weeklyHours: Number(f.weeklyHours),
+                  employmentStart: f.employmentStart || null,
+                  ...(edit ? { active: f.active === 'on' } : {}),
+                  ...(f.password ? { password: f.password } : {}),
+                },
+              });
+            }}
+          >
+            <Field label="Name"><input name="name" required defaultValue={edit?.name} /></Field>
+            <Field label="E-Mail"><input name="email" type="email" required defaultValue={edit?.email} /></Field>
+            <Field label="Rolle">
+              <select name="role" defaultValue={edit?.role ?? 'employee'}>
+                {(Object.keys(roleLabel) as Role[]).map((r) => <option key={r} value={r}>{roleLabel[r]}</option>)}
+              </select>
+            </Field>
+            <Field label="Bundesland (Feiertage)"><StateSelect name="state" defaultValue={edit?.state ?? 'NW'} /></Field>
+            <Field label="Wochenstunden"><input name="weeklyHours" type="number" step="0.5" min="0" max="80" required defaultValue={edit?.weeklyHours ?? 40} /></Field>
+            <Field label="Eintrittsdatum"><input name="employmentStart" type="date" defaultValue={edit?.employmentStart ?? ''} /></Field>
+            <Field label={edit ? 'Neues Passwort (leer = unverändert)' : 'Passwort (min. 10 Zeichen)'}>
+              <input name="password" type="password" minLength={10} required={!edit} autoComplete="new-password" />
+            </Field>
+            {edit && <label className="check"><input type="checkbox" name="active" defaultChecked={edit.active} disabled={edit.id === me.id} /> aktiv</label>}
+            <div className="row full">
+              <button className="btn primary">Speichern</button>
+              <button type="button" className="btn" onClick={() => setEditId(null)}>Abbrechen</button>
+            </div>
+            <ErrorMsg error={save.error} />
+          </form>
+          {edit && <Entitlements user={edit} />}
+        </Card>
+      )}
+    </>
+  );
+}
+
+function Entitlements({ user }: { user: User }) {
+  const [year, setYear] = useState(new Date().getFullYear());
+  const bal = useQuery({ queryKey: ['balance', year, user.id], queryFn: () => api<Balance>(`/absences/balance?year=${year}&userId=${user.id}`) });
+  const save = useApiMutation((v: { days: number; carryover: number }) => api(`/users/${user.id}/entitlements/${year}`, { method: 'PUT', body: v }), [['balance']]);
+  return (
+    <div className="sub">
+      <h3>Urlaubsanspruch</h3>
+      <YearPicker year={year} setYear={setYear} />
+      <form key={`${user.id}-${year}-${bal.data?.entitlement}-${bal.data?.carryover}`} className="row wrap" onSubmit={(e) => { const f = formData(e); save.mutate({ days: Number(f.days), carryover: Number(f.carryover) }); }}>
+        <Field label="Tage"><input name="days" type="number" step="0.5" min="0" defaultValue={bal.data?.entitlement ?? 30} /></Field>
+        <Field label="Resturlaub Vorjahr"><input name="carryover" type="number" step="0.5" min="0" defaultValue={bal.data?.carryover ?? 0} /></Field>
+        <button className="btn">Speichern</button>
+        <span className="muted">genommen {bal.data?.taken ?? 0} · beantragt {bal.data?.pending ?? 0} · übrig {bal.data?.remaining ?? 0}</span>
+      </form>
+      <ErrorMsg error={save.error} />
+    </div>
+  );
+}
+
+function Projects() {
+  const customers = useQuery({ queryKey: ['customers'], queryFn: () => api<Customer[]>('/customers') });
+  const projects = useQuery({ queryKey: ['projects'], queryFn: () => api<Project[]>('/projects') });
+  const users = useQuery({ queryKey: ['users'], queryFn: () => api<User[]>('/users') });
+  const [rateFor, setRateFor] = useState<Project | null>(null);
+  const keys = [['customers'], ['projects']];
+  const addCustomer = useApiMutation((v: object) => post('/customers', v), keys);
+  const addProject = useApiMutation((v: object) => post('/projects', v), keys);
+  const patchCustomer = useApiMutation((v: { id: string; body: object }) => api(`/customers/${v.id}`, { method: 'PATCH', body: v.body }), keys);
+  const patchProject = useApiMutation((v: { id: string; body: object }) => api(`/projects/${v.id}`, { method: 'PATCH', body: v.body }), keys);
+
+  return (
+    <>
+      <Card title="Kunden">
+        <form className="row wrap" onSubmit={(e) => { const f = formData(e); addCustomer.mutate({ name: f.name, number: f.number || null, hourlyRateCents: cents(f.rate) ?? 0 }); e.currentTarget.reset(); }}>
+          <input name="name" placeholder="Name" required className="grow" />
+          <input name="number" placeholder="Kundennr." size={10} />
+          <input name="rate" placeholder="Stundensatz €" size={10} inputMode="decimal" />
+          <button className="btn primary">Kunde anlegen</button>
+        </form>
+        <ErrorMsg error={addCustomer.error ?? patchCustomer.error} />
+        <table>
+          <thead><tr><th>Kunde</th><th>Nr.</th><th className="num">Stundensatz</th><th /></tr></thead>
+          <tbody>
+            {customers.data?.map((c) => (
+              <tr key={c.id} className={c.active ? '' : 'inactive'}>
+                <td>{c.name}</td><td>{c.number}</td>
+                <td className="num">
+                  <input className="inline" defaultValue={(c.hourlyRateCents / 100).toFixed(2).replace('.', ',')} size={8}
+                    onBlur={(e) => { const v = cents(e.target.value); if (v !== null && v !== c.hourlyRateCents) patchCustomer.mutate({ id: c.id, body: { hourlyRateCents: v } }); }} /> €/h
+                </td>
+                <td><button className="link" onClick={() => patchCustomer.mutate({ id: c.id, body: { active: !c.active } })}>{c.active ? 'Archivieren' : 'Reaktivieren'}</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Card>
+
+      <Card title="Projekte">
+        <form className="row wrap" onSubmit={(e) => { const f = formData(e); addProject.mutate({ customerId: f.customerId, name: f.name, hourlyRateCents: cents(f.rate), billable: f.billable === 'on' }); e.currentTarget.reset(); }}>
+          <select name="customerId" required defaultValue="">
+            <option value="" disabled>Kunde …</option>
+            {customers.data?.filter((c) => c.active).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+          <input name="name" placeholder="Projektname" required className="grow" />
+          <input name="rate" placeholder="Satz € (leer = Kunde)" size={14} inputMode="decimal" />
+          <label className="check"><input type="checkbox" name="billable" defaultChecked /> abrechenbar</label>
+          <button className="btn primary">Projekt anlegen</button>
+        </form>
+        <ErrorMsg error={addProject.error ?? patchProject.error} />
+        <table>
+          <thead><tr><th>Projekt</th><th>Kunde</th><th className="num">Satz</th><th>Abr.</th><th /></tr></thead>
+          <tbody>
+            {projects.data?.map((p) => (
+              <tr key={p.id} className={p.active ? '' : 'inactive'}>
+                <td>{p.name}</td><td>{p.customerName}</td>
+                <td className="num">{p.hourlyRateCents != null ? eur(p.hourlyRateCents) : <span className="muted">{eur(p.customerRateCents ?? 0)} (Kunde)</span>}</td>
+                <td>{p.billable ? 'ja' : 'nein'}</td>
+                <td className="nowrap">
+                  <button className="link" onClick={() => setRateFor(p)}>Mitarbeitersätze</button>{' '}
+                  <button className="link" onClick={() => patchProject.mutate({ id: p.id, body: { active: !p.active } })}>{p.active ? 'Archivieren' : 'Reaktivieren'}</button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Card>
+      {rateFor && <UserRates project={rateFor} users={users.data ?? []} close={() => setRateFor(null)} />}
+    </>
+  );
+}
+
+function UserRates({ project, users, close }: { project: Project; users: User[]; close: () => void }) {
+  const rates = useQuery({ queryKey: ['rates', project.id], queryFn: () => api<{ userId: string; rateCents: number }[]>(`/projects/${project.id}/rates`) });
+  const set = useApiMutation((v: { userId: string; rateCents: number }) => api(`/projects/${project.id}/rates/${v.userId}`, { method: 'PUT', body: { rateCents: v.rateCents } }), [['rates']]);
+  const del = useApiMutation((userId: string) => api(`/projects/${project.id}/rates/${userId}`, { method: 'DELETE' }), [['rates']]);
+  return (
+    <Card title={`Mitarbeitersätze – ${project.customerName} › ${project.name}`} actions={<button className="btn" onClick={close}>Schließen</button>}>
+      <p className="muted">Überschreibt den Projekt- bzw. Kundensatz für neue Zeiteinträge. Bestehende Einträge behalten ihren Satz.</p>
+      <table>
+        <tbody>
+          {users.filter((u) => u.active).map((u) => {
+            const r = rates.data?.find((x) => x.userId === u.id);
+            return (
+              <tr key={u.id}>
+                <td>{u.name}</td>
+                <td className="num">
+                  <input key={r?.rateCents ?? 'none'} className="inline" size={8} placeholder="–" defaultValue={r ? (r.rateCents / 100).toFixed(2).replace('.', ',') : ''}
+                    onBlur={(e) => { const v = cents(e.target.value); if (v === null) { if (r) del.mutate(u.id); } else if (v !== r?.rateCents) set.mutate({ userId: u.id, rateCents: v }); }} /> €/h
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <ErrorMsg error={set.error ?? del.error} />
+    </Card>
+  );
+}
+
+function Holidays() {
+  const [year, setYear] = useState(new Date().getFullYear());
+  const [state, setState] = useState('NW');
+  const list = useQuery({ queryKey: ['holidays', year, state, 'admin'], queryFn: () => api<Holiday[]>(`/holidays?year=${year}&state=${state}`) });
+  const add = useApiMutation((v: object) => post('/holidays/company', v), [['holidays'], ['preview']]);
+  const del = useApiMutation((id: string) => api(`/holidays/company/${id}`, { method: 'DELETE' }), [['holidays'], ['preview']]);
+  return (
+    <>
+      <Card title="Feiertage" actions={<div className="row"><StateSelect value={state} onChange={setState} /><YearPicker year={year} setYear={setYear} /></div>}>
+        <table>
+          <tbody>
+            {list.data?.map((h) => (
+              <tr key={h.date + h.name}>
+                <td>{dateDE(h.date)}</td><td>{h.name}</td>
+                <td>{h.kind === 'company' ? <><span className="badge pending">betrieblich</span> <button className="link danger" onClick={() => del.mutate(h.id!)}>Entfernen</button></> : <span className="muted">gesetzlich</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="muted small">Regional begrenzte Feiertage (z. B. Mariä Himmelfahrt in Teilen Bayerns, Augsburger Friedensfest) sind nicht enthalten – dafür bitte betriebliche freie Tage nutzen.</p>
+      </Card>
+      <Card title="Betrieblichen freien Tag eintragen (gilt für alle, z. B. Brückentag)">
+        <form className="row wrap" onSubmit={(e) => { const f = formData(e); add.mutate({ date: f.date, name: f.name }); e.currentTarget.reset(); }}>
+          <input name="date" type="date" required />
+          <input name="name" placeholder="Bezeichnung, z. B. Brückentag" required className="grow" />
+          <button className="btn primary">Hinzufügen</button>
+        </form>
+        <ErrorMsg error={add.error ?? del.error} />
+      </Card>
+    </>
+  );
+}
