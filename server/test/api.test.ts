@@ -1135,9 +1135,9 @@ describe('Urlaubsanspruch: neue Jahre automatisch, Resturlaub wird übernommen',
     // Zwei Jahre weiter: Kette
     const later = (await app.inject({ url: `/api/absences/balance?year=${y + 2}&userId=${u.id}`, headers: chef })).json();
     expect(later).toMatchObject({ entitlement: 30, carryover: 60 });
-    // Liste enthält das Folgejahr als „auto“
+    // Die Liste zeigt nur bis zum laufenden Jahr, keine zukünftigen Jahre
     const list = (await app.inject({ url: `/api/users/${u.id}/entitlements`, headers: chef })).json();
-    expect(list.find((e: { year: number }) => e.year === y + 1)).toMatchObject({ auto: true, days: 30, carryover: 30 });
+    expect(list.every((e: { year: number }) => e.year <= y)).toBe(true);
     // Manuell festgelegtes Jahr gewinnt
     await app.inject({ method: 'PUT', url: `/api/users/${u.id}/entitlements/${y + 1}`, headers: chef, payload: { days: 28, carryover: 5 } });
     expect((await app.inject({ url: `/api/absences/balance?year=${y + 1}&userId=${u.id}`, headers: chef })).json()).toMatchObject({ entitlement: 28, carryover: 5 });

@@ -210,11 +210,11 @@ export function userRoutes(db: Db) {
       const { id } = z.object({ id: uuid }).parse(req.params);
       if (id !== req.user!.id && !isPrivileged(req.user!)) throw new HttpError(403, 'Keine Berechtigung');
       const rows = await db.select().from(vacationEntitlements).where(eq(vacationEntitlements.userId, id)).orderBy(vacationEntitlements.year);
-      // Fehlende Jahre bis nächstes Jahr werden automatisch fortgeschrieben (auto = true, nicht gespeichert)
+      // Fehlende Jahre bis zum laufenden Jahr werden automatisch fortgeschrieben (auto = true, nicht gespeichert)
       const out: (typeof rows[number] & { auto: boolean })[] = rows.map((r) => ({ ...r, auto: false }));
       const first = rows[0]?.year;
       if (first != null) {
-        const last = Number(localDate(new Date(), config.timezone).slice(0, 4)) + 1;
+        const last = Number(localDate(new Date(), config.timezone).slice(0, 4)); // nur bis zum laufenden Jahr listen; spätere Jahre rechnen bei Bedarf
         for (let y = first + 1; y <= last; y++) {
           if (rows.some((r) => r.year === y)) continue;
           const e = await resolveEntitlement(db, id, y);
