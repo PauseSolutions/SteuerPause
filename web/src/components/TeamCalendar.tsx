@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Users } from 'lucide-react';
 import { useState } from 'react';
-import { absenceBadge, api, localISODate, typeLabel, type Absence, type Holiday, type Me, type User } from '../api';
+import { absenceBadge, api, isoWeekday, localISODate, typeLabel, workdaysOn, type Absence, type Holiday, type Me, type User, type UserWorkdays } from '../api';
 import { Card } from '../ui';
 
 const dayNames = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
@@ -20,6 +20,8 @@ export function TeamCalendar({ me }: { me: Me }) {
 
   const team = useQuery({ queryKey: ['team', y, m], queryFn: () => api<Absence[]>(`/absences/team?from=${id(1)}&to=${id(last)}`) });
   const users = useQuery({ queryKey: ['users'], queryFn: () => api<Pick<User, 'id' | 'name' | 'active'>[]>('/users') });
+  const wdQ = useQuery({ queryKey: ['workdays'], queryFn: () => api<UserWorkdays[]>('/users/workdays'), staleTime: 60_000 });
+  const wdBy = new Map((wdQ.data ?? []).map((w) => [w.userId, w]));
   const holidays = useQuery({ queryKey: ['holidays', y, me.state], queryFn: () => api<Holiday[]>(`/holidays?year=${y}&state=${me.state}`) });
   const hol = new Map((holidays.data ?? []).map((h) => [h.date, h.name]));
   const rows = (users.data ?? []).filter((u) => u.active);
@@ -55,9 +57,11 @@ export function TeamCalendar({ me }: { me: Me }) {
                   const d = id(i + 1);
                   const a = (team.data ?? []).find((x) => x.userId === u.id && x.startDate <= d && x.endDate >= d);
                   const wd = new Date(y, m, i + 1).getDay();
-                  const needAU = !!a?.sickNote?.required && !a.sickNote.confirmed;
-                  const title = a ? `${a.type === 'other' && a.userId !== me.id && me.role !== 'chef' ? 'Abwesend' : typeLabel[a.type]} (${absenceBadge(a).label})` : hol.get(d);
-                  return <td key={i} className={`${wd === 0 || wd === 6 ? 'we' : ''} ${hol.has(d) ? 'hol' : ''} ${d === today ? 'today' : ''} ${a ? `abs ${a.type} ${a.status}` : ''} ${needAU ? 'need' : ''}`} title={title}>{needAU ? '!' : ''}</td>;
+                  // Teilzeit: Wochentage, an denen die Person nicht arbeitet (Mo–Fr), sind „frei“ – keine Abwesenheit
+                  const off = wd !== 0 && wd !== 6 && !workdaysOn(wdBy.get(u.id), d).has(isoWeekday(new Date(y, m, i + 1)));
+                  const needAU = !off && !!a?.sickNote?.required && !a.sickNote.confirmed;
+                  const title = off ? 'arbeitet nicht (Teilzeit)' : a ? `${a.type === 'other' && a.userId !== me.id && me.role !== 'chef' ? 'Abwesend' : typeLabel[a.type]} (${absenceBadge(a).label})` : hol.get(d);
+                  return <td key={i} className={`${wd === 0 || wd === 6 ? 'we' : ''} ${hol.has(d) ? 'hol' : ''} ${d === today ? 'today' : ''} ${off ? 'off' : a ? `abs ${a.type} ${a.status}` : ''} ${needAU ? 'need' : ''}`} title={title}>{needAU ? '!' : ''}</td>;
                 })}
               </tr>
             ))}
@@ -66,7 +70,7 @@ export function TeamCalendar({ me }: { me: Me }) {
         </table>
       </div>
       <p className="muted small">
-        <span className="legend abs vacation approved" /> Urlaub <span className="legend abs vacation pending" /> beantragt <span className="legend abs sick approved" /> {me.role === 'chef' ? 'krank / abwesend' : 'abwesend'} <span className="legend hol" /> Feiertag{me.role === 'chef' && <> · <strong className="neg">!</strong> AU ausstehend</>}
+        <span className="legend abs vacation approved" /> Urlaub <span className="legend abs vacation pending" /> beantragt <span className="legend abs sick approved" /> {me.role === 'chef' ? 'krank / abwesend' : 'abwesend'} <span className="legend hol" /> Feiertag{[...wdBy.values()].some((w) => w.schedule.some((s) => s.workdays !== '12345')) && <> <span className="legend off" /> arbeitet nicht (Teilzeit)</>}{me.role === 'chef' && <> · <strong className="neg">!</strong> AU ausstehend</>}
       </p>
     </Card>
   );

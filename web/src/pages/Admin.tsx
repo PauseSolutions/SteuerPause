@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { CircleAlert, CircleCheck, FolderKanban, Info, Pencil, Plus, RefreshCw, Trash2, UserPlus, Plug } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { api, dateTimeDE, hoursLabel, localISODate, roleLabel, type Balance, type Entitlement, type Holiday, type Me, type Project, type Role, type Schedule, type Settings, type User } from '../api';
+import { api, dateTimeDE, DEFAULT_WORKDAYS, hoursLabel, isPartTime, parseWorkdays, WEEKDAY_SHORT, workdaysLabel, localISODate, roleLabel, type Balance, type Entitlement, type Holiday, type Me, type Project, type Role, type Schedule, type Settings, type User } from '../api';
 import { Card, ConfirmDialog, DateField, ErrorMsg, Field, SaveBar, formData, post, useApiMutation } from '../ui';
 import { YearPicker } from './Absences';
 
@@ -55,7 +55,7 @@ function Users({ me }: { me: Me }) {
               <div className="who"><strong>{u.name}{u.id === me.id && <span className="muted"> (du)</span>}</strong><span>{u.email}</span></div>
               <span className={`badge ${u.role === 'chef' ? 'brand' : ''}`}>{roleLabel[u.role]}</span>
               {!u.active && <span className="badge cancelled">inaktiv</span>}
-              <span className="muted small" style={{ minWidth: '12rem' }}>{u.state ? stateName(u.state) : `${stateName(u.effectiveState)} (Firma)`} · {hoursLabel(u)}</span>
+              <span className="muted small" style={{ minWidth: '12rem' }}>{u.state ? stateName(u.state) : `${stateName(u.effectiveState)} (Firma)`} · {hoursLabel(u)}{isPartTime(u.workdays) ? ` · ${workdaysLabel(u.workdays)}` : ''}</span>
               <button className="btn sm" onClick={() => setEditId(u.id)}><Pencil size={14} /> Bearbeiten</button>
             </div>
           ))}
@@ -75,7 +75,22 @@ function UserEditor({ me, user, onClose }: { me: Me; user: User; onClose: () => 
   return <UserForm me={me} user={user} schedules={scheds.data} entitlements={ents.data} onClose={onClose} />;
 }
 
-interface SchedRow { validFrom: string; kind: 'weekly' | 'monthly'; hours: string }
+interface SchedRow { validFrom: string; kind: 'weekly' | 'monthly'; hours: string; days: string }
+
+/** Arbeitstage wählen (Mo–So); mindestens ein Tag bleibt gewählt */
+function WorkdayChips({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const on = parseWorkdays(value);
+  return (
+    <div className="wd-chips" role="group" aria-label="Arbeitstage">
+      {WEEKDAY_SHORT.map((n, i) => {
+        const d = i + 1;
+        return (
+          <button key={d} type="button" className={on.has(d) ? 'on' : ''} aria-pressed={on.has(d)} onClick={() => { const next = new Set(on); if (next.has(d)) { if (next.size > 1) next.delete(d); } else next.add(d); onChange([...next].sort().join('')); }}>{n}</button>
+        );
+      })}
+    </div>
+  );
+}
 interface EntRow { year: number; days: string; carryover: string }
 
 /** Ein Formular, ein Speichern: Stammdaten + Sollzeit-Verlauf + Urlaubsansprüche */
@@ -84,7 +99,8 @@ function UserForm({ me, user, schedules, entitlements, onClose }: { me: Me; user
   const settingsQ = useQuery({ queryKey: ['settings'], queryFn: () => api<Settings>('/settings') });
   const statesQ = useQuery({ queryKey: ['states'], queryFn: () => api<StateInfo[]>('/states'), staleTime: Infinity });
   const companyStateName = statesQ.data?.find((s) => s.code === settingsQ.data?.companyState)?.name ?? '…';
-  const [rows, setRows] = useState<SchedRow[]>(() => (schedules ?? []).map((s) => ({ validFrom: s.validFrom, kind: s.monthlyHours != null ? 'monthly' : 'weekly', hours: String(s.monthlyHours ?? s.weeklyHours ?? 40) })));
+  const [rows, setRows] = useState<SchedRow[]>(() => (schedules ?? []).map((s) => ({ validFrom: s.validFrom, kind: s.monthlyHours != null ? 'monthly' : 'weekly', hours: String(s.monthlyHours ?? s.weeklyHours ?? 40), days: s.workdays ?? DEFAULT_WORKDAYS })));
+  const [newDays, setNewDays] = useState(DEFAULT_WORKDAYS); // Arbeitstage beim Anlegen
   const [ent, setEnt] = useState<EntRow[]>(() => {
     const list = (entitlements ?? []).map((e) => ({ year: e.year, days: String(e.days), carryover: String(e.carryover) }));
     return user && !list.some((e) => e.year === thisYear) ? [...list, { year: thisYear, days: '30', carryover: '0' }].sort((a, b) => a.year - b.year) : list;
@@ -94,7 +110,7 @@ function UserForm({ me, user, schedules, entitlements, onClose }: { me: Me; user
 
   const save = useApiMutation(
     (body: Record<string, unknown>) => (user ? api(`/users/${user.id}`, { method: 'PATCH', body }) : post('/users', body)),
-    [['users'], ['schedules'], ['entitlements'], ['balance'], ['overtime'], ['holidays'], ['team']],
+    [['users'], ['schedules'], ['entitlements'], ['balance'], ['overtime'], ['holidays'], ['team'], ['workdays'], ['absences']],
     onClose,
   );
   const setRow = (i: number, patch: Partial<SchedRow>) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
@@ -115,10 +131,10 @@ function UserForm({ me, user, schedules, entitlements, onClose }: { me: Me; user
             ...(user
               ? {
                   active: self ? true : f.active === 'on', // das eigene Konto bleibt immer aktiv
-                  schedules: [...rows].sort((a, b) => a.validFrom.localeCompare(b.validFrom)).map((r) => ({ validFrom: r.validFrom, ...(r.kind === 'monthly' ? { monthlyHours: Number(r.hours.replace(',', '.')) } : { weeklyHours: Number(r.hours.replace(',', '.')) }) })),
+                  schedules: [...rows].sort((a, b) => a.validFrom.localeCompare(b.validFrom)).map((r) => ({ validFrom: r.validFrom, workdays: r.days, ...(r.kind === 'monthly' ? { monthlyHours: Number(r.hours.replace(',', '.')) } : { weeklyHours: Number(r.hours.replace(',', '.')) }) })),
                   entitlements: ent.map((r) => ({ year: r.year, days: Number(r.days.replace(',', '.')), carryover: Number(r.carryover.replace(',', '.')) })),
                 }
-              : { ...(f.hoursKind === 'monthly' ? { monthlyHours: Number(f.hours) } : { weeklyHours: Number(f.hours) }), vacationDays: Number(f.vacationDays) }),
+              : { workdays: newDays, ...(f.hoursKind === 'monthly' ? { monthlyHours: Number(f.hours) } : { weeklyHours: Number(f.hours) }), vacationDays: Number(f.vacationDays) }),
           });
         }}
       >
@@ -141,6 +157,7 @@ function UserForm({ me, user, schedules, entitlements, onClose }: { me: Me; user
               </div>
             </Field>
           )}
+          {!user && <div style={{ gridColumn: '1 / -1' }}><Field label="Arbeitstage"><WorkdayChips value={newDays} onChange={setNewDays} /><small className="muted">Bei Teilzeit nur die Tage wählen, an denen die Person arbeitet (z. B. Di–Fr). Urlaub zählt nur an diesen Tagen, die Wochenstunden verteilen sich auf diese Tage.</small></Field></div>}
           {!user && <Field label="Urlaubstage pro Jahr"><input name="vacationDays" type="number" step="0.5" min="0" max="366" required defaultValue={30} /></Field>}
           <Field label={user ? 'Neues Passwort (leer = unverändert)' : 'Passwort (min. 10 Zeichen)'}>
             <input name="password" type="password" minLength={10} required={!user} autoComplete="new-password" />
@@ -164,12 +181,13 @@ function UserForm({ me, user, schedules, entitlements, onClose }: { me: Me; user
                     <DateField required value={r.validFrom} onChange={(v) => setRow(i, { validFrom: v })} label="Gültig ab" />
                     <select value={r.kind} onChange={(e) => setRow(i, { kind: e.target.value as SchedRow['kind'] })} aria-label="Sollzeit pro Woche oder Monat"><option value="weekly">pro Woche</option><option value="monthly">pro Monat</option></select>
                     <input type="number" step="0.5" min="0" max="300" required value={r.hours} onChange={(e) => setRow(i, { hours: e.target.value })} style={{ width: 100 }} aria-label="Sollstunden" /> <span className="muted">Std./{r.kind === 'monthly' ? 'Monat' : 'Woche'}</span>
+                    <span className="lbl" style={{ marginLeft: '0.4rem' }}>Arbeitstage</span><WorkdayChips value={r.days} onChange={(v) => setRow(i, { days: v })} />
                     <button type="button" className="icon-btn" title="Zeile entfernen" aria-label="Zeile entfernen" disabled={rows.length <= 1} onClick={() => setRows((l) => l.filter((_, j) => j !== i))}><Trash2 size={17} /></button>
                   </div>
                 ))}
               </div>
-              <button type="button" className="btn sm" onClick={() => setRows((l) => [...l, { validFrom: '', kind: l.at(-1)?.kind ?? 'weekly', hours: l.at(-1)?.hours ?? '40' }])}><Plus size={14} /> Zeitraum hinzufügen</button>
-              <p className="muted small"><strong>Pro Woche</strong>: Soll = Wochenstunden ÷ 5 je Arbeitstag. <strong>Pro Monat</strong> (Kontingent): Das Monatssoll gilt unabhängig von der Wochenverteilung und verteilt sich auf die Arbeitstage des Monats (Eintrittsmonat anteilig). Gilt ab dem jeweiligen Datum, jedes Datum nur einmal.</p>
+              <button type="button" className="btn sm" onClick={() => setRows((l) => [...l, { validFrom: '', kind: l.at(-1)?.kind ?? 'weekly', hours: l.at(-1)?.hours ?? '40', days: l.at(-1)?.days ?? DEFAULT_WORKDAYS }])}><Plus size={14} /> Zeitraum hinzufügen</button>
+              <p className="muted small"><strong>Pro Woche</strong>: Soll = Wochenstunden ÷ Anzahl der Arbeitstage je Arbeitstag (Mo–Fr = ÷ 5, Di–Fr = ÷ 4). An freien Wochentagen gibt es kein Soll – wer dort arbeitet, bekommt Plusstunden. <strong>Pro Monat</strong> (Kontingent): Das Monatssoll gilt unabhängig von der Wochenverteilung und verteilt sich auf die Arbeitstage des Monats (Eintrittsmonat anteilig). Gilt ab dem jeweiligen Datum, jedes Datum nur einmal.</p>
             </div>
 
             <div className="sub" style={{ marginTop: 0 }}>
@@ -184,6 +202,7 @@ function UserForm({ me, user, schedules, entitlements, onClose }: { me: Me; user
                 ))}
               </div>
               <button type="button" className="btn sm" onClick={() => setEnt((l) => { const y = (l.at(-1)?.year ?? thisYear) + 1; return [...l, { year: y, days: l.at(-1)?.days ?? '30', carryover: '0' }]; })}><Plus size={14} /> Jahr hinzufügen</button>
+              {rows.some((r) => parseWorkdays(r.days).size < 5) && <p className="muted small">Teilzeit: Der Urlaubsanspruch richtet sich nach den Arbeitstagen, anteilig zum Vollzeit-Anspruch (Vollzeit × Arbeitstage ÷ 5, z. B. 30 × 4 ÷ 5 = 24 Tage). Urlaub zählt nur an den Arbeitstagen der Person.</p>}
               <p className="muted small">{bal.data ? `${thisYear}: genommen ${bal.data.taken} · beantragt ${bal.data.pending} · übrig ${bal.data.remaining}` : ''}</p>
             </div>
           </>

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { DayPicker } from 'react-day-picker';
 import { useSearchParams } from 'react-router';
 import { de } from 'react-day-picker/locale';
-import { absenceBadge, api, dateDE, dateTimeDE, localISODate, typeLabel, type Absence, type AbsenceType, type Balance, type Holiday, type Me, type Settings, type User } from '../api';
+import { absenceBadge, api, WEEKDAY_LONG, workdaysOn, isoWeekday, type UserWorkdays, dateDE, dateTimeDE, localISODate, typeLabel, type Absence, type AbsenceType, type Balance, type Holiday, type Me, type Settings, type User } from '../api';
 import { Card, DateField, ErrorMsg, isoToDE, post, useApiMutation, useToast } from '../ui';
 
 const dayNames = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
@@ -25,6 +25,10 @@ export function AbsencesPage({ me }: { me: Me }) {
   const [half, setHalf] = useState(false);
   const [note, setNote] = useState('');
   const own = forUser === me.id;
+  // Teilzeit: freie Wochentage (Mo–Fr, an denen die Person laut Sollzeit nicht arbeitet)
+  const wdQ = useQuery({ queryKey: ['workdays'], queryFn: () => api<UserWorkdays[]>('/users/workdays'), staleTime: 60_000 });
+  const wdEntry = (wdQ.data ?? []).find((w) => w.userId === forUser);
+  const offDow = [1, 2, 3, 4, 5].filter((d) => !workdaysOn(wdEntry, from || localISODate(new Date())).has(d));
 
   const users = useQuery({ queryKey: ['users'], queryFn: () => api<Pick<User, 'id' | 'name' | 'active' | 'effectiveState'>[]>('/users') });
   const settings = useQuery({ queryKey: ['settings'], queryFn: () => api<Settings>('/settings') });
@@ -38,7 +42,7 @@ export function AbsencesPage({ me }: { me: Me }) {
   const mine = useQuery({ queryKey: ['absences', 'mine', year, forUser], queryFn: () => api<Absence[]>(`/absences?year=${year}${own ? '' : `&userId=${forUser}`}`) });
   const preview = useQuery({
     queryKey: ['preview', from, to, half, forUser],
-    queryFn: () => api<{ days: number; calendarDays: number; overlapDays: number; holidays: { date: string; name: string }[] }>(`/absences/preview?from=${from}&to=${to}&halfDay=${half}${own ? '' : `&userId=${forUser}`}`),
+    queryFn: () => api<{ days: number; calendarDays: number; overlapDays: number; workdays: string; workdaysLabel: string; holidays: { date: string; name: string }[] }>(`/absences/preview?from=${from}&to=${to}&halfDay=${half}${own ? '' : `&userId=${forUser}`}`),
     enabled: !!from && !!to && to >= from,
   });
 
@@ -131,7 +135,7 @@ export function AbsencesPage({ me }: { me: Me }) {
               })}
             </div>
             <RangeCalendar
-              from={from} to={to} state={state} userId={forUser}
+              from={from} to={to} state={state} userId={forUser} offDow={offDow}
               onPick={(a, c) => { setFrom(a); setTo(c); if (a !== c) setHalf(false); }}
             />
           </div>
@@ -161,7 +165,7 @@ export function AbsencesPage({ me }: { me: Me }) {
             </div>
             {preview.data && preview.data.calendarDays > days && !crossYear && (
               <div className="sum-note"><Info size={16} /><span>
-                Wochenenden{preview.data.holidays.length > 0 && <> und Feiertage ({preview.data.holidays.map((h) => `${h.name}, ${isoToDE(h.date).slice(0, 6)}`).join('; ')})</>} zählen nicht mit.
+                Wochenenden{offDow.length > 0 && <>, freie Tage ({offDow.map((d) => WEEKDAY_LONG[d - 1]).join(', ')})</>}{preview.data.holidays.length > 0 && <> und Feiertage ({preview.data.holidays.map((h) => `${h.name}, ${isoToDE(h.date).slice(0, 6)}`).join('; ')})</>} zählen nicht mit.
               </span></div>
             )}
             {type === 'vacation' && !invalidRange && !crossYear && days > 0 && (
@@ -258,7 +262,7 @@ function useMonths() {
 }
 
 /** Großer Zeitraum-Kalender (react-day-picker): 1. Klick = Beginn, 2. Klick = Ende */
-function RangeCalendar({ from, to, onPick, state, userId }: { from: string; to: string; onPick: (from: string, to: string) => void; state: string; userId: string }) {
+function RangeCalendar({ from, to, onPick, state, userId, offDow = [] }: { from: string; to: string; onPick: (from: string, to: string) => void; state: string; userId: string; offDow?: number[] }) {
   const [month, setMonth] = useState(from ? dateOf(from) : new Date());
   const months = useMonths();
   const years = [...new Set([month.getFullYear(), new Date(month.getFullYear(), month.getMonth() + months - 1, 1).getFullYear()])];
@@ -283,7 +287,7 @@ function RangeCalendar({ from, to, onPick, state, userId }: { from: string; to: 
         month={month} onMonthChange={setMonth}
         selected={from ? { from: dateOf(from), to: dateOf(to || from) } : undefined}
         onSelect={(r) => { if (r?.from) onPick(iso(r.from.getFullYear(), r.from.getMonth(), r.from.getDate()), iso((r.to ?? r.from).getFullYear(), (r.to ?? r.from).getMonth(), (r.to ?? r.from).getDate())); }}
-        modifiers={{ holiday: holDates, mine: mineDates, pending: pendingDates, weekend: { dayOfWeek: [0, 6] } }}
+        modifiers={{ holiday: holDates, mine: mineDates, pending: pendingDates, weekend: { dayOfWeek: [0, 6, ...offDow] } }}
         modifiersClassNames={{ holiday: 'day-hol', mine: 'day-mine', pending: 'day-pending day-mine', weekend: 'day-we' }}
       />
       <div className="rc-legend">

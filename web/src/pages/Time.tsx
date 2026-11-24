@@ -7,7 +7,7 @@ import timeGridPlugin from '@fullcalendar/timegrid';
 import { useQuery } from '@tanstack/react-query';
 import { CalendarDays, ChevronLeft, ChevronRight, Clock, Lock, Plus, Trash2, TriangleAlert, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, dateTimeDE, hm, localISODate, netHours, typeLabel, type Absence, type Entry, type Holiday, type Me, type Project, type Settings, type User } from '../api';
+import { api, dateTimeDE, hm, isoWeekday, localISODate, netHours, typeLabel, workdaysOn, type Absence, type Entry, type Holiday, type Me, type Project, type Schedule, type Settings, type User } from '../api';
 import { DateField, ErrorMsg, TimeField, post, useApiMutation, useToast } from '../ui';
 
 /* ---------- Helfer ---------- */
@@ -30,8 +30,8 @@ const auditText = (e: Entry) =>
 /* ---------- Dialog zum Anlegen/Bearbeiten (nach Clockodo-Vorbild) ---------- */
 interface DialogState { entry?: Entry; start: Date; end: Date }
 
-function EntryDialog({ init, projects, onClose, onSave, onDelete, pending, error }: {
-  init: DialogState; projects: Project[]; onClose: () => void;
+function EntryDialog({ init, projects, offDay, onClose, onSave, onDelete, pending, error }: {
+  init: DialogState; projects: Project[]; offDay?: (date: string) => boolean; onClose: () => void;
   onSave: (body: Record<string, unknown>, createMore: boolean) => void; onDelete?: () => void; pending: boolean; error: unknown;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -160,6 +160,7 @@ function EntryDialog({ init, projects, onClose, onSave, onDelete, pending, error
             ))}
             {brks.length < 5 && <button type="button" className="pause-add" onClick={() => setBrks((l) => [...l, { at: '', min: 0 }])}><Plus size={14} /> Weitere Pause</button>}
           </div>
+          {offDay?.(date) && <span className="md-full md-hint note">An diesem Wochentag arbeitet die Person laut Sollzeit nicht – die erfasste Zeit zählt vollständig als Plusstunden.</span>}
           {issues.map((m) => <span key={m} className="md-full md-hint warn"><TriangleAlert size={15} /> {m}</span>)}
           {notes.map((m) => <span key={m} className="md-full md-hint note">{m}</span>)}
           {issues.length === 0 && segs.length > 1 && <span className="md-full md-hint">Wird als {segs.length} Einträge erfasst: {segTxt}</span>}
@@ -267,6 +268,11 @@ export function TimePage({ me }: { me: Me }) {
   }, [entries.data]);
   const rangeTotal = [...dayHours.values()].reduce((a, b) => a + b, 0);
 
+  /* Teilzeit: freie Wochentage der angezeigten Person (Mo–Fr, an denen sie laut Sollzeit nicht arbeitet) */
+  const schedQ = useQuery({ queryKey: ['schedules', viewUser], queryFn: () => api<Schedule[]>(`/users/${viewUser}/schedules`) });
+  const wdEntry = useMemo(() => ({ userId: viewUser, schedule: (schedQ.data ?? []).map((s) => ({ validFrom: s.validFrom, workdays: s.workdays })) }), [schedQ.data, viewUser]);
+  const isOffDay = (date: string) => { const d = new Date(`${date}T00:00:00`); return d.getDay() !== 0 && d.getDay() !== 6 && !workdaysOn(wdEntry, date).has(isoWeekday(d)); };
+
   /* Kalender-Events */
   const events = useMemo<EventInput[]>(() => {
     const list: EventInput[] = [];
@@ -285,6 +291,12 @@ export function TimePage({ me }: { me: Me }) {
         extendedProps: { entry: e },
       });
     }
+    if (range) {
+      for (let d = new Date(range.from); d < range.to && list.length < 400; d.setDate(d.getDate() + 1)) {
+        const date = localISODate(d);
+        if (isOffDay(date)) list.push({ id: `off-${date}`, start: `${date}T00:00:00`, end: `${nextDay(date)}T00:00:00`, display: 'background', classNames: ['off-bg'], extendedProps: { bgLabel: 'arbeitet nicht' } });
+      }
+    }
     for (const hd of holidays.data ?? []) {
       list.push({ id: `h-${hd.date}-${hd.name}`, start: `${hd.date}T00:00:00`, end: `${nextDay(hd.date)}T00:00:00`, display: 'background', classNames: ['hol-bg'], extendedProps: { bgLabel: hd.name } });
     }
@@ -296,7 +308,7 @@ export function TimePage({ me }: { me: Me }) {
       if (end > localISODate(range.from)) list.push({ id: 'lock', start: range.from, end: new Date(Math.min(range.to.getTime(), new Date(end + 'T00:00:00').getTime())), display: 'background', classNames: ['lock-bg'] });
     }
     return list;
-  }, [entries.data, holidays.data, absences.data, viewUser, lockDate, bypass, range, company]);
+  }, [entries.data, holidays.data, absences.data, viewUser, lockDate, bypass, range, company, wdEntry]);
 
   /* Handler */
   const onDatesSet = (a: DatesSetArg) => {
@@ -440,6 +452,7 @@ export function TimePage({ me }: { me: Me }) {
           key={dialog.entry?.id ?? dialog.start.getTime()}
           init={dialog}
           projects={projects.data ?? []}
+          offDay={isOffDay}
           onClose={() => setDialog(null)}
           onSave={(body, more) => {
             if (dialog.entry) return update.mutate({ id: dialog.entry.id, body });

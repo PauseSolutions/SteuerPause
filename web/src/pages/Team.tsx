@@ -3,7 +3,7 @@ import { ArrowLeft, CalendarPlus, ChevronLeft, ChevronRight, MapPin, Pencil, Shi
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import {
-  absenceBadge, api, dateDE, hm, hoursLabel, hrs, issueLabel, localISODate, monthDE, netHours, roleLabel, signed, typeLabel,
+  absenceBadge, api, dateDE, hm, hoursLabel, isPartTime, workdaysLabel, hrs, issueLabel, localISODate, monthDE, netHours, roleLabel, signed, typeLabel,
   type Absence, type Balance, type ComplianceIssue, type Entitlement, type Entry, type IssueCode, type Overtime, type Schedule, type SickTodo, type TeamOverview, type User,
 } from '../api';
 import { ComplianceList } from '../components/ComplianceList';
@@ -35,7 +35,7 @@ export function TeamPage() {
                 <span className="avatar lg">{initials(u.name)}</span>
                 <div className="who">
                   <strong>{u.name}</strong>
-                  <span className="muted small">{full ? hoursLabel(full) : ''}</span>
+                  <span className="muted small">{full ? hoursLabel(full) : ''}{full && isPartTime(full.workdays) ? ` · ${workdaysLabel(full.workdays)}` : ''}</span>
                 </div>
                 <span className={`badge ${u.role === 'chef' ? 'brand' : ''}`}>{roleLabel[u.role]}</span>
               </div>
@@ -104,7 +104,7 @@ export function EmployeePage() {
               <span>{user.email}</span>
               <span><MapPin size={13} /> {stateName(user.effectiveState)}{user.state ? '' : ' (wie Firma)'}</span>
               <span>seit {dateDE(user.employmentStart)}</span>
-              <span>{hoursLabel(user)}</span>
+              <span>{hoursLabel(user)}{isPartTime(user.workdays) ? ` · ${workdaysLabel(user.workdays)}` : ''}</span>
             </div>
           </div>
           <div className="row" style={{ marginLeft: 'auto', flexWrap: 'wrap' }}>
@@ -139,13 +139,14 @@ export function EmployeePage() {
               <dt>Eintritt</dt><dd>{dateDE(user.employmentStart)}</dd>
               <dt>Anfangssaldo</dt><dd>{signed(user.openingOvertimeHours)} h</dd>
               <dt>Aktuelle Sollzeit</dt><dd>{hoursLabel(user)}</dd>
+              <dt>Arbeitstage</dt><dd>{workdaysLabel(user.workdays)}{isPartTime(user.workdays) ? ' (Teilzeit)' : ''}</dd>
             </dl>
             {!!schedules.data?.length && (
               <>
                 <h3 className="sub">Sollzeit-Verlauf</h3>
                 <ul className="list">
                   {[...schedules.data].reverse().map((s) => (
-                    <li key={s.validFrom}><span>ab {dateDE(s.validFrom)}</span><span className="spacer" /><strong>{hoursLabel(s)}</strong></li>
+                    <li key={s.validFrom}><span>ab {dateDE(s.validFrom)}</span><span className="spacer" /><span className="muted small">{workdaysLabel(s.workdays)}</span><strong>{hoursLabel(s)}</strong></li>
                   ))}
                 </ul>
               </>

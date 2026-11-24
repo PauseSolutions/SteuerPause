@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, CalendarDays, CalendarOff, Clock, Palmtree, ShieldAlert, Thermometer, TrendingUp, UserCheck } from 'lucide-react';
 import { Link } from 'react-router';
-import { absenceBadge, api, dateDE, hm, isPriv, localISODate, netHours, signed, statusLabel, typeLabel, type Absence, type Balance, type Entry, type Holiday, type Me, type Overtime, type SickTodo, type User } from '../api';
+import { absenceBadge, api, parseWorkdays, isoWeekday as isoDow, workdaysLabel, dateDE, hm, isPriv, localISODate, netHours, signed, statusLabel, typeLabel, type Absence, type Balance, type Entry, type Holiday, type Me, type Overtime, type SickTodo, type User } from '../api';
 import { TeamCalendar } from '../components/TeamCalendar';
 import { Logo } from '../Logo';
 import { ComplianceList } from '../components/ComplianceList';
@@ -36,17 +36,18 @@ export function DashboardPage({ me }: { me: Me }) {
   const sick = useQuery({ queryKey: ['sicknotes'], queryFn: () => api<SickTodo[]>('/absences/sick-notes'), enabled: priv });
 
   const entries = week.data ?? [];
+  const myHours = users.data?.find((u) => u.id === me.id);
+  const myDays = parseWorkdays(myHours?.workdays); // Teilzeit: nur diese Wochentage haben Soll
   const perDay = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + i);
     const id = localISODate(d);
-    return { id, label: d.toLocaleDateString('de-DE', { weekday: 'short' }), hours: entries.filter((e) => localISODate(new Date(e.startedAt)) === id).reduce((s, e) => s + netHours(e), 0) };
+    return { id, off: d.getDay() !== 0 && d.getDay() !== 6 && !myDays.has(isoDow(d)), label: d.toLocaleDateString('de-DE', { weekday: 'short' }), hours: entries.filter((e) => localISODate(new Date(e.startedAt)) === id).reduce((s, e) => s + netHours(e), 0) };
   });
   const weekH = perDay.reduce((s, d) => s + d.hours, 0);
   const todayH = perDay.find((d) => d.id === today)?.hours ?? 0;
-  const myHours = users.data?.find((u) => u.id === me.id);
   const monthlyQuota = myHours?.monthlyHours ?? null; // Monatskontingent statt Wochenstunden
   const target = myHours?.weeklyHours ?? 40;
-  const daily = monthlyQuota != null ? 0 : target / 5;
+  const daily = monthlyQuota != null ? 0 : target / Math.max(1, myDays.size);
   const monthH = (month.data ?? []).reduce((s, e) => s + netHours(e), 0);
   const maxH = Math.max(daily * 1.25, ...perDay.map((d) => d.hours), 1);
   const pct = monthlyQuota != null ? Math.min(100, Math.round((monthH / (monthlyQuota || 1)) * 100)) : Math.min(100, Math.round((weekH / (target || 1)) * 100));
@@ -103,17 +104,17 @@ export function DashboardPage({ me }: { me: Me }) {
         <Card title="Diese Woche">
           <div className="week-bars">
             {perDay.map((d) => (
-              <div key={d.id} className={`wb ${d.id === today ? 'today' : ''}`}>
+              <div key={d.id} className={`wb ${d.id === today ? 'today' : ''} ${d.off ? 'off' : ''}`} title={d.off ? 'arbeitet nicht (Teilzeit)' : undefined}>
                 <div className="track">
                   <i style={{ height: `${(d.hours / maxH) * 100}%` }} />
-                  {daily > 0 && <em style={{ bottom: `${(daily / maxH) * 100}%` }} title={`Tagessoll ${hm(daily)} h`} />}
+                  {daily > 0 && !d.off && <em style={{ bottom: `${(daily / maxH) * 100}%` }} title={`Tagessoll ${hm(daily)} h`} />}
                 </div>
-                <strong>{d.hours ? hm(d.hours) : '–'}</strong>
+                <strong>{d.hours ? hm(d.hours) : d.off ? 'frei' : '–'}</strong>
                 <span>{d.label}</span>
               </div>
             ))}
           </div>
-          <p className="muted small" style={{ marginBottom: 0 }}>{daily > 0 ? `Gestrichelte Linie = Tagessoll (${hm(daily)} h)` : 'Dein Soll ist ein Monatskontingent – die Verteilung auf die Tage ist frei.'}</p>
+          <p className="muted small" style={{ marginBottom: 0 }}>{daily > 0 ? `Gestrichelte Linie = Tagessoll (${hm(daily)} h)${myDays.size < 5 ? ` · du arbeitest ${workdaysLabel(myHours?.workdays)}` : ''}` : 'Dein Soll ist ein Monatskontingent – die Verteilung auf die Tage ist frei.'}</p>
         </Card>
 
         <Card title="Meine Anträge" actions={<Link className="link" to="/abwesenheiten">Alle ansehen <ArrowRight size={13} style={{ verticalAlign: -2 }} /></Link>}>

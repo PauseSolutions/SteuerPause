@@ -23,9 +23,11 @@ export type Role = 'chef' | 'ma';
 export type Theme = 'system' | 'light' | 'dark';
 export interface Me { id: string; name: string; email: string; role: Role; state: string; theme: Theme }
 /** state = eigenes Bundesland (null = wie die Firma), effectiveState = das tatsächlich geltende */
-export interface User extends Omit<Me, 'state'> { state: string | null; effectiveState: string; employmentStart: string; openingOvertimeHours: number; weeklyHours: number | null; monthlyHours: number | null; active: boolean }
+export interface User extends Omit<Me, 'state'> { state: string | null; effectiveState: string; employmentStart: string; openingOvertimeHours: number; weeklyHours: number | null; monthlyHours: number | null; workdays: string; workdaysLabel: string; active: boolean }
 export interface Entitlement { userId: string; year: number; days: number; carryover: number }
-export interface Schedule { userId: string; validFrom: string; weeklyHours: number | null; monthlyHours: number | null }
+export interface Schedule { userId: string; validFrom: string; weeklyHours: number | null; monthlyHours: number | null; workdays: string }
+/** Arbeitstage je Person über die Zeit (nur Wochentage) – für Anzeigen wie „arbeitet nicht“ */
+export interface UserWorkdays { userId: string; schedule: { validFrom: string; workdays: string }[] }
 export interface Settings { lockedUntil: string | null; pastDaysLimit: number | null; chefBypassLock: boolean; sickNoteAfterDays: number | null; companyName: string; companyState: string; effectiveLockedUntil: string | null }
 export interface OvertimeMonth { month: string; workingDays: number; absenceDays: number; targetHours: number; actualHours: number; balanceHours: number; cumulativeHours: number }
 export interface Overtime { userName: string; openingHours: number; months: OvertimeMonth[]; balanceHours: number; through: string }
@@ -95,3 +97,24 @@ export interface TeamOverviewUser {
   sickNotesMissing: number; issueCount: number; issuesByCode: Partial<Record<IssueCode, number>>;
 }
 export interface TeamOverview { year: number; today: string; users: TeamOverviewUser[] }
+
+/* ---- Teilzeit: Arbeitstage (ISO-Wochentage 1 = Mo … 7 = So, als Ziffernfolge, z. B. '2345' = Di–Fr) ---- */
+export const WEEKDAY_SHORT = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+export const WEEKDAY_LONG = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+export const DEFAULT_WORKDAYS = '12345';
+export const parseWorkdays = (s?: string | null) => { const set = new Set((s ?? '').split('').map(Number).filter((n) => n >= 1 && n <= 7)); return set.size ? set : new Set([1, 2, 3, 4, 5]); };
+/** '2345' → „Di–Fr“, '135' → „Mo, Mi, Fr“ */
+export function workdaysLabel(s?: string | null): string {
+  const d = [...parseWorkdays(s)].sort((a, b) => a - b);
+  const contiguous = d.every((x, i) => i === 0 || x === d[i - 1]! + 1);
+  return d.length > 2 && contiguous ? `${WEEKDAY_SHORT[d[0]! - 1]}–${WEEKDAY_SHORT[d.at(-1)! - 1]}` : d.map((x) => WEEKDAY_SHORT[x - 1]).join(', ');
+}
+export const isPartTime = (s?: string | null) => (s ?? DEFAULT_WORKDAYS) !== DEFAULT_WORKDAYS;
+/** Arbeitstage einer Person an einem Datum (YYYY-MM-DD) aus ihrem Verlauf */
+export function workdaysOn(entry: UserWorkdays | undefined, date: string): Set<number> {
+  if (!entry?.schedule.length) return parseWorkdays(DEFAULT_WORKDAYS);
+  let hit = entry.schedule[0]!;
+  for (const s of entry.schedule) if (s.validFrom <= date) hit = s;
+  return parseWorkdays(hit.workdays);
+}
+export const isoWeekday = (d: Date) => d.getDay() || 7;

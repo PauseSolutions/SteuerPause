@@ -615,3 +615,14 @@ h3.sub { margin: 1.1rem 0 0.4rem; font-size: 0.82rem; text-transform: uppercase;
 .legal h1 { font-size: 2rem; margin: 0 0 1rem; } .legal h2 { font-size: 1.15rem; margin: 2rem 0 0.5rem; }
 .legal ul { padding-left: 1.2rem; display: grid; gap: 0.45rem; } .legal address { font-style: normal; }
 .legal a { color: var(--primary); }
+
+/* ---- Teilzeit ---- */
+.wd-chips { display: inline-flex; gap: 0.25rem; flex-wrap: wrap; }
+.wd-chips button { min-width: 2.4rem; height: 34px; padding: 0 0.5rem; border-radius: 9px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); font-weight: 650; cursor: pointer; }
+.wd-chips button.on { background: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+.wd-chips button:hover:not(.on) { border-color: var(--primary); color: var(--text); }
+
+table.cal td.off { background: repeating-linear-gradient(135deg, var(--we) 0 4px, color-mix(in srgb, var(--border) 70%, var(--we)) 4px 8px) !important; }
+.legend.off { background: repeating-linear-gradient(135deg, var(--we) 0 3px, var(--border) 3px 6px); border: 1px solid var(--border); }
+.fc .off-bg { background-color: color-mix(in srgb, #8a8a99 8%, transparent); background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgb(128 128 150 / 0.14) 6px 12px); }
+.wb.off .track { background-image: repeating-linear-gradient(135deg, transparent 0 5px, rgb(128 128 150 / 0.16) 5px 10px); } .wb.off strong { color: var(--muted); font-weight: 500; }
