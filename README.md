@@ -10,7 +10,8 @@ Eigenständige Web-App als Alternative zu Clockodo (ohne API-/Integrations-Theme
 - **Stundenpreise**: Satz je Kunde → überschreibbar je Projekt → überschreibbar je Mitarbeiter und Projekt.
   Jeder Zeiteintrag speichert den Satz zum Erfassungszeitpunkt (spätere Preisänderungen verändern alte Abrechnungen nicht).
 - **Leistungen**: frei pflegbar (anlegen, umbenennen, archivieren), je Zeiteintrag wählbar, optional Pflicht, eigene Auswertung
-- **Zeiterfassung**: Timer (max. einer je Benutzer), manuelles Nachtragen, Bearbeiten, Wochenansicht
+- **Zeiterfassung**: Wochen-/Tages-/Listenansicht als Kalender – Zeiten per Ziehen anlegen, per Drag & Drop verschieben, am Rand die Dauer ändern; Timer (max. einer je Benutzer); Feiertage, Urlaub und gesperrte Zeiträume im Kalender hinterlegt; Chef kann Zeiten anderer Benutzer ansehen/bearbeiten
+- **Übersicht**: Heute/Woche, Überstundenkonto, Resturlaub, Abwesende, nächste Feiertage
 - **Urlaub & Abwesenheit**: Antrag → Genehmigung/Ablehnung, Storno, halbe Tage, Krank/Sonstiges,
   Urlaubsanspruch + Resturlaub je Jahr, Resturlaub-Prüfung, Überschneidungsschutz, Teamkalender
 - **Überstundenkonto**: laufender Saldo ab Eintritt (inkl. Anfangssaldo), Soll nach Sollzeit-Verlauf, Feiertagen und Abwesenheit
@@ -24,7 +25,7 @@ Eigenständige Web-App als Alternative zu Clockodo (ohne API-/Integrations-Theme
 |---|---|
 | Server | Node.js 22, **Fastify 5**, TypeScript, Zod (Validierung) |
 | Datenbank | **PostgreSQL** mit **Drizzle ORM** (SQL-Migrationen). Ohne `DATABASE_URL` läuft eingebettetes Postgres (**PGlite**) – kein Setup für Entwicklung/Tests |
-| Frontend | **React 19**, Vite, TypeScript, TanStack Query, React Router |
+| Frontend | **React 19**, Vite, TypeScript, TanStack Query, React Router, **FullCalendar** (Zeitkalender mit Drag & Drop), Lucide-Icons, Inter-Schrift; Hell-/Dunkelmodus automatisch |
 | Auth | argon2id-Passwörter, serverseitige Sessions (httpOnly-Cookie), Rate-Limit am Login, Helmet |
 | Tests | Vitest (Feiertage, API, Urlaub, Stundensätze, Berichte) |
 

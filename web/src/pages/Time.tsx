@@ -1,18 +1,38 @@
+import type { DateSelectArg, DatesSetArg, EventClickArg, EventContentArg, EventDropArg, EventInput } from '@fullcalendar/core';
+import deLocale from '@fullcalendar/core/locales/de';
+import interactionPlugin, { type EventResizeDoneArg } from '@fullcalendar/interaction';
+import listPlugin from '@fullcalendar/list';
+import FullCalendar from '@fullcalendar/react';
+import timeGridPlugin from '@fullcalendar/timegrid';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
-import { api, dateDE, eur, hrs, isPriv, localISODate, timeDE, toLocalInput, type Entry, type Me, type Project, type Service, type Settings } from '../api';
-import { Card, ErrorMsg, Field, formData, post, useApiMutation } from '../ui';
+import { Lock, Play, Square, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { api, hrs, localISODate, toLocalInput, typeLabel, type Absence, type Entry, type Holiday, type Me, type Project, type Service, type Settings, type User } from '../api';
+import { Card, ErrorMsg, Field, formData, post, useApiMutation, useToast } from '../ui';
 
-const mondayOf = (d: Date) => {
-  const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
-  return x;
-};
-const hoursOf = (e: Entry, now = Date.now()) => ((e.endedAt ? new Date(e.endedAt).getTime() : now) - new Date(e.startedAt).getTime()) / 3_600_000;
-const clock = (h: number) => {
-  const s = Math.max(0, Math.floor(h * 3600));
+/* ---------- Helfer ---------- */
+const hue = (s: string) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+const hoursOf = (e: Pick<Entry, 'startedAt' | 'endedAt'>, now: number) => ((e.endedAt ? new Date(e.endedAt).getTime() : now) - new Date(e.startedAt).getTime()) / 3_600_000;
+const clock = (ms: number) => {
+  const s = Math.max(0, Math.floor(ms / 1000));
   return [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map((n) => String(n).padStart(2, '0')).join(':');
 };
+const nextDay = (iso: string) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + 1); return localISODate(d); };
+const LAST_PROJECT = 'pause-zeit:last-project';
+const remember = (k: string) => { try { return localStorage.getItem(k) ?? ''; } catch { return ''; } };
+const store = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* ignorieren */ } };
+
+function ProjectSelect({ projects, value, onChange, name = 'projectId', defaultValue = '' }: { projects: Project[]; value?: string; onChange?: (v: string) => void; name?: string; defaultValue?: string }) {
+  const grouped = Object.groupBy(projects.filter((p) => p.active || p.id === value || p.id === defaultValue), (p) => p.customerName);
+  return (
+    <select name={name} required {...(onChange ? { value, onChange: (e: React.ChangeEvent<HTMLSelectElement>) => onChange(e.target.value) } : { defaultValue })}>
+      <option value="" disabled>Projekt wählen …</option>
+      {Object.entries(grouped).map(([c, ps]) => (
+        <optgroup key={c} label={c}>{ps!.map((p) => <option key={p.id} value={p.id}>{p.name}{p.active ? '' : ' (archiviert)'}</option>)}</optgroup>
+      ))}
+    </select>
+  );
+}
 
 function ServiceSelect({ services, required, value, onChange, defaultValue = '', name = 'serviceId' }: { services: Service[]; required?: boolean; value?: string; onChange?: (v: string) => void; defaultValue?: string; name?: string }) {
   return (
@@ -23,171 +43,288 @@ function ServiceSelect({ services, required, value, onChange, defaultValue = '',
   );
 }
 
-function ProjectSelect({ projects, name = 'projectId', value, onChange, defaultValue = '' }: { projects: Project[]; name?: string; value?: string; onChange?: (v: string) => void; defaultValue?: string }) {
-  const byCustomer = Object.groupBy(projects.filter((p) => p.active), (p) => p.customerName);
+/* ---------- Dialog zum Anlegen/Bearbeiten ---------- */
+interface DialogState { entry?: Entry; start: Date; end: Date }
+
+function EntryDialog({ init, projects, services, serviceRequired, onClose, onSave, onDelete, pending, error }: {
+  init: DialogState; projects: Project[]; services: Service[]; serviceRequired: boolean; onClose: () => void;
+  onSave: (body: Record<string, unknown>) => void; onDelete?: () => void; pending: boolean; error: unknown;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => { ref.current?.showModal(); }, []);
+  const e = init.entry;
+  const lastProject = remember(LAST_PROJECT);
   return (
-    <select name={name} required {...(onChange ? { value, onChange: (e: React.ChangeEvent<HTMLSelectElement>) => onChange(e.target.value) } : { defaultValue })}>
-      <option value="" disabled>Projekt wählen …</option>
-      {Object.entries(byCustomer).map(([c, ps]) => (
-        <optgroup key={c} label={c}>{ps!.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>
-      ))}
-    </select>
+    <dialog ref={ref} className="modal" onClose={onClose} onClick={(ev) => ev.target === ref.current && onClose()}>
+      <form
+        className="form"
+        onSubmit={(ev) => {
+          const f = formData(ev);
+          store(LAST_PROJECT, f.projectId!);
+          onSave({ projectId: f.projectId, serviceId: f.serviceId || null, description: f.description, startedAt: new Date(f.start!).toISOString(), endedAt: new Date(f.end!).toISOString(), billable: f.billable === 'on' });
+        }}
+      >
+        <h2>{e ? 'Eintrag bearbeiten' : 'Zeit erfassen'}</h2>
+        <Field label="Projekt"><ProjectSelect projects={projects} defaultValue={e?.projectId ?? (projects.some((p) => p.id === lastProject && p.active) ? lastProject : '')} /></Field>
+        <Field label="Leistung"><ServiceSelect services={services} required={serviceRequired} defaultValue={e?.serviceId ?? ''} /></Field>
+        <Field label="Beschreibung"><input name="description" defaultValue={e?.description} placeholder="Woran hast du gearbeitet?" autoFocus /></Field>
+        <div className="row">
+          <Field label="Beginn"><input name="start" type="datetime-local" required defaultValue={toLocalInput(init.start)} /></Field>
+          <Field label="Ende"><input name="end" type="datetime-local" required defaultValue={toLocalInput(init.end)} /></Field>
+        </div>
+        <label className="check"><input type="checkbox" name="billable" defaultChecked={e?.billable ?? true} /> abrechenbar</label>
+        <ErrorMsg error={error} />
+        <div className="row">
+          {onDelete && <button type="button" className="btn ghost-danger" onClick={() => confirm('Eintrag löschen?') && onDelete()}><Trash2 size={16} /> Löschen</button>}
+          <span className="spacer" />
+          <button type="button" className="btn" onClick={() => ref.current?.close()}>Abbrechen</button>
+          <button className="btn primary" disabled={pending}>Speichern</button>
+        </div>
+      </form>
+    </dialog>
   );
 }
 
+/* ---------- Seite ---------- */
 export function TimePage({ me }: { me: Me }) {
-  const [week, setWeek] = useState(() => mondayOf(new Date()));
+  const toast = useToast();
+  const calRef = useRef<FullCalendar>(null);
   const [now, setNow] = useState(Date.now());
-  const [editing, setEditing] = useState<Entry | null>(null);
-  const [project, setProject] = useState('');
-  const [desc, setDesc] = useState('');
+  const [range, setRange] = useState<{ from: Date; to: Date } | null>(null);
+  const [dialog, setDialog] = useState<DialogState | null>(null);
+  const [viewUser, setViewUser] = useState(me.id);
+  const [project, setProject] = useState(() => remember(LAST_PROJECT));
   const [service, setService] = useState('');
+  const [desc, setDesc] = useState('');
+  const isChef = me.role === 'chef';
+  const own = viewUser === me.id;
 
-  const from = week;
-  const to = new Date(week.getFullYear(), week.getMonth(), week.getDate() + 7);
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => api<Project[]>('/projects') });
   const services = useQuery({ queryKey: ['services'], queryFn: () => api<Service[]>('/services') });
   const settings = useQuery({ queryKey: ['settings'], queryFn: () => api<Settings>('/settings') });
-  const svcRequired = settings.data?.serviceRequired ?? false;
+  const users = useQuery({ queryKey: ['users'], queryFn: () => api<User[]>('/users'), enabled: isChef });
   const running = useQuery({ queryKey: ['running'], queryFn: () => api<Entry | null>('/time/running') });
+  const viewState = isChef ? users.data?.find((u) => u.id === viewUser)?.state ?? me.state : me.state;
+
   const entries = useQuery({
-    queryKey: ['entries', localISODate(week)],
-    queryFn: () => api<Entry[]>(`/time/entries?from=${from.toISOString()}&to=${to.toISOString()}`),
+    queryKey: ['entries', viewUser, range?.from.toISOString(), range?.to.toISOString()],
+    enabled: !!range,
+    queryFn: () => api<Entry[]>(`/time/entries?from=${range!.from.toISOString()}&to=${range!.to.toISOString()}${own ? '' : `&userId=${viewUser}`}`),
+  });
+  const years = range ? [...new Set([range.from.getFullYear(), range.to.getFullYear()])] : [];
+  const holidays = useQuery({
+    queryKey: ['holidays', years.join(), viewState, 'cal'],
+    enabled: years.length > 0,
+    queryFn: async () => (await Promise.all(years.map((y) => api<Holiday[]>(`/holidays?year=${y}&state=${viewState}`)))).flat(),
+  });
+  const absences = useQuery({
+    queryKey: ['team', 'cal', range?.from.toISOString(), range?.to.toISOString()],
+    enabled: !!range,
+    queryFn: () => api<Absence[]>(`/absences/team?from=${localISODate(range!.from)}&to=${localISODate(range!.to)}`),
   });
 
+  // Sekundentakt nur solange ein Timer läuft; sonst alle 30 s (für "jetzt"-Ende laufender Einträge)
   useEffect(() => {
-    if (!running.data) return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
+    const t = setInterval(() => setNow(Date.now()), running.data ? 1000 : 30_000);
     return () => clearInterval(t);
   }, [running.data]);
 
-  const keys = [['running'], ['entries']];
-  const start = useApiMutation(() => post('/time/start', { projectId: project, serviceId: service || null, description: desc }), keys, () => setDesc(''));
+  const keys = [['running'], ['entries'], ['overtime']];
+  const svcRequired = settings.data?.serviceRequired ?? false;
+  const start = useApiMutation(() => post('/time/start', { projectId: project, serviceId: service || null, description: desc }), keys, () => { store(LAST_PROJECT, project); setDesc(''); });
   const stop = useApiMutation(() => post('/time/stop'), keys);
-  const del = useApiMutation((id: string) => api(`/time/entries/${id}`, { method: 'DELETE' }), keys);
-  const add = useApiMutation((v: object) => post('/time/entries', v), keys);
-  const save = useApiMutation((v: { id: string; body: object }) => api(`/time/entries/${v.id}`, { method: 'PATCH', body: v.body }), keys, () => setEditing(null));
+  const create = useApiMutation((v: Record<string, unknown>) => post('/time/entries', { ...v, ...(own ? {} : { userId: viewUser }) }), keys, () => setDialog(null));
+  const update = useApiMutation((v: { id: string; body: object }) => api(`/time/entries/${v.id}`, { method: 'PATCH', body: v.body }), keys, () => setDialog(null));
+  const remove = useApiMutation((id: string) => api(`/time/entries/${id}`, { method: 'DELETE' }), keys, () => setDialog(null));
+  const move = useApiMutation((v: { id: string; body: object }) => api(`/time/entries/${v.id}`, { method: 'PATCH', body: v.body }), keys);
 
-  const days = useMemo(() => {
-    const g = new Map<string, Entry[]>();
+  /* Sperr-Logik (identisch zum Server: Chef-Ausnahme nur per Einstellung) */
+  const lockDate = settings.data?.effectiveLockedUntil ?? null;
+  const bypass = isChef && !!settings.data?.chefBypassLock;
+  const isLockedDay = (d: Date) => !!lockDate && !bypass && localISODate(d) <= lockDate;
+
+  /* Tagessummen für die Kopfzeile */
+  const dayHours = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const e of entries.data ?? []) { const k = localISODate(new Date(e.startedAt)); m.set(k, (m.get(k) ?? 0) + hoursOf(e, now)); }
+    return m;
+  }, [entries.data, now]);
+  const rangeTotal = [...dayHours.values()].reduce((a, b) => a + b, 0);
+
+  /* Kalender-Events */
+  const events = useMemo<EventInput[]>(() => {
+    const list: EventInput[] = [];
     for (const e of entries.data ?? []) {
-      const k = localISODate(new Date(e.startedAt));
-      g.set(k, [...(g.get(k) ?? []), e]);
+      const h = hue(e.customerId ?? e.customerName);
+      const isRunning = !e.endedAt;
+      const startMs = new Date(e.startedAt).getTime();
+      list.push({
+        id: e.id,
+        start: e.startedAt,
+        end: isRunning ? new Date(Math.max(now, startMs + 15 * 60_000)).toISOString() : e.endedAt!,
+        title: e.projectName,
+        editable: !isRunning && !e.locked,
+        backgroundColor: `color-mix(in srgb, hsl(${h} 75% 55%) 20%, var(--surface))`,
+        borderColor: `hsl(${h} 70% 52%)`,
+        textColor: 'var(--text)',
+        classNames: [e.locked ? 'locked' : '', isRunning ? 'running' : ''].filter(Boolean),
+        extendedProps: { entry: e },
+      });
     }
-    return [...g.entries()].sort((a, b) => b[0].localeCompare(a[0]));
-  }, [entries.data]);
+    for (const hd of holidays.data ?? []) {
+      list.push({ id: `h-${hd.date}-${hd.name}`, start: `${hd.date}T00:00:00`, end: `${nextDay(hd.date)}T00:00:00`, display: 'background', classNames: ['hol-bg'], extendedProps: { bgLabel: hd.name } });
+    }
+    for (const a of (absences.data ?? []).filter((x) => x.userId === viewUser)) {
+      list.push({ id: `a-${a.id}`, start: `${a.startDate}T00:00:00`, end: `${nextDay(a.endDate)}T00:00:00`, display: 'background', classNames: [`abs-bg-${a.type}`], extendedProps: { bgLabel: `${typeLabel[a.type]}${a.status === 'pending' ? ' (beantragt)' : ''}` } });
+    }
+    if (lockDate && range && !bypass) {
+      const end = nextDay(lockDate);
+      if (end > localISODate(range.from)) list.push({ id: 'lock', start: range.from, end: new Date(Math.min(range.to.getTime(), new Date(end + 'T00:00:00').getTime())), display: 'background', classNames: ['lock-bg'] });
+    }
+    return list;
+  }, [entries.data, holidays.data, absences.data, viewUser, lockDate, bypass, range, now]);
 
-  const weekTotal = (entries.data ?? []).reduce((s, e) => s + hoursOf(e, now), 0);
+  /* Handler */
+  const onDatesSet = (a: DatesSetArg) => setRange((r) => (r && r.from.getTime() === a.start.getTime() && r.to.getTime() === a.end.getTime() ? r : { from: a.start, to: a.end }));
+  const onSelect = (s: DateSelectArg) => {
+    const end = s.end.getTime() - s.start.getTime() <= 30 * 60_000 ? new Date(s.start.getTime() + 3_600_000) : s.end;
+    setDialog({ start: s.start, end });
+    calRef.current?.getApi().unselect();
+  };
+  const onChange = (info: EventDropArg | EventResizeDoneArg) => {
+    const ev = info.event;
+    move.mutate({ id: ev.id, body: { startedAt: ev.start!.toISOString(), endedAt: ev.end!.toISOString() } }, {
+      onError: (err) => { info.revert(); toast((err as Error).message, 'error'); },
+    });
+  };
+  const onEventClick = (c: EventClickArg) => {
+    const entry = c.event.extendedProps.entry as Entry | undefined;
+    if (!entry || !entry.endedAt) return;
+    if (entry.locked) return toast('Dieser Zeitraum ist gesperrt.', 'error');
+    setDialog({ entry, start: new Date(entry.startedAt), end: new Date(entry.endedAt) });
+  };
+
+  const eventContent = (arg: EventContentArg) => {
+    const x = arg.event.extendedProps as { entry?: Entry; bgLabel?: string };
+    if (arg.event.display === 'background') return x.bgLabel ? <div className="bg-label">{x.bgLabel}</div> : undefined;
+    const e = x.entry;
+    if (!e) return undefined;
+    if (arg.view.type.startsWith('list'))
+      return <span><strong>{e.projectName}</strong> <span className="muted">· {e.customerName}{e.serviceName && ` · ${e.serviceName}`}</span>{e.description && <> — {e.description}</>}{e.locked && ' 🔒'}</span>;
+    return (
+      <div className="ev">
+        <div className="ev-title">{e.locked && <Lock size={11} />}{e.projectName}</div>
+        <div className="ev-sub">{e.customerName}{e.serviceName && ` · ${e.serviceName}`}</div>
+        {e.description && <div className="ev-desc">{e.description}</div>}
+        <div className="ev-time">{arg.timeText}</div>
+      </div>
+    );
+  };
+
   const r = running.data;
-  const priv = isPriv(me);
+  const isNarrow = typeof window !== 'undefined' && window.innerWidth < 760;
 
   return (
     <>
-      {settings.data?.effectiveLockedUntil && (
-        <p className="notice">🔒 Zeiten bis einschließlich {new Date(settings.data.effectiveLockedUntil + 'T00:00:00').toLocaleDateString('de-DE')} sind gesperrt und können nicht mehr geändert werden.</p>
+      {lockDate && (
+        <p className="notice"><Lock size={16} /> Zeiten bis einschließlich {new Date(lockDate + 'T00:00:00').toLocaleDateString('de-DE')} sind gesperrt und können nicht mehr geändert werden.</p>
       )}
-      <Card title="Timer">
+
+      <Card>
         {r ? (
-          <div className="timer">
-            <div>
-              <div className="clock">{clock((now - new Date(r.startedAt).getTime()) / 3_600_000)}</div>
-              <div className="muted">{r.customerName} › {r.projectName}{r.serviceName && ` · ${r.serviceName}`} {r.description && `· ${r.description}`}</div>
+          <div className="timer-bar">
+            <span className="pulse" />
+            <span className="clock">{clock(now - new Date(r.startedAt).getTime())}</span>
+            <div className="running-info">
+              <strong>{r.projectName}</strong> <span className="muted">· {r.customerName}{r.serviceName && ` · ${r.serviceName}`}</span>
+              {r.description && <div className="muted">{r.description}</div>}
             </div>
-            <button className="btn danger" onClick={() => stop.mutate()}>Stopp</button>
+            <button className="btn danger" onClick={() => stop.mutate()}><Square size={15} fill="currentColor" /> Stopp</button>
           </div>
         ) : (
-          <div className="row">
+          <div className="timer-bar">
             <ProjectSelect projects={projects.data ?? []} name="p" value={project} onChange={setProject} />
             <ServiceSelect services={services.data ?? []} required={svcRequired} value={service} onChange={setService} name="s" />
-            <input placeholder="Woran arbeitest du?" value={desc} onChange={(e) => setDesc(e.target.value)} className="grow" />
-            <button className="btn primary" disabled={!project || (svcRequired && !service)} onClick={() => start.mutate()}>Start</button>
+            <input placeholder="Woran arbeitest du?" value={desc} onChange={(e) => setDesc(e.target.value)} className="grow" onKeyDown={(e) => e.key === 'Enter' && project && (!svcRequired || service) && start.mutate()} />
+            <button className="btn success" disabled={!project || (svcRequired && !service)} onClick={() => start.mutate()}><Play size={15} fill="currentColor" /> Start</button>
           </div>
         )}
         <ErrorMsg error={start.error ?? stop.error} />
       </Card>
 
-      <Card title="Zeit nachtragen">
-        <form
-          className="row wrap"
-          onSubmit={(e) => {
-            const f = formData(e);
-            add.mutate({ projectId: f.projectId, serviceId: f.serviceId || null, description: f.description, startedAt: new Date(f.start!).toISOString(), endedAt: new Date(f.end!).toISOString(), billable: f.billable === 'on' });
+      <Card>
+        <div className="cal-tools">
+          <span className="chip">Σ {hrs(rangeTotal)} h im Zeitraum</span>
+          <span className="cal-hint">Im Kalender ziehen = neuer Eintrag · Eintrag ziehen = verschieben · unteren Rand ziehen = Dauer ändern</span>
+          <span className="spacer" />
+          {isChef && users.data && (
+            <label className="row" style={{ gap: '0.5rem' }}>
+              <span className="muted small">Zeiten von</span>
+              <select value={viewUser} onChange={(e) => setViewUser(e.target.value)}>
+                {users.data.filter((u) => u.active).map((u) => <option key={u.id} value={u.id}>{u.id === me.id ? `${u.name} (ich)` : u.name}</option>)}
+              </select>
+            </label>
+          )}
+        </div>
+        <FullCalendar
+          ref={calRef}
+          plugins={[timeGridPlugin, listPlugin, interactionPlugin]}
+          locale={deLocale}
+          initialView={isNarrow ? 'timeGridDay' : 'timeGridWeek'}
+          headerToolbar={{ left: 'prev,next today', center: 'title', right: 'timeGridWeek,timeGridDay,listWeek' }}
+          buttonText={{ today: 'Heute', week: 'Woche', day: 'Tag', list: 'Liste' }}
+          height="max(600px, calc(100vh - 380px))"
+          allDaySlot={false}
+          nowIndicator
+          scrollTime="07:30:00"
+          slotDuration="00:30:00"
+          snapDuration="00:15:00"
+          slotLabelFormat={{ hour: '2-digit', minute: '2-digit', hour12: false }}
+          eventTimeFormat={{ hour: '2-digit', minute: '2-digit', hour12: false }}
+          selectable
+          selectMirror
+          selectMinDistance={4}
+          editable
+          eventOverlap
+          longPressDelay={350}
+          selectLongPressDelay={350}
+          eventMinHeight={22}
+          selectAllow={(span) => !isLockedDay(span.start)}
+          eventAllow={(drop) => !isLockedDay(drop.start)}
+          dayHeaderContent={(arg) => {
+            if (arg.view.type.startsWith('list')) return undefined;
+            const h = dayHours.get(localISODate(arg.date));
+            return (
+              <div className="dh">
+                <span className="dh-wd">{arg.date.toLocaleDateString('de-DE', { weekday: 'short' })}</span>
+                <span className={`dh-d ${arg.isToday ? 'today' : ''}`}>{arg.date.getDate()}</span>
+                <span className="dh-h">{h ? `${hrs(h)} h` : '–'}</span>
+              </div>
+            );
           }}
-        >
-          <ProjectSelect projects={projects.data ?? []} />
-          <ServiceSelect services={services.data ?? []} required={svcRequired} />
-          <input name="description" placeholder="Beschreibung" className="grow" />
-          <input name="start" type="datetime-local" required defaultValue={toLocalInput(new Date(new Date().setHours(9, 0, 0, 0)))} />
-          <input name="end" type="datetime-local" required defaultValue={toLocalInput(new Date(new Date().setHours(10, 0, 0, 0)))} />
-          <label className="check"><input type="checkbox" name="billable" defaultChecked /> abrechenbar</label>
-          <button className="btn">Hinzufügen</button>
-        </form>
-        <ErrorMsg error={add.error} />
+          events={events}
+          eventContent={eventContent}
+          datesSet={onDatesSet}
+          select={onSelect}
+          eventDrop={onChange}
+          eventResize={onChange}
+          eventClick={onEventClick}
+        />
       </Card>
 
-      <Card
-        title={`Woche ab ${week.toLocaleDateString('de-DE')} · ${hrs(weekTotal)} h`}
-        actions={
-          <div className="row">
-            <button className="btn" onClick={() => setWeek(new Date(week.getFullYear(), week.getMonth(), week.getDate() - 7))}>‹</button>
-            <button className="btn" onClick={() => setWeek(mondayOf(new Date()))}>Heute</button>
-            <button className="btn" onClick={() => setWeek(new Date(week.getFullYear(), week.getMonth(), week.getDate() + 7))}>›</button>
-          </div>
-        }
-      >
-        {days.length === 0 && <p className="muted">Keine Einträge in dieser Woche.</p>}
-        {days.map(([day, list]) => (
-          <div key={day} className="day">
-            <h3>{dateDE(day)} <span className="muted">{hrs(list.reduce((s, e) => s + hoursOf(e, now), 0))} h</span></h3>
-            <table>
-              <tbody>
-                {list.map((e) => (
-                  <tr key={e.id}>
-                    <td className="grow">
-                      <strong>{e.projectName}</strong> <span className="muted">{e.customerName}</span>{e.serviceName && <span className="badge">{e.serviceName}</span>}
-                      <div>{e.description}</div>
-                    </td>
-                    <td className="nowrap">{timeDE(e.startedAt)} – {e.endedAt ? timeDE(e.endedAt) : 'läuft'}</td>
-                    <td className="num">{hrs(hoursOf(e, now))} h</td>
-                    {priv && <td className="num muted">{e.billable ? eur(Math.round(hoursOf(e, now) * e.rateCents)) : 'nicht abr.'}</td>}
-                    <td className="nowrap">
-                      {e.locked ? <span className="muted" title="Zeitraum ist gesperrt">🔒 gesperrt</span> : <>
-                        {e.endedAt && <button className="link" onClick={() => setEditing(e)}>Bearbeiten</button>}{' '}
-                        <button className="link danger" onClick={() => confirm('Eintrag löschen?') && del.mutate(e.id)}>Löschen</button>
-                      </>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ))}
-        <ErrorMsg error={del.error} />
-      </Card>
-
-      {editing && (
-        <dialog open className="modal">
-          <form
-            className="form"
-            onSubmit={(ev) => {
-              const f = formData(ev);
-              save.mutate({ id: editing.id, body: { projectId: f.projectId, serviceId: f.serviceId || null, description: f.description, startedAt: new Date(f.start!).toISOString(), endedAt: new Date(f.end!).toISOString(), billable: f.billable === 'on' } });
-            }}
-          >
-            <h2>Eintrag bearbeiten</h2>
-            <Field label="Projekt"><ProjectSelect projects={projects.data ?? []} defaultValue={editing.projectId} /></Field>
-            <Field label="Leistung"><ServiceSelect services={services.data ?? []} required={svcRequired} defaultValue={editing.serviceId ?? ''} /></Field>
-            <Field label="Beschreibung"><input name="description" defaultValue={editing.description} /></Field>
-            <Field label="Beginn"><input name="start" type="datetime-local" required defaultValue={toLocalInput(new Date(editing.startedAt))} /></Field>
-            <Field label="Ende"><input name="end" type="datetime-local" required defaultValue={toLocalInput(new Date(editing.endedAt!))} /></Field>
-            <label className="check"><input type="checkbox" name="billable" defaultChecked={editing.billable} /> abrechenbar</label>
-            <div className="row">
-              <button className="btn primary">Speichern</button>
-              <button type="button" className="btn" onClick={() => setEditing(null)}>Abbrechen</button>
-            </div>
-            <ErrorMsg error={save.error} />
-          </form>
-        </dialog>
+      {dialog && (
+        <EntryDialog
+          key={dialog.entry?.id ?? dialog.start.getTime()}
+          init={dialog}
+          projects={projects.data ?? []}
+          services={services.data ?? []}
+          serviceRequired={svcRequired}
+          onClose={() => setDialog(null)}
+          onSave={(body) => (dialog.entry ? update.mutate({ id: dialog.entry.id, body }) : create.mutate(body))}
+          onDelete={dialog.entry ? () => remove.mutate(dialog.entry!.id) : undefined}
+          pending={create.isPending || update.isPending}
+          error={create.error ?? update.error ?? remove.error}
+        />
       )}
     </>
   );

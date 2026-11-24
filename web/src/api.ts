@@ -30,7 +30,7 @@ export interface Overtime { userName: string; openingHours: number; months: Over
 export interface Customer { id: string; name: string; number: string | null; hourlyRateCents: number; note: string | null; active: boolean }
 export interface Project { id: string; name: string; customerId: string; customerName: string; hourlyRateCents?: number | null; customerRateCents?: number; billable: boolean; active: boolean }
 export interface Entry {
-  id: string; userId: string; userName: string; projectId: string; projectName: string; customerName: string;
+  id: string; userId: string; userName: string; projectId: string; projectName: string; customerId?: string; customerName: string;
   serviceId: string | null; serviceName: string | null; locked?: boolean;
   description: string; startedAt: string; endedAt: string | null; billable: boolean; rateCents: number;
 }
