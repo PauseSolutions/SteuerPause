@@ -2,9 +2,10 @@ openapi: 3.0.3
 info:
   title: Steuer-Pause Zeit – API
   version: 1.0.0
-  description: 'REST-API der Zeiterfassungs- und Abwesenheits-App. Alle Pfade liegen unter `/api`. Authentifizierung für Apps:
-    `POST /auth/token`, danach Header `Authorization: Bearer <token>`. Fehlerantworten: `{ "error": "Text" }`. Zeitpunkte
-    sind ISO-8601 in UTC, Kalendertage `YYYY-MM-DD`. Ausführliche Beschreibung: API.md.'
+  description: 'REST-API der Zeiterfassungs- und Abwesenheits-App. Alle Pfade liegen unter `/api`. Authentifizierung
+    für Apps: `POST /auth/token`, danach Header `Authorization: Bearer <token>`. Fehlerantworten: `{ "error":
+    "Text" }`. Zeitpunkte sind ISO-8601 in UTC, Kalendertage `YYYY-MM-DD`. Ausführliche Beschreibung:
+    API.md.'
 servers:
 - url: https://beta.steuer-pause.de/api
   description: Betrieb
@@ -33,7 +34,8 @@ components:
           description: Deutschsprachige Fehlermeldung, direkt anzeigbar
         code:
           type: string
-          description: Stabiler maschinenlesbarer Fehlercode (z. B. validation, forbidden, time_overlap, break_required, insufficient_vacation, period_locked). Vollständige Liste in docs/API.md
+          description: Stabiler maschinenlesbarer Fehlercode (z. B. validation, forbidden, time_overlap,
+            break_required, insufficient_vacation, period_locked). Vollständige Liste in docs/API.md
           example: validation
 paths:
   /health:
@@ -62,11 +64,12 @@ paths:
   /auth/token:
     post:
       summary: Anmelden (App)
-      description: '**Der Anmeldeweg für die App.** Prüft E-Mail und Passwort und liefert ein **Bearer-Token** (kein Cookie).
-        Das Token ist 256 Bit lang und zufällig, wird serverseitig nur als SHA-256-Hash gespeichert, gilt 30 Tage und **verlängert
-        sich bei Nutzung** (höchstens einmal pro Tag). Das Token ist in der Antwort nur einmal sichtbar und muss im **Keychain**
-        abgelegt werden. Fehlversuche: max. 10 Anmeldeversuche/Minute je IP und nach 5 Fehlversuchen für dieselbe E-Mail-Adresse
-        15 Minuten Sperre (auch für unbekannte Adressen, damit man nicht erkennen kann, ob es eine Adresse gibt).
+      description: '**Der Anmeldeweg für die App.** Prüft E-Mail und Passwort und liefert ein **Bearer-Token**
+        (kein Cookie). Das Token ist 256 Bit lang und zufällig, wird serverseitig nur als SHA-256-Hash
+        gespeichert, gilt 30 Tage und **verlängert sich bei Nutzung** (höchstens einmal pro Tag). Das
+        Token ist in der Antwort nur einmal sichtbar und muss im **Keychain** abgelegt werden. Fehlversuche:
+        max. 10 Anmeldeversuche/Minute je IP und nach 5 Fehlversuchen für dieselbe E-Mail-Adresse 15 Minuten
+        Sperre (auch für unbekannte Adressen, damit man nicht erkennen kann, ob es eine Adresse gibt).
 
 
         Zugriff: öffentlich (Rate-Limit)'
@@ -99,8 +102,8 @@ paths:
               deviceName: iPhone von Lennart
       responses:
         '200':
-          description: 'token (Bearer-Token, nur hier sichtbar), tokenType = "Bearer", expiresAt (ISO-8601), user (id, name,
-            email, role, state, theme). Header Cache-Control: no-store.'
+          description: 'token (Bearer-Token, nur hier sichtbar), tokenType = "Bearer", expiresAt (ISO-8601),
+            user (id, name, email, role, state, theme). Header Cache-Control: no-store.'
           content:
             application/json:
               schema:
@@ -160,8 +163,8 @@ paths:
   /auth/login:
     post:
       summary: Anmelden (Browser, Cookie)
-      description: 'Wie /auth/token, setzt aber das HttpOnly-Cookie sid (14 Tage) statt ein Token zurückzugeben. **Für die
-        App nicht verwenden** – sie nutzt /auth/token. Nur für die Web-Oberfläche.
+      description: 'Wie /auth/token, setzt aber das HttpOnly-Cookie sid (14 Tage) statt ein Token zurückzugeben.
+        **Für die App nicht verwenden** – sie nutzt /auth/token. Nur für die Web-Oberfläche.
 
 
         Zugriff: öffentlich (Rate-Limit)'
@@ -201,8 +204,8 @@ paths:
   /auth/me:
     get:
       summary: Aktueller Benutzer
-      description: 'Gibt den angemeldeten Benutzer zurück. state ist das **wirksame** Bundesland (eigenes oder das der Firma).
-        Gut als Prüfung, ob das gespeicherte Token noch gültig ist (401 = neu anmelden).
+      description: 'Gibt den angemeldeten Benutzer zurück. state ist das **wirksame** Bundesland (eigenes
+        oder das der Firma). Gut als Prüfung, ob das gespeicherte Token noch gültig ist (401 = neu anmelden).
 
 
         Zugriff: angemeldet'
@@ -248,8 +251,8 @@ paths:
   /auth/logout:
     post:
       summary: Abmelden
-      description: 'Beendet die **aktuelle** Sitzung (das Token wird sofort ungültig). Die App löscht danach das Token aus
-        dem Keychain.
+      description: 'Beendet die **aktuelle** Sitzung (das Token wird sofort ungültig). Die App löscht
+        danach das Token aus dem Keychain.
 
 
         Zugriff: angemeldet'
@@ -280,8 +283,9 @@ paths:
   /auth/sessions:
     get:
       summary: Eigene Sitzungen (Geräte)
-      description: 'Listet alle eigenen Sitzungen (Browser und Apps). current markiert die Sitzung, mit der angefragt wurde.
-        Das Token selbst wird nie ausgegeben. Die id ist der Hash und dient nur zum Beenden.
+      description: 'Listet alle eigenen Sitzungen (Browser und Apps). current markiert die Sitzung, mit
+        der angefragt wurde. Das Token selbst wird nie ausgegeben. Die id ist der Hash und dient nur zum
+        Beenden.
 
 
         Zugriff: angemeldet'
@@ -293,7 +297,8 @@ paths:
       - cookieAuth: []
       responses:
         '200':
-          description: Array von { id, kind ("web"|"app"), label, createdAt, expiresAt, current }, neueste zuerst.
+          description: Array von { id, kind ("web"|"app"), label, createdAt, expiresAt, current }, neueste
+            zuerst.
           content:
             application/json:
               schema:
@@ -361,7 +366,8 @@ paths:
   /auth/sessions/{id}:
     delete:
       summary: Eine Sitzung beenden
-      description: 'Beendet eine eigene Sitzung (z. B. ein verlorenes Gerät). Fremde Sitzungen sind nicht erreichbar.
+      description: 'Beendet eine eigene Sitzung (z. B. ein verlorenes Gerät). Fremde Sitzungen sind nicht
+        erreichbar.
 
 
         Zugriff: angemeldet'
@@ -396,7 +402,8 @@ paths:
   /auth/theme:
     put:
       summary: Darstellung speichern
-      description: 'Speichert die gewünschte Darstellung des Benutzers in der Datenbank (gilt auf allen Geräten).
+      description: 'Speichert die gewünschte Darstellung des Benutzers in der Datenbank (gilt auf allen
+        Geräten).
 
 
         Zugriff: angemeldet'
@@ -440,7 +447,8 @@ paths:
   /auth/password:
     post:
       summary: Eigenes Passwort ändern
-      description: 'Ändert das eigene Passwort. **Alle anderen Sitzungen werden beendet**, die aktuelle bleibt bestehen.
+      description: 'Ändert das eigene Passwort. **Alle anderen Sitzungen werden beendet**, die aktuelle
+        bleibt bestehen.
 
 
         Zugriff: angemeldet'
@@ -496,9 +504,9 @@ paths:
   /time/entries:
     get:
       summary: Zeiteinträge eines Zeitraums
-      description: 'Liefert die Zeiteinträge **mit Beginn im Zeitraum** [from, to), neueste zuerst. Einträge ohne Ende (Altbestand)
-        werden nicht geliefert. locked sagt, ob der Tag gesperrt ist (siehe Einstellungen/Sperren) – gesperrte Einträge dürfen
-        nicht geändert oder gelöscht werden.
+      description: 'Liefert die Zeiteinträge **mit Beginn im Zeitraum** [from, to), neueste zuerst. Einträge
+        ohne Ende (Altbestand) werden nicht geliefert. locked sagt, ob der Tag gesperrt ist (siehe Einstellungen/Sperren)
+        – gesperrte Einträge dürfen nicht geändert oder gelöscht werden.
 
 
         Zugriff: angemeldet (Chef: auch für andere)'
@@ -532,9 +540,9 @@ paths:
           format: uuid
       responses:
         '200':
-          description: 'Array von Einträgen: id, userId, userName, projectId (oder null), projectName, deletedProjectName
-            (Name eines inzwischen gelöschten Projekts), description, startedAt, endedAt, createdAt, createdByName, updatedAt,
-            updatedByName, locked.'
+          description: 'Array von Einträgen: id, userId, userName, projectId (oder null), projectName,
+            deletedProjectName (Name eines inzwischen gelöschten Projekts), description, startedAt, endedAt,
+            createdAt, createdByName, updatedAt, updatedByName, locked.'
           content:
             application/json:
               schema:
@@ -619,11 +627,12 @@ paths:
                 $ref: '#/components/schemas/Error'
     post:
       summary: Zeit erfassen
-      description: 'Legt einen Zeiteintrag an. **Pausen:** Mit breaks (oder dem alten Einzelpaar breakAt + breakMinutes) wird
-        der Zeitraum in **n + 1 Einträge** geteilt – die Pause ist die Lücke dazwischen. Regeln: Ende nach Beginn, max. 24
-        h; **keine Überschneidung** mit anderen Zeiten derselben Person (409); der Tag darf nicht gesperrt sein (423); **mehr
-        als 6 Stunden am Stück ohne Pause (Pausen unter 15 Minuten zählen nicht) werden abgelehnt (422)**. Weitere Verstöße
-        (Pause kürzer als 30 Min. ab 6 h bzw. 45 Min. ab 9 h, mehr als 10 h/Tag) werden gespeichert, aber in warnings gemeldet
+      description: 'Legt einen Zeiteintrag an. **Pausen:** Mit breaks (oder dem alten Einzelpaar breakAt
+        + breakMinutes) wird der Zeitraum in **n + 1 Einträge** geteilt – die Pause ist die Lücke dazwischen.
+        Regeln: Ende nach Beginn, max. 24 h; **keine Überschneidung** mit anderen Zeiten derselben Person
+        (409); der Tag darf nicht gesperrt sein (423); **mehr als 6 Stunden am Stück ohne Pause (Pausen
+        unter 15 Minuten zählen nicht) werden abgelehnt (422)**. Weitere Verstöße (Pause kürzer als 30
+        Min. ab 6 h bzw. 45 Min. ab 9 h, mehr als 10 h/Tag) werden gespeichert, aber in warnings gemeldet
         – die App soll sie anzeigen. Zeiten sind ISO-8601 in UTC; die App rechnet aus der Ortszeit um.
 
 
@@ -677,7 +686,8 @@ paths:
                 minutes: 30
       responses:
         '201':
-          description: '201: der erste Eintrag plus parts (alle entstandenen Einträge) und warnings (Array von Texten).'
+          description: '201: der erste Eintrag plus parts (alle entstandenen Einträge) und warnings (Array
+            von Texten).'
           content:
             application/json:
               schema:
@@ -822,9 +832,10 @@ paths:
   /time/entries/{id}:
     patch:
       summary: Zeiteintrag ändern
-      description: 'Ändert Beginn, Ende, Projekt oder Beschreibung. Fehlende Felder bleiben unverändert. Mit breaks wird der
-        Eintrag geteilt (der erste Teil behält die id, weitere werden neu angelegt). Gleiche Prüfungen wie beim Anlegen (Überschneidung,
-        Sperre, Pausenpflicht). Der Kalender nutzt das auch für Drag-&-Drop (nur Beginn/Ende, **innerhalb desselben Tages**).
+      description: 'Ändert Beginn, Ende, Projekt oder Beschreibung. Fehlende Felder bleiben unverändert.
+        Mit breaks wird der Eintrag geteilt (der erste Teil behält die id, weitere werden neu angelegt).
+        Gleiche Prüfungen wie beim Anlegen (Überschneidung, Sperre, Pausenpflicht). Der Kalender nutzt
+        das auch für Drag-&-Drop (nur Beginn/Ende, **innerhalb desselben Tages**).
 
 
         Zugriff: angemeldet (nur eigene; Chef alle)'
@@ -1051,8 +1062,9 @@ paths:
   /absences:
     get:
       summary: Abwesenheiten auflisten
-      description: 'Standardmäßig die **eigenen** Abwesenheiten. Chef kann mit all=true alle bzw. mit userId die einer Person
-        abrufen. sickNote ist nur bei Krankmeldungen gefüllt und nur für Chef und die Person selbst sichtbar.
+      description: 'Standardmäßig die **eigenen** Abwesenheiten. Chef kann mit all=true alle bzw. mit
+        userId die einer Person abrufen. sickNote ist nur bei Krankmeldungen gefüllt und nur für Chef
+        und die Person selbst sichtbar.
 
 
         Zugriff: angemeldet (Chef: auch alle)'
@@ -1093,9 +1105,10 @@ paths:
           - 'false'
       responses:
         '200':
-          description: 'Array: id, userId, userName, type (vacation | sick | other), startDate, endDate (YYYY-MM-DD), halfDay,
-            days (Arbeitstage, 0.5 bei halbem Tag), status, note, decidedAt, decisionNote, createdAt, sickNote (null oder
-            { required, confirmed, confirmedAt, confirmedByName, periodStart, periodEnd, calendarDays, afterDays }).'
+          description: 'Array: id, userId, userName, type (vacation | sick | other), startDate, endDate
+            (YYYY-MM-DD), halfDay, days (Arbeitstage, 0.5 bei halbem Tag), status, note, decidedAt, decisionNote,
+            createdAt, sickNote (null oder { required, confirmed, confirmedAt, confirmedByName, periodStart,
+            periodEnd, calendarDays, afterDays }).'
           content:
             application/json:
               schema:
@@ -1177,14 +1190,15 @@ paths:
                 $ref: '#/components/schemas/Error'
     post:
       summary: Abwesenheit beantragen / eintragen
-      description: 'Legt eine Abwesenheit an. **Urlaub** von Mitarbeitern wird pending (muss genehmigt werden), **Krankmeldungen**
-        und **Einträge des Chefs für andere** sind sofort approved. days wird serverseitig gerechnet: nur die **Arbeitstage
-        der Person** (bei Teilzeit z. B. nur Di–Fr; Standard Mo–Fr) ohne gesetzliche Feiertage des Bundeslandes und betriebliche
-        freie Tage. Regeln: nicht über den Jahreswechsel; kein Überschneiden mit anderen Anträgen; Urlaub nur im Rahmen des
-        Kontingents (für den Chef bei Einträgen für andere nur ein Hinweis); „Sonstiges“ braucht eine Begründung (note, min.
-        3 Zeichen); halber Tag nur bei eintägigen Anträgen. **Krank während Urlaub:** Die Krankheitstage werden aus geplantem
-        Urlaub/Sonstigem herausgenommen (Urlaub wird gekürzt, geteilt oder storniert, die Tage werden gutgeschrieben) – das
-        steht in adjusted.
+      description: 'Legt eine Abwesenheit an. **Urlaub** von Mitarbeitern wird pending (muss genehmigt
+        werden), **Krankmeldungen** und **Einträge des Chefs für andere** sind sofort approved. days wird
+        serverseitig gerechnet: nur die **Arbeitstage der Person** (bei Teilzeit z. B. nur Di–Fr; Standard
+        Mo–Fr) ohne gesetzliche Feiertage des Bundeslandes und betriebliche freie Tage. Regeln: nicht
+        über den Jahreswechsel; kein Überschneiden mit anderen Anträgen; Urlaub nur im Rahmen des Kontingents
+        (für den Chef bei Einträgen für andere nur ein Hinweis); „Sonstiges“ braucht eine Begründung (note,
+        min. 3 Zeichen); halber Tag nur bei eintägigen Anträgen. **Krank während Urlaub:** Die Krankheitstage
+        werden aus geplantem Urlaub/Sonstigem herausgenommen (Urlaub wird gekürzt, geteilt oder storniert,
+        die Tage werden gutgeschrieben) – das steht in adjusted.
 
 
         Zugriff: angemeldet (Chef: auch für andere)'
@@ -1231,8 +1245,9 @@ paths:
               endDate: '2026-12-23'
       responses:
         '201':
-          description: '201: die Abwesenheit (Felder wie in der Liste, plus decidedBy, …) und adjusted (Array von { id, type,
-            from, to, action ("cancelled"|"shortened"|"split"), freedDays }, nur bei Krankmeldungen gefüllt).'
+          description: '201: die Abwesenheit (Felder wie in der Liste, plus decidedBy, …) und adjusted
+            (Array von { id, type, from, to, action ("cancelled"|"shortened"|"split"), freedDays }, nur
+            bei Krankmeldungen gefüllt).'
           content:
             application/json:
               schema:
@@ -1301,7 +1316,8 @@ paths:
                 createdAt: '2026-11-24T18:43:35.873Z'
                 adjusted: []
         '400':
-          description: Validierung / kein Arbeitstag im Zeitraum / Kontingent überschritten / Begründung fehlt / Jahreswechsel
+          description: Validierung / kein Arbeitstag im Zeitraum / Kontingent überschritten / Begründung
+            fehlt / Jahreswechsel
           content:
             application/json:
               schema:
@@ -1327,12 +1343,17 @@ paths:
   /absences/preview:
     get:
       summary: Vorschau der Arbeitstage
-      description: 'Rechnet live, wie viele Arbeitstage ein Zeitraum hat (ohne etwas zu speichern) – für die Live-Anzeige
-        im Formular. holidays sind die im Zeitraum liegenden Feiertage, die **nicht** mitgezählt werden. overlapDays sind
-        bereits geplante Urlaubs-/Abwesenheitstage in diesem Zeitraum (wichtig bei Krankmeldung: sie werden gutgeschrieben).
+      description: 'Rechnet live, wie viele Arbeitstage ein Zeitraum hat (ohne etwas zu speichern) – für
+        die Live-Anzeige im Formular. holidays sind die im Zeitraum liegenden Feiertage, die **nicht**
+        mitgezählt werden. overlapDays sind bereits geplante Urlaubs-/Abwesenheitstage in diesem Zeitraum
+        (wichtig bei Krankmeldung: sie werden gutgeschrieben).
 
 
-        Zugriff: angemeldet (Chef: auch für andere)'
+        Zugriff: angemeldet (Chef: auch für andere)
+
+
+        Zusätzlich `halfDays`: betrieblich halbe freie Tage (z. B. 24.12./31.12.) im Zeitraum – sie zählen
+        0,5 Tage.'
       tags:
       - Abwesenheiten
       operationId: GET__absences_preview
@@ -1372,9 +1393,10 @@ paths:
           format: uuid
       responses:
         '200':
-          description: '{ days, calendarDays, holidays: [{ date, name }], endDate, overlapDays, workdays, workdaysLabel }.
-            days zählt nur die Arbeitstage der Person (Teilzeit!); holidays nur Feiertage, die auf einen Arbeitstag der Person
-            fallen; workdays/workdaysLabel = ihre Arbeitstage am Beginn des Zeitraums.'
+          description: '{ days, calendarDays, holidays: [{ date, name }], endDate, overlapDays, workdays,
+            workdaysLabel }. days zählt nur die Arbeitstage der Person (Teilzeit!); holidays nur Feiertage,
+            die auf einen Arbeitstag der Person fallen; workdays/workdaysLabel = ihre Arbeitstage am Beginn
+            des Zeitraums.'
           content:
             application/json:
               schema:
@@ -1413,11 +1435,15 @@ paths:
   /absences/balance:
     get:
       summary: Urlaubskonto
-      description: 'Urlaubskonto eines Jahres: Anspruch + Übertrag − genommene (genehmigt) − beantragte (offen) = verbleibend.
-        Kann bei Nachträgen des Chefs negativ sein.
+      description: 'Urlaubskonto eines Jahres: Anspruch + Übertrag − genommene (genehmigt) − beantragte
+        (offen) = verbleibend. Kann bei Nachträgen des Chefs negativ sein.
 
 
-        Zugriff: angemeldet (Chef: auch für andere)'
+        Zugriff: angemeldet (Chef: auch für andere)
+
+
+        Im Austrittsjahr (Vertragsende) ist `entitlement` anteilig gerechnet (1/12 je vollem Monat, auf
+        halbe Tage aufgerundet), `proratedFrom` nennt den Jahresanspruch; danach 0.'
       tags:
       - Abwesenheiten
       operationId: GET__absences_balance
@@ -1474,9 +1500,10 @@ paths:
   /absences/team:
     get:
       summary: Teamkalender
-      description: 'Alle offenen und genehmigten Abwesenheiten im Zeitraum – für den Kalender „Wer ist wann da?“. **Datenschutz:**
-        Für Mitarbeiter erscheint die Krankheit anderer Personen als type: "other" (nur „abwesend“, ohne Grund und ohne sickNote).
-        Chef und die betroffene Person selbst sehen sick.
+      description: 'Alle offenen und genehmigten Abwesenheiten im Zeitraum – für den Kalender „Wer ist
+        wann da?“. **Datenschutz:** Für Mitarbeiter erscheint die Krankheit anderer Personen als type:
+        "other" (nur „abwesend“, ohne Grund und ohne sickNote). Chef und die betroffene Person selbst
+        sehen sick.
 
 
         Zugriff: angemeldet'
@@ -1503,7 +1530,8 @@ paths:
           format: date
       responses:
         '200':
-          description: 'Array: id, userId, userName, startDate, endDate, halfDay, status (pending|approved), type, sickNote.'
+          description: 'Array: id, userId, userName, startDate, endDate, halfDay, status (pending|approved),
+            type, sickNote.'
           content:
             application/json:
               schema:
@@ -1561,8 +1589,9 @@ paths:
   /absences/sick-notes:
     get:
       summary: Ausstehende AUs (Chef)
-      description: 'Krankheitsphasen, für die laut Einstellung eine ärztliche Bescheinigung (AU) nötig ist, aber noch nicht
-        als eingegangen bestätigt wurde. Zusammenhängende Meldungen (auch über Wochenenden/Feiertage) zählen als eine Phase.
+      description: 'Krankheitsphasen, für die laut Einstellung eine ärztliche Bescheinigung (AU) nötig
+        ist, aber noch nicht als eingegangen bestätigt wurde. Zusammenhängende Meldungen (auch über Wochenenden/Feiertage)
+        zählen als eine Phase.
 
 
         Zugriff: Chef'
@@ -1574,7 +1603,8 @@ paths:
       - cookieAuth: []
       responses:
         '200':
-          description: Array { absenceId, userId, userName, start, end, calendarDays, afterDays }, neueste zuerst.
+          description: Array { absenceId, userId, userName, start, end, calendarDays, afterDays }, neueste
+            zuerst.
           content:
             application/json:
               schema:
@@ -1615,8 +1645,8 @@ paths:
   /absences/{id}/sick-note:
     post:
       summary: AU bestätigen / zurücknehmen (Chef)
-      description: 'Bestätigt (oder widerruft), dass die AU vorliegt. Gilt für die ganze Krankheitsphase. Danach zeigt der
-        Status „AU bestätigt“.
+      description: 'Bestätigt (oder widerruft), dass die AU vorliegt. Gilt für die ganze Krankheitsphase.
+        Danach zeigt der Status „AU bestätigt“.
 
 
         Zugriff: Chef'
@@ -1802,8 +1832,9 @@ paths:
   /absences/{id}/cancel:
     post:
       summary: Stornieren / zurücknehmen (Chef)
-      description: 'Storniert einen offenen **oder genehmigten** Antrag (auch Krankmeldungen). **Mitarbeiter dürfen das nicht**
-        (403). Die Tage werden gutgeschrieben; ein Termin im Office-365-Kalender wird entfernt.
+      description: 'Storniert einen offenen **oder genehmigten** Antrag (auch Krankmeldungen). **Mitarbeiter
+        dürfen das nicht** (403). Die Tage werden gutgeschrieben; ein Termin im Office-365-Kalender wird
+        entfernt.
 
 
         Zugriff: Chef'
@@ -1910,8 +1941,8 @@ paths:
   /reports/summary:
     get:
       summary: Stunden auswerten
-      description: 'Summiert Stunden eines Zeitraums, gruppiert nach Projekt, Person oder Tag. Gelöschte/archivierte Projekte
-        erscheinen als „Name (gelöscht)“ / „Name (archiviert)“.
+      description: 'Summiert Stunden eines Zeitraums, gruppiert nach Projekt, Person oder Tag. Gelöschte/archivierte
+        Projekte erscheinen als „Name (gelöscht)“ / „Name (archiviert)“.
 
 
         Zugriff: angemeldet (Mitarbeiter: nur eigene)'
@@ -1999,9 +2030,9 @@ paths:
   /reports/csv:
     get:
       summary: CSV-Export
-      description: 'Alle Zeiteinträge des Zeitraums als CSV (Semikolon, UTF-8 mit BOM, deutsches Zahlenformat; Excel-tauglich).
-        Header Content-Disposition: attachment. Spalten: Datum, Mitarbeiter, Projekt, Beschreibung, Beginn, Ende, Stunden.
-        In der App z. B. über das Share-Sheet teilen.
+      description: 'Alle Zeiteinträge des Zeitraums als CSV (Semikolon, UTF-8 mit BOM, deutsches Zahlenformat;
+        Excel-tauglich). Header Content-Disposition: attachment. Spalten: Datum, Mitarbeiter, Projekt,
+        Beschreibung, Beginn, Ende, Stunden. In der App z. B. über das Share-Sheet teilen.
 
 
         Zugriff: angemeldet (Mitarbeiter: nur eigene)'
@@ -2056,10 +2087,11 @@ paths:
   /reports/overtime:
     get:
       summary: Überstundenkonto
-      description: 'Monat für Monat: Soll (nur an den Arbeitstagen der Person: Wochenstunden ÷ Anzahl der Arbeitstage pro
-        Woche, ohne Feiertage und betriebliche freie Tage; bei Monatskontingent anteilig; Abwesenheit mindert das Soll – an
-        freien Wochentagen gibt es kein Soll, **Arbeit dort zählt als Plusstunden**), Ist (erfasste Stunden), Saldo und laufender
-        Kontostand inkl. Anfangssaldo. Der laufende Monat zählt bis heute.
+      description: 'Monat für Monat: Soll (nur an den Arbeitstagen der Person: Wochenstunden ÷ Anzahl
+        der Arbeitstage pro Woche, ohne Feiertage und betriebliche freie Tage; bei Monatskontingent anteilig;
+        Abwesenheit mindert das Soll – an freien Wochentagen gibt es kein Soll, **Arbeit dort zählt als
+        Plusstunden**), Ist (erfasste Stunden), Saldo und laufender Kontostand inkl. Anfangssaldo. Der
+        laufende Monat zählt bis heute.
 
 
         Zugriff: angemeldet (Chef: auch für andere)'
@@ -2086,8 +2118,8 @@ paths:
           format: date
       responses:
         '200':
-          description: '{ userId, userName, openingHours, through, months: [{ month (YYYY-MM), workingDays, absenceDays, targetHours,
-            actualHours, balanceHours, cumulativeHours }], balanceHours }'
+          description: '{ userId, userName, openingHours, through, months: [{ month (YYYY-MM), workingDays,
+            absenceDays, targetHours, actualHours, balanceHours, cumulativeHours }], balanceHours }'
           content:
             application/json:
               schema:
@@ -2153,9 +2185,10 @@ paths:
   /compliance:
     get:
       summary: Zeitverstöße nach Arbeitszeitgesetz
-      description: 'Prüft die Zeiten nach dem Arbeitszeitgesetz: Pause (mehr als 6 h → 30 Min., mehr als 9 h → 45 Min.; Pausen
-        ab 15 Min.), nicht über 6 h am Stück, höchstens 10 h/Tag, mindestens 11 h Ruhezeit zwischen zwei Tagen. Die Pause
-        ergibt sich aus Lücken zwischen den Einträgen eines Tages.
+      description: 'Prüft die Zeiten nach dem Arbeitszeitgesetz: Pause (mehr als 6 h → 30 Min., mehr als
+        9 h → 45 Min.; Pausen ab 15 Min.), nicht über 6 h am Stück, höchstens 10 h/Tag, mindestens 11
+        h Ruhezeit zwischen zwei Tagen. Die Pause ergibt sich aus Lücken zwischen den Einträgen eines
+        Tages.
 
 
         Zugriff: angemeldet (Mitarbeiter: nur eigene; Chef: alle)'
@@ -2189,8 +2222,8 @@ paths:
           format: uuid
       responses:
         '200':
-          description: '{ from, to, issues: [{ userId, userName, date, code, message, workHours }] }; code ∈ no_break, break_short,
-            long_stretch, max_hours, rest_short.'
+          description: '{ from, to, issues: [{ userId, userName, date, code, message, workHours }] };
+            code ∈ no_break, break_short, long_stretch, max_hours, rest_short.'
           content:
             application/json:
               schema:
@@ -2245,8 +2278,9 @@ paths:
   /overview/team:
     get:
       summary: Teamübersicht (Chef)
-      description: 'Pro aktivem Mitarbeiter: Überstundenkonto (aktuell und letzte Monate), Urlaubskonto des laufenden Jahres,
-        Zahl ausstehender AUs und der Zeitverstöße der letzten 90 Tage. Datengrundlage der Seiten „Team“ und „Kontrolle“.
+      description: 'Pro aktivem Mitarbeiter: Überstundenkonto (aktuell und letzte Monate), Urlaubskonto
+        des laufenden Jahres, Zahl ausstehender AUs und der Zeitverstöße der letzten 90 Tage. Datengrundlage
+        der Seiten „Team“ und „Kontrolle“.
 
 
         Zugriff: Chef'
@@ -2265,9 +2299,9 @@ paths:
           type: number
       responses:
         '200':
-          description: '{ year, today, users: [{ id, name, role, overtime: { balanceHours, months: [{ month, balanceHours,
-            cumulativeHours }] }, vacation: { year, entitlement, carryover, taken, pending, remaining }, sickNotesMissing,
-            issueCount, issuesByCode }] }'
+          description: '{ year, today, users: [{ id, name, role, overtime: { balanceHours, months: [{
+            month, balanceHours, cumulativeHours }] }, vacation: { year, entitlement, carryover, taken,
+            pending, remaining }, sickNotesMissing, issueCount, issuesByCode }] }'
           content:
             application/json:
               schema:
@@ -2381,9 +2415,10 @@ paths:
   /users:
     get:
       summary: Benutzer auflisten
-      description: 'Chef: alle Benutzer mit vollen Stammdaten. **Mitarbeiter** bekommen von Kollegen nur id, name, active
-        (für den Teamkalender), von sich selbst die vollen Daten. state ist das **eigene** Bundesland (null = wie die Firma),
-        effectiveState das tatsächlich geltende. weeklyHours/monthlyHours: aktuelle Sollzeit (genau eines von beiden gesetzt).
+      description: 'Chef: alle Benutzer mit vollen Stammdaten. **Mitarbeiter** bekommen von Kollegen nur
+        id, name, active (für den Teamkalender), von sich selbst die vollen Daten. state ist das **eigene**
+        Bundesland (null = wie die Firma), effectiveState das tatsächlich geltende. weeklyHours/monthlyHours:
+        aktuelle Sollzeit (genau eines von beiden gesetzt).
 
 
         Zugriff: angemeldet'
@@ -2395,9 +2430,9 @@ paths:
       - cookieAuth: []
       responses:
         '200':
-          description: Array { id, email, name, role, state, effectiveState, employmentStart, openingOvertimeHours, active,
-            weeklyHours, monthlyHours, workdays, workdaysLabel }. workdays = aktuelle Arbeitstage (z. B. 2345), workdaysLabel
-            = lesbar („Di–Fr“).
+          description: Array { id, email, name, role, state, effectiveState, employmentStart, openingOvertimeHours,
+            active, weeklyHours, monthlyHours, workdays, workdaysLabel }. workdays = aktuelle Arbeitstage
+            (z. B. 2345), workdaysLabel = lesbar („Di–Fr“).
           content:
             application/json:
               schema:
@@ -2426,11 +2461,16 @@ paths:
                 $ref: '#/components/schemas/Error'
     post:
       summary: Mitarbeiter anlegen (Chef)
-      description: 'Legt einen Benutzer an inkl. erster Sollzeit (gültig ab Eintritt) und Urlaubsanspruch für das laufende
-        Jahr.
+      description: 'Legt einen Benutzer an inkl. erster Sollzeit (gültig ab Eintritt) und Urlaubsanspruch
+        für das laufende Jahr.
 
 
-        Zugriff: Chef'
+        Zugriff: Chef
+
+
+        Zusätzliche Felder: `employmentEnd` (Vertragsende `JJJJ-MM-TT` oder `null`), `workdays` (Arbeitstage
+        als Ziffern 1–7; **`""` = arbeitet nie**, z. B. Freelancer: kein Soll, kein Überstundenkonto,
+        kein Urlaub), `archived`.'
       tags:
       - Benutzer, Sollzeit & Urlaubsanspruch
       operationId: POST__users
@@ -2469,8 +2509,9 @@ paths:
                   description: Monatsstunden (Monatskontingent); nicht beides
                 workdays:
                   type: string
-                  description: '**Arbeitstage (Teilzeit)** als ISO-Wochentage: `1` = Mo … `7` = So, z. B. `2345` = Di–Fr.
-                    Standard `12345` (Mo–Fr). Urlaub, Krankheit und Soll zählen nur an diesen Tagen.'
+                  description: '**Arbeitstage (Teilzeit)** als ISO-Wochentage: `1` = Mo … `7` = So, z.
+                    B. `2345` = Di–Fr. Standard `12345` (Mo–Fr). Urlaub, Krankheit und Soll zählen nur
+                    an diesen Tagen.'
                 vacationDays:
                   type: number
                   description: Urlaubstage laufendes Jahr, Standard 30
@@ -2569,9 +2610,10 @@ paths:
   /users/workdays:
     get:
       summary: Arbeitstage aller Benutzer
-      description: 'Die Arbeitstage (nur Wochentage, **keine Stunden**) aller aktiven Benutzer über die Zeit – für Anzeigen
-        wie „arbeitet nicht (Teilzeit)“ im Teamkalender. Pro Benutzer eine Liste von Gültigkeitsständen: Es gilt der letzte
-        Eintrag mit validFrom ≤ Datum (vor dem ersten gilt der erste). Wochentage als Ziffern 1 (Mo) … 7 (So).
+      description: 'Die Arbeitstage (nur Wochentage, **keine Stunden**) aller aktiven Benutzer über die
+        Zeit – für Anzeigen wie „arbeitet nicht (Teilzeit)“ im Teamkalender. Pro Benutzer eine Liste von
+        Gültigkeitsständen: Es gilt der letzte Eintrag mit validFrom ≤ Datum (vor dem ersten gilt der
+        erste). Wochentage als Ziffern 1 (Mo) … 7 (So).
 
 
         Zugriff: angemeldet'
@@ -2621,12 +2663,20 @@ paths:
   /users/{id}:
     patch:
       summary: Mitarbeiter ändern – alles in einem Aufruf (Chef)
-      description: 'Ändert Stammdaten und optional **den kompletten Sollzeit-Verlauf** (schedules ersetzt die Liste) sowie
-        Urlaubsansprüche je Jahr (entitlements) – alles in **einer Transaktion** (ganz oder gar nicht). Man kann sich nicht
-        selbst deaktivieren oder herabstufen. Ein neues Passwort beendet die Sitzungen der Person.
+      description: 'Ändert Stammdaten und optional **den kompletten Sollzeit-Verlauf** (schedules ersetzt
+        die Liste) sowie Urlaubsansprüche je Jahr (entitlements) – alles in **einer Transaktion** (ganz
+        oder gar nicht). Man kann sich nicht selbst deaktivieren oder herabstufen. Ein neues Passwort
+        beendet die Sitzungen der Person.
 
 
-        Zugriff: Chef'
+        Zugriff: Chef
+
+
+        Zusätzlich: `employmentEnd` (Vertragsende; danach endet das Überstundenkonto, im Austrittsjahr
+        wird der Urlaub anteilig gerechnet, später gibt es keinen Anspruch; neue Abwesenheiten danach
+        → `400 after_contract_end`). `archived: true` archiviert (setzt zugleich `active: false`), `false`
+        stellt wieder her. Inaktive (`active: false`) können sich nicht anmelden, bleiben aber sichtbar.
+        Das Vertragsende liefern `GET /users` und `GET /overview/team` nur der Leitung.'
       tags:
       - Benutzer, Sollzeit & Urlaubsanspruch
       operationId: PATCH__users__id
@@ -2674,8 +2724,8 @@ paths:
                   description: neues Passwort
                 schedules:
                   type: string
-                  description: vollständiger Verlauf, min. 1 Eintrag, jedes Datum einmal; `workdays` (Standard `12345`) =
-                    Arbeitstage ab diesem Datum
+                  description: vollständiger Verlauf, min. 1 Eintrag, jedes Datum einmal; `workdays` (Standard
+                    `12345`) = Arbeitstage ab diesem Datum
                 entitlements:
                   type: string
                   description: Ansprüche je Jahr (aktualisieren/ergänzen)
@@ -2766,11 +2816,52 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+    delete:
+      summary: Mitarbeiter endgültig löschen
+      description: 'Löscht die Person samt Zeiten, Abwesenheiten, Sollzeiten und Urlaubsansprüchen. Nicht
+        rückgängig zu machen; sich selbst kann man nicht löschen. Alternative: `PATCH` mit `active: false`
+        (inaktiv) oder `archived: true` (archiviert).
+
+
+        Zugriff: Chef'
+      tags:
+      - Benutzer, Sollzeit & Urlaubsanspruch
+      operationId: DELETE__users_{id}
+      security: &id002
+      - bearerAuth: []
+      - cookieAuth: []
+      parameters:
+      - &id003
+        name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+        '404':
+          description: nicht gefunden
+          content: &id001
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: eigenes Konto
+          content: *id001
   /users/{id}/schedules:
     get:
       summary: Sollzeit-Verlauf
-      description: 'Sollzeit mit Gültigkeitsbeginn, aufsteigend. Pro Eintrag genau eines von weeklyHours/monthlyHours; workdays
-        = Arbeitstage ab diesem Datum (Teilzeit).
+      description: 'Sollzeit mit Gültigkeitsbeginn, aufsteigend. Pro Eintrag genau eines von weeklyHours/monthlyHours;
+        workdays = Arbeitstage ab diesem Datum (Teilzeit).
 
 
         Zugriff: angemeldet (eigene; Chef alle)'
@@ -2831,8 +2922,8 @@ paths:
   /users/{id}/schedules/{validFrom}:
     put:
       summary: Sollzeit setzen (Chef)
-      description: 'Legt die Sollzeit ab einem Datum an oder ersetzt sie (einzeln; in der Oberfläche wird meist PATCH /users/{id}
-        genutzt).
+      description: 'Legt die Sollzeit ab einem Datum an oder ersetzt sie (einzeln; in der Oberfläche wird
+        meist PATCH /users/{id} genutzt).
 
 
         Zugriff: Chef'
@@ -2908,6 +2999,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+    delete:
+      summary: Sollzeit-Eintrag löschen
+      description: 'Entfernt den Eintrag ab `validFrom`. Der letzte verbleibende Eintrag kann nicht gelöscht
+        werden.
+
+
+        Zugriff: Chef'
+      tags:
+      - Benutzer, Sollzeit & Urlaubsanspruch
+      operationId: DELETE__users_{id}_schedules_{validFrom}
+      security: *id002
+      parameters:
+      - *id003
+      - name: validFrom
+        in: path
+        required: true
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+        '404':
+          description: nicht gefunden
+          content: *id001
+        '409':
+          description: letzter Eintrag
+          content: *id001
   /users/{id}/entitlements:
     get:
       summary: Urlaubsansprüche je Jahr
@@ -3029,11 +3155,40 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+    delete:
+      summary: Urlaubsanspruch eines Jahres löschen
+      description: 'Entfernt die gespeicherte Zeile; das Jahr wird danach automatisch fortgeschrieben
+        (gleicher Anspruch wie im Vorjahr, Resturlaub als Übertrag).
+
+
+        Zugriff: Chef'
+      tags:
+      - Benutzer, Sollzeit & Urlaubsanspruch
+      operationId: DELETE__users_{id}_entitlements_{year}
+      security: *id002
+      parameters:
+      - *id003
+      - name: year
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
   /projects:
     get:
       summary: Projekte
-      description: 'Alle Projekte (aktiv und archiviert). Projekte sind **optional** – Zeiten können ohne Projekt erfasst
-        werden. Für die Auswahl beim Erfassen nur active: true anbieten. entryCount = Zahl gebuchter Zeiten.
+      description: 'Alle Projekte (aktiv und archiviert). Projekte sind **optional** – Zeiten können ohne
+        Projekt erfasst werden. Für die Auswahl beim Erfassen nur active: true anbieten. entryCount =
+        Zahl gebuchter Zeiten.
 
 
         Zugriff: angemeldet'
@@ -3267,8 +3422,9 @@ paths:
                 $ref: '#/components/schemas/Error'
     delete:
       summary: Projekt löschen (Chef)
-      description: 'Löscht das Projekt endgültig. Bereits gebuchte Zeiten bleiben erhalten, verlieren die Zuordnung, behalten
-        den Namen in deletedProjectName und erscheinen in Berichten als „Name (gelöscht)“.
+      description: 'Löscht das Projekt endgültig. Bereits gebuchte Zeiten bleiben erhalten, verlieren
+        die Zuordnung, behalten den Namen in deletedProjectName und erscheinen in Berichten als „Name
+        (gelöscht)“.
 
 
         Zugriff: Chef'
@@ -3316,7 +3472,8 @@ paths:
   /states:
     get:
       summary: Bundesländer
-      description: 'Die 16 Bundesländer mit Kürzel (BW, BY, BE, BB, HB, HH, HE, MV, NI, NW, RP, SL, SN, ST, SH, TH).
+      description: 'Die 16 Bundesländer mit Kürzel (BW, BY, BE, BB, HB, HH, HE, MV, NI, NW, RP, SL, SN,
+        ST, SH, TH).
 
 
         Zugriff: angemeldet'
@@ -3354,9 +3511,9 @@ paths:
   /holidays:
     get:
       summary: Feiertage
-      description: 'Gesetzliche Feiertage eines Jahres für ein Bundesland (berechnet, ohne externe Quelle) plus betriebliche
-        freie Tage (Brückentage, Betriebsferien). Ohne state gilt das wirksame Bundesland des Benutzers. Betriebliche Tage
-        haben kind: "company" und eine id.
+      description: 'Gesetzliche Feiertage eines Jahres für ein Bundesland (berechnet, ohne externe Quelle)
+        plus betriebliche freie Tage (Brückentage, Betriebsferien). Ohne state gilt das wirksame Bundesland
+        des Benutzers. Betriebliche Tage haben kind: "company" und eine id.
 
 
         Zugriff: angemeldet'
@@ -3412,11 +3569,14 @@ paths:
   /holidays/company:
     post:
       summary: Betrieblichen freien Tag anlegen (Chef)
-      description: 'Legt einen freien Tag für alle an (oder ändert den Namen). Die Tage bestehender Abwesenheiten werden neu
-        gerechnet.
+      description: 'Legt einen freien Tag für alle an (oder ändert den Namen). Die Tage bestehender Abwesenheiten
+        werden neu gerechnet.
 
 
-        Zugriff: Chef'
+        Zugriff: Chef
+
+
+        Optional `half: true` = nur ein halber Tag frei (Soll 50 %, Urlaub zählt dort 0,5 Tage).'
       tags:
       - Projekte, Feiertage & Einstellungen
       operationId: POST__holidays_company
@@ -3508,9 +3668,9 @@ paths:
   /settings:
     get:
       summary: Einstellungen lesen
-      description: 'Firmenweite Einstellungen. Alle Benutzer dürfen sie lesen, weil die Oberfläche z. B. die Sperre anzeigt.
-        effectiveLockedUntil ist das Datum, bis einschließlich dessen Zeiten gesperrt sind (Maximum aus lockedUntil und der
-        Rückwirkungsgrenze pastDaysLimit); null = nichts gesperrt.
+      description: 'Firmenweite Einstellungen. Alle Benutzer dürfen sie lesen, weil die Oberfläche z.
+        B. die Sperre anzeigt. effectiveLockedUntil ist das Datum, bis einschließlich dessen Zeiten gesperrt
+        sind (Maximum aus lockedUntil und der Rückwirkungsgrenze pastDaysLimit); null = nichts gesperrt.
 
 
         Zugriff: angemeldet'
@@ -3522,8 +3682,8 @@ paths:
       - cookieAuth: []
       responses:
         '200':
-          description: '{ id, lockedUntil, pastDaysLimit, chefBypassLock, companyName, companyState, sickNoteAfterDays, effectiveLockedUntil
-            }'
+          description: '{ id, lockedUntil, pastDaysLimit, chefBypassLock, companyName, companyState, sickNoteAfterDays,
+            effectiveLockedUntil }'
           content:
             application/json:
               schema:
@@ -3568,8 +3728,8 @@ paths:
                 $ref: '#/components/schemas/Error'
     put:
       summary: Einstellungen speichern (Chef)
-      description: 'Alle Felder optional (nur gesendete werden geändert). Eine Änderung von companyState rechnet die Tage
-        bestehender Abwesenheiten neu.
+      description: 'Alle Felder optional (nur gesendete werden geändert). Eine Änderung von companyState
+        rechnet die Tage bestehender Abwesenheiten neu.
 
 
         Zugriff: Chef'
@@ -3591,7 +3751,8 @@ paths:
                   description: Firmenname
                 companyState:
                   type: string
-                  description: Bundesland der Firma = Standard für die Feiertage aller Mitarbeiter ohne eigenes
+                  description: Bundesland der Firma = Standard für die Feiertage aller Mitarbeiter ohne
+                    eigenes
                 lockedUntil:
                   type: string
                   format: date
@@ -3604,7 +3765,8 @@ paths:
                   description: Chef darf trotz Sperre bearbeiten
                 sickNoteAfterDays:
                   type: number
-                  description: AU nötig, wenn die Krankheit länger als so viele Kalendertage dauert; `null` = nie
+                  description: AU nötig, wenn die Krankheit länger als so viele Kalendertage dauert; `null`
+                    = nie
             example:
               companyName: Pause Steuerberatungsgesellschaft mbH
               companyState: BE
@@ -3663,9 +3825,9 @@ paths:
   /integrations/m365:
     get:
       summary: 'Office-365-Anbindung: Status (Chef)'
-      description: 'Status der optionalen Kalender-Anbindung (Microsoft Graph). Das Client-Secret wird nie ausgeliefert (hasSecret).
-        Genehmigte Abwesenheiten erscheinen als ganztägige Termine in einem gemeinsamen Kalender („Name – Urlaub“, sonst „Name
-        – abwesend“).
+      description: 'Status der optionalen Kalender-Anbindung (Microsoft Graph). Das Client-Secret wird
+        nie ausgeliefert (hasSecret). Genehmigte Abwesenheiten erscheinen als ganztägige Termine in einem
+        gemeinsamen Kalender („Name – Urlaub“, sonst „Name – abwesend“).
 
 
         Zugriff: Chef'
@@ -3677,7 +3839,8 @@ paths:
       - cookieAuth: []
       responses:
         '200':
-          description: '{ enabled, tenantId, clientId, hasSecret, mailbox, lastSyncAt, lastError, eventCount }'
+          description: '{ enabled, tenantId, clientId, hasSecret, mailbox, lastSyncAt, lastError, eventCount
+            }'
           content:
             application/json:
               schema:
@@ -3720,8 +3883,8 @@ paths:
                 $ref: '#/components/schemas/Error'
     put:
       summary: Office-365-Anbindung speichern (Chef)
-      description: 'Speichert die Zugangsdaten (Secret verschlüsselt, AES-256-GCM). Leeres/fehlendes clientSecret behält das
-        vorhandene.
+      description: 'Speichert die Zugangsdaten (Secret verschlüsselt, AES-256-GCM). Leeres/fehlendes clientSecret
+        behält das vorhandene.
 
 
         Zugriff: Chef'
@@ -3834,3 +3997,269 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /auth/forgot:
+    post:
+      summary: Passwort vergessen (ohne Anmeldung)
+      description: 'Schickt – wenn es ein aktives Konto mit dieser Adresse gibt – eine E-Mail mit einem
+        Einmal-Link (1 Stunde gültig, höchstens 1 pro Minute und Person). Die Antwort ist **immer gleich**,
+        damit sich nicht herausfinden lässt, welche Adressen existieren. Diese E-Mail kann nicht abgeschaltet
+        werden.
+
+
+        Zugriff: öffentlich (Ratenbegrenzung je IP)'
+      tags:
+      - Authentifizierung & Sitzungen
+      operationId: POST__auth_forgot
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+              required:
+              - email
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  message:
+                    type: string
+        '400':
+          description: ungültige E-Mail-Adresse
+          content: *id001
+        '429':
+          description: zu viele Anfragen
+          content: *id001
+  /auth/reset:
+    post:
+      summary: Neues Passwort mit dem Link aus der E-Mail
+      description: 'Setzt das Passwort mit dem Token aus dem Link. Der Link gilt einmal und eine Stunde.
+        **Alle Sitzungen der Person werden beendet.**
+
+
+        Zugriff: öffentlich (Ratenbegrenzung je IP)'
+      tags:
+      - Authentifizierung & Sitzungen
+      operationId: POST__auth_reset
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token:
+                  type: string
+                password:
+                  type: string
+                  minLength: 10
+              required:
+              - token
+              - password
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+        '400':
+          description: 'Link ungültig/abgelaufen/benutzt (`code: invalid_token`) oder Passwort zu kurz'
+          content: *id001
+        '429':
+          description: zu viele Anfragen
+          content: *id001
+  /auth/team-order:
+    get:
+      summary: Eigene Reihenfolge im Teamkalender lesen
+      description: 'Liefert die persönlich gespeicherte Reihenfolge der Kollegen (Benutzer-IDs). Nicht
+        genannte Personen folgen alphabetisch; leere Liste = alphabetisch.
+
+
+        Zugriff: angemeldet'
+      tags:
+      - Authentifizierung & Sitzungen
+      operationId: GET__auth_team-order
+      security: *id002
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ids:
+                    type: array
+                    items:
+                      type: string
+                      format: uuid
+    put:
+      summary: Eigene Reihenfolge im Teamkalender speichern
+      description: 'Speichert die Reihenfolge pro angemeldeter Person in der Datenbank; andere sehen ihre
+        eigene. `ids: []` setzt auf alphabetisch zurück.
+
+
+        Zugriff: angemeldet'
+      tags:
+      - Authentifizierung & Sitzungen
+      operationId: PUT__auth_team-order
+      security: *id002
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ids:
+                  type: array
+                  maxItems: 500
+                  items:
+                    type: string
+                    format: uuid
+              required:
+              - ids
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ids:
+                    type: array
+                    items:
+                      type: string
+                      format: uuid
+        '400':
+          description: keine gültigen UUIDs
+          content: *id001
+  /integrations/notifications:
+    get:
+      summary: E-Mail-Benachrichtigungen lesen
+      description: 'Schalter, Absender-Postfach, App-Adresse, Status.
+
+
+        Zugriff: Chef'
+      tags:
+      - Benachrichtigungen (E-Mail)
+      operationId: GET__integrations_notifications
+      security: *id002
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  notifyNewRequest:
+                    type: boolean
+                  notifyDecision:
+                    type: boolean
+                  notifyPasswordReset:
+                    type: boolean
+                    enum:
+                    - true
+                    description: immer true, nicht abschaltbar
+                  mailSender:
+                    type: string
+                  appUrl:
+                    type: string
+                  ready:
+                    type: boolean
+                  lastError:
+                    type: string
+                    nullable: true
+                  lastSentAt:
+                    type: string
+                    format: date-time
+                    nullable: true
+        '403':
+          description: nur Chef
+          content: *id001
+    put:
+      summary: E-Mail-Benachrichtigungen ändern
+      description: 'Alle Felder optional. `notifyNewRequest`: neuer Antrag → Teamleitung. `notifyDecision`:
+        Genehmigt/abgelehnt → Mitarbeiter. `mailSender`: Absender-Postfach (Microsoft 365). `appUrl`:
+        öffentliche Adresse für Links in E-Mails (z. B. `https://beta.steuer-pause.de`). `notifyPasswordReset`
+        ist fest an und wird ignoriert.
+
+
+        Zugriff: Chef'
+      tags:
+      - Benachrichtigungen (E-Mail)
+      operationId: PUT__integrations_notifications
+      security: *id002
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                notifyNewRequest:
+                  type: boolean
+                notifyDecision:
+                  type: boolean
+                mailSender:
+                  type: string
+                appUrl:
+                  type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+        '400':
+          description: ungültige Adresse
+          content: *id001
+        '403':
+          description: nur Chef
+          content: *id001
+  /integrations/notifications/test:
+    post:
+      summary: Testnachricht senden
+      description: 'Schickt eine Testmail an die eigene Adresse des angemeldeten Chefs. Antwort `{ ok,
+        message }`.
+
+
+        Zugriff: Chef'
+      tags:
+      - Benachrichtigungen (E-Mail)
+      operationId: POST__integrations_notifications_test
+      security: *id002
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  message:
+                    type: string
+        '403':
+          description: nur Chef
+          content: *id001
