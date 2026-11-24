@@ -22,15 +22,15 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
 export type Role = 'chef' | 'ma';
 export type Theme = 'system' | 'light' | 'dark';
 export interface Me { id: string; name: string; email: string; role: Role; state: string; theme: Theme }
-export interface User extends Me { employmentStart: string; openingOvertimeHours: number; weeklyHours: number; active: boolean }
+export interface User extends Me { employmentStart: string; openingOvertimeHours: number; weeklyHours: number | null; monthlyHours: number | null; active: boolean }
 export interface Entitlement { userId: string; year: number; days: number; carryover: number }
-export interface Schedule { userId: string; validFrom: string; weeklyHours: number }
+export interface Schedule { userId: string; validFrom: string; weeklyHours: number | null; monthlyHours: number | null }
 export interface Settings { lockedUntil: string | null; pastDaysLimit: number | null; chefBypassLock: boolean; sickNoteAfterDays: number | null; companyName: string; effectiveLockedUntil: string | null }
 export interface OvertimeMonth { month: string; workingDays: number; absenceDays: number; targetHours: number; actualHours: number; balanceHours: number; cumulativeHours: number }
 export interface Overtime { userName: string; openingHours: number; months: OvertimeMonth[]; balanceHours: number; through: string }
-export interface Project { id: string; name: string; active: boolean }
+export interface Project { id: string; name: string; active: boolean; entryCount?: number }
 export interface Entry {
-  id: string; userId: string; userName: string; projectId: string | null; projectName: string | null;
+  id: string; userId: string; userName: string; projectId: string | null; projectName: string | null; deletedProjectName: string | null;
   description: string; startedAt: string; endedAt: string | null; locked?: boolean;
   createdAt: string; createdByName: string | null; updatedAt: string; updatedByName: string | null;
 }
@@ -51,6 +51,8 @@ export const dateDE = (iso: string) => new Date(iso + 'T00:00:00').toLocaleDateS
 export const timeDE = (iso: string) => new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 export const localISODate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const toLocalInput = (d: Date) => `${localISODate(d)}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+/** Sollzeit als Text: „40 Std./Woche“ oder „43,5 Std./Monat“ */
+export const hoursLabel = (u: { weeklyHours: number | null; monthlyHours: number | null }) => (u.monthlyHours != null ? `${u.monthlyHours.toLocaleString('de-DE')} Std./Monat` : `${(u.weeklyHours ?? 0).toLocaleString('de-DE')} Std./Woche`);
 export const typeLabel: Record<AbsenceType, string> = { vacation: 'Urlaub', sick: 'Krank', other: 'Sonstiges' };
 export const statusLabel: Record<AbsenceStatus, string> = { pending: 'Offen', approved: 'Genehmigt', rejected: 'Abgelehnt', cancelled: 'Storniert' };
 export const roleLabel: Record<Role, string> = { chef: 'Chef', ma: 'MA' };

@@ -50,7 +50,8 @@ export function AbsencesPage({ me }: { me: Me }) {
   const crossYear = from.slice(0, 4) !== to.slice(0, 4);
   const tooMany = type === 'vacation' && remainingAfter < 0;
   const invalidRange = !from || !to || to < from;
-  const canSubmit = !invalidRange && !crossYear && days > 0 && !tooMany && !create.isPending;
+  const needReason = type === 'other'; // „Sonstiges“: Begründung ist Pflicht
+  const canSubmit = !invalidRange && !crossYear && days > 0 && !tooMany && !create.isPending && (!needReason || note.trim().length >= 3);
 
   const b = balance.data;
   const total = b ? b.entitlement + b.carryover : 0;
@@ -91,7 +92,7 @@ export function AbsencesPage({ me }: { me: Me }) {
       </Card>
 
       {/* ---- Antrag ---- */}
-      <Card title={isChef && !own ? `Abwesenheit eintragen für ${target?.name ?? ''}` : 'Abwesenheit beantragen'}>
+      <Card title={isChef && !own ? `Abwesenheit eintragen für ${target?.name ?? ''}` : 'Neue Abwesenheit'}>
         <div className="request">
           <div className="form">
             <div className="type-chips" role="radiogroup" aria-label="Art der Abwesenheit">
@@ -122,8 +123,9 @@ export function AbsencesPage({ me }: { me: Me }) {
               <input type="checkbox" checked={half} disabled={from !== to} onChange={(e) => setHalf(e.target.checked)} />
               <span>Nur ein halber Tag<small>{from !== to ? 'Nur bei eintägigen Anträgen möglich' : 'Zählt 0,5 Tage'}</small></span>
             </label>
-            <label className="field">Notiz (optional)
-              <input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="z. B. Sommerurlaub, Arzttermin …" />
+            <label className="field">{needReason ? 'Begründung (Pflicht)' : 'Notiz (optional)'}
+              <input value={note} maxLength={500} required={needReason} minLength={needReason ? 3 : undefined} onChange={(e) => setNote(e.target.value)}
+                placeholder={needReason ? 'Warum bist du abwesend? z. B. Umzug, Weiterbildung, Behördentermin' : 'z. B. Sommerurlaub, Arzttermin …'} aria-required={needReason} />
             </label>
 
             <div className={`sum-box ${tooMany || crossYear ? 'bad' : days > 0 ? 'ok' : ''}`} aria-live="polite">
@@ -204,7 +206,6 @@ export function AbsencesPage({ me }: { me: Me }) {
         <ErrorMsg error={cancel.error ?? sickNote.error} />
       </Card>
 
-      <TeamCalendar me={me} />
     </>
   );
 }
@@ -263,68 +264,5 @@ function RangeCalendar({ from, to, onPick, state, userId }: { from: string; to: 
         <span><i style={{ background: 'var(--primary)' }} /> gewählt</span>
       </div>
     </div>
-  );
-}
-
-/** Monatsübersicht aller Kollegen mit Feiertagen des eigenen Bundeslandes */
-function TeamCalendar({ me }: { me: Me }) {
-  const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
-  const y = month.getFullYear();
-  const m = month.getMonth();
-  const last = new Date(y, m + 1, 0).getDate();
-  const today = localISODate(new Date());
-  const id = (d: number) => iso(y, m, d);
-
-  const team = useQuery({ queryKey: ['team', y, m], queryFn: () => api<Absence[]>(`/absences/team?from=${id(1)}&to=${id(last)}`) });
-  const users = useQuery({ queryKey: ['users'], queryFn: () => api<Pick<User, 'id' | 'name' | 'active'>[]>('/users') });
-  const holidays = useQuery({ queryKey: ['holidays', y, me.state], queryFn: () => api<Holiday[]>(`/holidays?year=${y}&state=${me.state}`) });
-  const hol = new Map((holidays.data ?? []).map((h) => [h.date, h.name]));
-  const rows = (users.data ?? []).filter((u) => u.active);
-
-  return (
-    <Card
-      title="Teamkalender"
-      actions={
-        <div className="seg">
-          <button type="button" aria-label="Vorheriger Monat" onClick={() => setMonth(new Date(y, m - 1, 1))}><ChevronLeft size={17} /></button>
-          <button type="button" style={{ cursor: 'default', minWidth: '9.5rem', justifyContent: 'center', textTransform: 'capitalize' }}>{month.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })}</button>
-          <button type="button" aria-label="Nächster Monat" onClick={() => setMonth(new Date(y, m + 1, 1))}><ChevronRight size={17} /></button>
-        </div>
-      }
-    >
-      <div className="scroll">
-        <table className="cal">
-          <thead>
-            <tr>
-              <th />
-              {Array.from({ length: last }, (_, i) => {
-                const d = i + 1;
-                const wd = new Date(y, m, d).getDay();
-                return <th key={d} className={`${wd === 0 || wd === 6 ? 'we' : ''} ${hol.has(id(d)) ? 'hol' : ''} ${id(d) === today ? 'today' : ''}`} title={hol.get(id(d))}>{d}<br /><small>{dayNames[wd]}</small></th>;
-              })}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((u) => (
-              <tr key={u.id}>
-                <th className="who"><span><i className="avatar sm">{initials(u.name)}</i>{u.name}</span></th>
-                {Array.from({ length: last }, (_, i) => {
-                  const d = id(i + 1);
-                  const a = (team.data ?? []).find((x) => x.userId === u.id && x.startDate <= d && x.endDate >= d);
-                  const wd = new Date(y, m, i + 1).getDay();
-                  const needAU = !!a?.sickNote?.required && !a.sickNote.confirmed;
-                  const title = a ? `${typeLabel[a.type]} (${statusLabel[a.status]})${a.sickNote?.required ? (a.sickNote.confirmed ? ' – Krankschreibung liegt vor' : ' – Krankschreibung fehlt!') : ''}` : hol.get(d);
-                  return <td key={i} className={`${wd === 0 || wd === 6 ? 'we' : ''} ${hol.has(d) ? 'hol' : ''} ${d === today ? 'today' : ''} ${a ? `abs ${a.type} ${a.status}` : ''} ${needAU ? 'need' : ''}`} title={title}>{needAU ? '!' : ''}</td>;
-                })}
-              </tr>
-            ))}
-            {rows.length === 0 && <tr><td colSpan={last + 1} className="muted"><Users size={16} /> Keine Mitarbeiter</td></tr>}
-          </tbody>
-        </table>
-      </div>
-      <p className="muted small">
-        <span className="legend abs vacation approved" /> Urlaub <span className="legend abs vacation pending" /> beantragt <span className="legend abs sick approved" /> krank <span className="legend abs other approved" /> abwesend <span className="legend hol" /> Feiertag ({me.state}){me.role === 'chef' && <> · <strong className="neg">!</strong> Krankschreibung fehlt</>}
-      </p>
-    </Card>
   );
 }

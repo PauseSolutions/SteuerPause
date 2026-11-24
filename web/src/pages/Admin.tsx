@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { FolderKanban, Pencil, Plus, Trash2, UserPlus } from 'lucide-react';
+import { FolderKanban, Info, Pencil, Plus, Trash2, UserPlus } from 'lucide-react';
 import { useState } from 'react';
-import { api, dateDE, localISODate, roleLabel, type Balance, type Entitlement, type Holiday, type Me, type Project, type Role, type Schedule, type Settings, type User } from '../api';
-import { Card, DateField, ErrorMsg, Field, SaveBar, formData, post, useApiMutation } from '../ui';
+import { api, hoursLabel, localISODate, roleLabel, type Balance, type Entitlement, type Holiday, type Me, type Project, type Role, type Schedule, type Settings, type User } from '../api';
+import { Card, ConfirmDialog, DateField, ErrorMsg, Field, SaveBar, formData, post, useApiMutation } from '../ui';
 import { YearPicker } from './Absences';
 
 interface StateInfo { code: string; name: string }
@@ -51,7 +51,7 @@ function Users({ me }: { me: Me }) {
               <div className="who"><strong>{u.name}{u.id === me.id && <span className="muted"> (du)</span>}</strong><span>{u.email}</span></div>
               <span className={`badge ${u.role === 'chef' ? 'brand' : ''}`}>{roleLabel[u.role]}</span>
               {!u.active && <span className="badge cancelled">inaktiv</span>}
-              <span className="muted small" style={{ minWidth: '12rem' }}>{stateName(u.state)} · {u.weeklyHours} Std./Woche</span>
+              <span className="muted small" style={{ minWidth: '12rem' }}>{stateName(u.state)} · {hoursLabel(u)}</span>
               <button className="btn sm" onClick={() => setEditId(u.id)}><Pencil size={14} /> Bearbeiten</button>
             </div>
           ))}
@@ -71,13 +71,13 @@ function UserEditor({ me, user, onClose }: { me: Me; user: User; onClose: () => 
   return <UserForm me={me} user={user} schedules={scheds.data} entitlements={ents.data} onClose={onClose} />;
 }
 
-interface SchedRow { validFrom: string; weeklyHours: string }
+interface SchedRow { validFrom: string; kind: 'weekly' | 'monthly'; hours: string }
 interface EntRow { year: number; days: string; carryover: string }
 
 /** Ein Formular, ein Speichern: Stammdaten + Sollzeit-Verlauf + Urlaubsansprüche */
 function UserForm({ me, user, schedules, entitlements, onClose }: { me: Me; user?: User; schedules?: Schedule[]; entitlements?: Entitlement[]; onClose: () => void }) {
   const thisYear = new Date().getFullYear();
-  const [rows, setRows] = useState<SchedRow[]>(() => (schedules ?? []).map((s) => ({ validFrom: s.validFrom, weeklyHours: String(s.weeklyHours) })));
+  const [rows, setRows] = useState<SchedRow[]>(() => (schedules ?? []).map((s) => ({ validFrom: s.validFrom, kind: s.monthlyHours != null ? 'monthly' : 'weekly', hours: String(s.monthlyHours ?? s.weeklyHours ?? 40) })));
   const [ent, setEnt] = useState<EntRow[]>(() => {
     const list = (entitlements ?? []).map((e) => ({ year: e.year, days: String(e.days), carryover: String(e.carryover) }));
     return user && !list.some((e) => e.year === thisYear) ? [...list, { year: thisYear, days: '30', carryover: '0' }].sort((a, b) => a.year - b.year) : list;
@@ -108,10 +108,10 @@ function UserForm({ me, user, schedules, entitlements, onClose }: { me: Me; user
             ...(user
               ? {
                   active: self ? true : f.active === 'on', // das eigene Konto bleibt immer aktiv
-                  schedules: [...rows].sort((a, b) => a.validFrom.localeCompare(b.validFrom)).map((r) => ({ validFrom: r.validFrom, weeklyHours: Number(r.weeklyHours.replace(',', '.')) })),
+                  schedules: [...rows].sort((a, b) => a.validFrom.localeCompare(b.validFrom)).map((r) => ({ validFrom: r.validFrom, ...(r.kind === 'monthly' ? { monthlyHours: Number(r.hours.replace(',', '.')) } : { weeklyHours: Number(r.hours.replace(',', '.')) }) })),
                   entitlements: ent.map((r) => ({ year: r.year, days: Number(r.days.replace(',', '.')), carryover: Number(r.carryover.replace(',', '.')) })),
                 }
-              : { weeklyHours: Number(f.weeklyHours), vacationDays: Number(f.vacationDays) }),
+              : { ...(f.hoursKind === 'monthly' ? { monthlyHours: Number(f.hours) } : { weeklyHours: Number(f.hours) }), vacationDays: Number(f.vacationDays) }),
           });
         }}
       >
@@ -126,7 +126,14 @@ function UserForm({ me, user, schedules, entitlements, onClose }: { me: Me; user
           <Field label="Bundesland (für Feiertage)"><StateSelect name="state" defaultValue={user?.state ?? 'NW'} /></Field>
           <Field label="Eintrittsdatum (Start Überstundenkonto)"><DateField name="employmentStart" required value={user?.employmentStart ?? localISODate(new Date())} /></Field>
           <Field label="Anfangssaldo Überstunden (h)"><input name="openingOvertimeHours" type="text" inputMode="decimal" defaultValue={String(user?.openingOvertimeHours ?? 0).replace('.', ',')} /></Field>
-          {!user && <Field label="Wochenstunden (Sollzeit)"><input name="weeklyHours" type="number" step="0.5" min="0" max="80" required defaultValue={40} /></Field>}
+          {!user && (
+            <Field label="Sollzeit">
+              <div className="row" style={{ margin: 0 }}>
+                <select name="hoursKind" defaultValue="weekly" style={{ flex: 1 }}><option value="weekly">pro Woche</option><option value="monthly">pro Monat (Kontingent)</option></select>
+                <input name="hours" type="number" step="0.5" min="0" max="300" required defaultValue={40} style={{ width: 100 }} aria-label="Sollstunden" />
+              </div>
+            </Field>
+          )}
           {!user && <Field label="Urlaubstage pro Jahr"><input name="vacationDays" type="number" step="0.5" min="0" max="366" required defaultValue={30} /></Field>}
           <Field label={user ? 'Neues Passwort (leer = unverändert)' : 'Passwort (min. 10 Zeichen)'}>
             <input name="password" type="password" minLength={10} required={!user} autoComplete="new-password" />
@@ -148,13 +155,14 @@ function UserForm({ me, user, schedules, entitlements, onClose }: { me: Me; user
                   <div key={i} className="row">
                     <span className="lbl">{i === 0 ? 'ab Eintritt' : 'gültig ab'}</span>
                     <DateField required value={r.validFrom} onChange={(v) => setRow(i, { validFrom: v })} label="Gültig ab" />
-                    <input type="number" step="0.5" min="0" max="80" required value={r.weeklyHours} onChange={(e) => setRow(i, { weeklyHours: e.target.value })} style={{ width: 100 }} aria-label="Wochenstunden" /> <span className="muted">Std./Woche</span>
+                    <select value={r.kind} onChange={(e) => setRow(i, { kind: e.target.value as SchedRow['kind'] })} aria-label="Sollzeit pro Woche oder Monat"><option value="weekly">pro Woche</option><option value="monthly">pro Monat</option></select>
+                    <input type="number" step="0.5" min="0" max="300" required value={r.hours} onChange={(e) => setRow(i, { hours: e.target.value })} style={{ width: 100 }} aria-label="Sollstunden" /> <span className="muted">Std./{r.kind === 'monthly' ? 'Monat' : 'Woche'}</span>
                     <button type="button" className="icon-btn" title="Zeile entfernen" aria-label="Zeile entfernen" disabled={rows.length <= 1} onClick={() => setRows((l) => l.filter((_, j) => j !== i))}><Trash2 size={17} /></button>
                   </div>
                 ))}
               </div>
-              <button type="button" className="btn sm" onClick={() => setRows((l) => [...l, { validFrom: '', weeklyHours: l.at(-1)?.weeklyHours ?? '40' }])}><Plus size={14} /> Zeitraum hinzufügen</button>
-              <p className="muted small">Wirkt auf das Soll im Überstundenkonto ab dem jeweiligen Datum. Jedes Datum nur einmal.</p>
+              <button type="button" className="btn sm" onClick={() => setRows((l) => [...l, { validFrom: '', kind: l.at(-1)?.kind ?? 'weekly', hours: l.at(-1)?.hours ?? '40' }])}><Plus size={14} /> Zeitraum hinzufügen</button>
+              <p className="muted small"><strong>Pro Woche</strong>: Soll = Wochenstunden ÷ 5 je Arbeitstag. <strong>Pro Monat</strong> (Kontingent): Das Monatssoll gilt unabhängig von der Wochenverteilung und verteilt sich auf die Arbeitstage des Monats (Eintrittsmonat anteilig). Gilt ab dem jeweiligen Datum, jedes Datum nur einmal.</p>
             </div>
 
             <div className="sub" style={{ marginTop: 0 }}>
@@ -183,6 +191,7 @@ function UserForm({ me, user, schedules, entitlements, onClose }: { me: Me; user
 function Projects() {
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => api<Project[]>('/projects') });
   const [draft, setDraft] = useState<Record<string, { name?: string; active?: boolean }>>({});
+  const [toDelete, setToDelete] = useState<Project | null>(null);
   const list = projects.data ?? [];
   const eff = (p: Project) => ({ name: draft[p.id]?.name ?? p.name, active: draft[p.id]?.active ?? p.active });
   const changes = list
@@ -192,12 +201,18 @@ function Projects() {
 
   const add = useApiMutation((name: string) => post('/projects', { name }), [['projects']]);
   const save = useApiMutation(() => api('/projects', { method: 'PUT', body: { changes } }), [['projects'], ['entries']], () => setDraft({}));
+  const remove = useApiMutation(
+    (id: string) => api(`/projects/${id}`, { method: 'DELETE' }),
+    [['projects'], ['entries'], ['summary']],
+    () => { if (toDelete) setDraft((d) => { const { [toDelete.id]: _gone, ...rest } = d; return rest; }); setToDelete(null); },
+  );
   const set = (id: string, patch: { name?: string; active?: boolean }) => setDraft((d) => ({ ...d, [id]: { ...d[id], ...patch } }));
 
   return (
     <>
       <Card title="Neues Projekt">
         <p className="muted" style={{ marginTop: 0 }}>Projekte sind optional. Bei jeder Zeit kann man ein Projekt wählen – Standard ist immer „Kein Projekt“.</p>
+        <p className="muted small" style={{ display: 'flex', gap: '0.5rem' }}><Info size={16} style={{ flex: 'none', marginTop: 2 }} /><span><strong>Archiviert</strong> = nicht mehr buchbar, bleibt aber bei alten Zeiten erhalten. <strong>Gelöscht</strong> = Projekt ist komplett weg; bereits gebuchte Zeiten bleiben, erscheinen in Berichten aber als „Name (gelöscht)“.</span></p>
         <form className="row wrap" style={{ marginBottom: 0 }} onSubmit={(e) => { const f = formData(e); add.mutate(f.name!); e.currentTarget.reset(); }}>
           <input name="name" placeholder="Projektname" required maxLength={120} className="grow" />
           <button className="btn primary"><Plus size={16} /> Projekt anlegen</button>
@@ -215,15 +230,26 @@ function Projects() {
                 <span className="cust-ico"><FolderKanban size={19} /></span>
                 <input className="grow" value={e.name} maxLength={120} aria-label="Projektname" onChange={(ev) => set(p.id, { name: ev.target.value })} />
                 {draft[p.id] && (e.name !== p.name || e.active !== p.active) && <span className="pending-note">geändert</span>}
+                {!!p.entryCount && <span className="muted small nowrap">{p.entryCount} {p.entryCount === 1 ? 'Zeit' : 'Zeiten'}</span>}
                 <label className="switch">
                   <input type="checkbox" checked={e.active} onChange={(ev) => set(p.id, { active: ev.target.checked })} />
                   <span>{e.active ? 'Aktiv' : 'Archiviert'}</span>
                 </label>
+                <button type="button" className="btn sm ghost-danger" onClick={() => { remove.reset(); setToDelete(p); }}><Trash2 size={14} /> Löschen</button>
               </div>
             );
           })}
         </div>
       </Card>
+      {toDelete && (
+        <ConfirmDialog title={`Projekt „${toDelete.name}“ löschen?`} confirmLabel="Endgültig löschen" pending={remove.isPending} error={remove.error} onConfirm={() => remove.mutate(toDelete.id)} onCancel={() => setToDelete(null)}>
+          <p>Das Projekt wird <strong>endgültig gelöscht</strong>. Es ist danach nirgends mehr auswählbar und auch nicht archiviert.</p>
+          {toDelete.entryCount
+            ? <p><strong>{toDelete.entryCount} bereits gebuchte {toDelete.entryCount === 1 ? 'Zeit bleibt' : 'Zeiten bleiben'} erhalten</strong> – die Stunden ändern sich nicht. In Berichten erscheinen sie weiter als <strong>„{toDelete.name} (gelöscht)“</strong>.</p>
+            : <p>Auf dieses Projekt wurde noch nichts gebucht.</p>}
+          <p className="muted small">Wenn du es nur nicht mehr buchen möchtest, ist <strong>Archivieren</strong> die sanftere Wahl.</p>
+        </ConfirmDialog>
+      )}
       {list.length > 0 && <SaveBar dirty={changes.length > 0 && !empty} pending={save.isPending} error={save.error} onSave={() => save.mutate()} onReset={() => setDraft({})} />}
     </>
   );

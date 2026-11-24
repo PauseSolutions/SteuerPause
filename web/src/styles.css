@@ -432,17 +432,22 @@ dialog.tt-modal { padding: 0; width: min(600px, 95vw); overflow: hidden; }
 
 /* ---------- Responsive ---------- */
 @media (max-width: 1000px) { .request { grid-template-columns: 1fr; } }
+.menu-btn, .drawer-close { display: none; place-items: center; width: 42px; height: 42px; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 12px; cursor: pointer; flex: none; }
+.drawer-close { border: 0; background: var(--surface-2); }
+.menu-btn:hover, .drawer-close:hover { background: var(--surface-2); }
+
 @media (max-width: 900px) {
   .shell { grid-template-columns: 1fr; }
   .sidebar {
-    position: fixed; inset: auto 0 0 0; top: auto; height: auto; z-index: 20; flex-direction: row; padding: 0.35rem 0.4rem calc(0.35rem + env(safe-area-inset-bottom));
-    border-right: 0; border-top: 1px solid var(--border); justify-content: space-around; overflow-x: auto;
+    position: fixed; top: 0; right: 0; left: auto; height: 100dvh; width: min(86vw, 330px); z-index: 60;
+    transform: translateX(105%); transition: transform 0.22s ease; visibility: hidden;
+    border-right: 0; border-left: 1px solid var(--border); box-shadow: var(--shadow-lg); padding-top: calc(1rem + env(safe-area-inset-top));
   }
-  .brand, .user-card, .nav-section { display: none; }
-  .nav-item { flex-direction: column; gap: 0.15rem; font-size: 0.66rem; padding: 0.4rem 0.5rem; flex: 1; text-align: center; min-width: 58px; }
-  .nav-item.active::before { display: none; }
-  .nav-badge { position: absolute; top: 0.1rem; right: 0.6rem; margin: 0; }
-  .content, .content.bleed { padding: 0 0.9rem 6rem; }
+  .sidebar.open { transform: none; visibility: visible; }
+  .scrim { position: fixed; inset: 0; z-index: 55; background: rgb(20 10 10 / 0.5); backdrop-filter: blur(2px); animation: fade 0.2s; }
+  .drawer-close, .menu-btn { display: grid; }
+  .nav-item { padding: 0.75rem 0.8rem; font-size: 1rem; }
+  .content, .content.bleed { padding: 0 0.9rem 1.6rem; }
   .topbar, .content.bleed .topbar { margin: 0 -0.9rem 0.8rem; padding: 0.7rem 0.9rem; }
   .topbar p { display: none; } h1 { font-size: 1.25rem; }
   .login { grid-template-columns: 1fr; } .login-hero { display: none; } .login-form .mobile-logo { display: block; }
@@ -474,7 +479,7 @@ table.cal td.need { font-weight: 800; color: #fff; background: var(--danger); fo
 .rows .row > .dfield { width: 170px; }
 .rows .lbl { width: 5.5rem; color: var(--muted); font-size: 0.85rem; }
 .pending-note { font-size: 0.75rem; color: var(--warn); font-weight: 600; }
-@media (max-width: 900px) { .savebar { bottom: 4.6rem; } }
+
 
 /* ===== Layout-Fix: linke Spalte „atmet“ nicht mehr, wenn die rechte höher wird ===== */
 .request { align-items: start; grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); }
@@ -534,3 +539,25 @@ table.cal td.need { font-weight: 800; color: #fff; background: var(--danger); fo
 .theme-switch button:hover { color: var(--text); }
 .theme-switch button[aria-pressed='true'] { background: var(--surface); color: var(--primary-ink); box-shadow: 0 1px 3px rgb(0 0 0 / 0.18); }
 @media (max-width: 900px) { .topbar .company { display: none; } .topbar { align-items: center; } .topbar h1 { margin-right: auto; } }
+.confirm-body p { margin: 0 0 0.7rem; }
+
+/* Hamburger-Menü (mobil) */
+.side-top { display: flex; align-items: flex-start; justify-content: space-between; }
+@keyframes fade { from { opacity: 0; } }
+body.no-scroll { overflow: hidden; }
+.topbar .menu-btn { margin-left: 0.2rem; }
+
+/* Kalender: deutlich kompakter */
+.rdp-root { font-size: 0.92rem; --rdp-nav-height: 2.4rem; --rdp-nav_button-width: 2rem; --rdp-nav_button-height: 2rem; }
+.rdp-month_caption { font-size: 1rem; }
+.cal-pop { padding: 0.7rem 0.8rem 0.6rem; border-radius: 16px; }
+.cal-pop .rdp-root { --rdp-day-width: 38px; --rdp-day-height: 36px; --rdp-day_button-width: 34px; --rdp-day_button-height: 32px; --rdp-day_button-border-radius: 10px; }
+.big-cal .rdp-root { --rdp-day-width: 46px; --rdp-day-height: 42px; --rdp-day_button-width: 42px; --rdp-day_button-height: 38px; --rdp-day_button-border-radius: 12px; }
+@media (min-width: 1750px) { .big-cal .rdp-root { --rdp-day-width: 42px; --rdp-day-height: 40px; --rdp-day_button-width: 38px; --rdp-day_button-height: 36px; } }
+@media (max-width: 1000px) { .big-cal .rdp-root { --rdp-day-width: 40px; --rdp-day-height: 38px; --rdp-day_button-width: 36px; --rdp-day_button-height: 34px; } }
+
+/* react-day-picker rendert Tabellen: globale Tabellenstile (Innenabstand, Linien, Breite) dürfen die Zellgrößen nicht verändern */
+.rdp-root table { width: auto; }
+.rdp-root th, .rdp-root td { padding: 0; border: 0; }
+.rdp-root tbody tr:hover { background: none; }
+.rdp-root .rdp-weekday { padding: 0.35rem 0; }

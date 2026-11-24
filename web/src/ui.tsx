@@ -221,3 +221,22 @@ export function SaveBar({ dirty, pending, error, onReset, onSave, resetLabel = '
     </div>
   );
 }
+
+/** Bestätigungsdialog mit klarer Beschreibung der Folgen (statt des Browser-Popups) */
+export function ConfirmDialog({ title, children, confirmLabel = 'Löschen', pending, error, onConfirm, onCancel }: {
+  title: string; children: ReactNode; confirmLabel?: string; pending?: boolean; error?: unknown; onConfirm: () => void; onCancel: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => { ref.current?.showModal(); }, []);
+  return (
+    <dialog ref={ref} className="modal" onClose={onCancel} onClick={(e) => e.target === ref.current && onCancel()}>
+      <h2>{title}</h2>
+      <div className="confirm-body">{children}</div>
+      {!!error && <p className="error">{(error as Error).message}</p>}
+      <div className="row" style={{ justifyContent: 'flex-end', marginTop: '1.2rem' }}>
+        <button type="button" className="btn" onClick={() => ref.current?.close()}>Abbrechen</button>
+        <button type="button" className="btn danger" disabled={pending} onClick={onConfirm}>{confirmLabel}</button>
+      </div>
+    </dialog>
+  );
+}

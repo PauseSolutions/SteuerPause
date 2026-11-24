@@ -11,6 +11,12 @@ Eigenständige Web-App für die Steuer-Pause als Alternative zu Clockodo (ohne A
 - **Eigene Firma & Projekte**: Die eigene Firma (Einstellungen) ist immer der „Kunde“ – es gibt keine weiteren Kunden, keine Stundensätze und keine Umsatzauswertung. Projekte sind optional (nur Name); bei jeder Zeit ist „Kein Projekt“ der Standard
 - **Zeiterfassung**: Wochen-/Tages-/Listenansicht als Kalender – Zeiten per Ziehen anlegen, per Drag & Drop verschieben, am Rand die Dauer ändern. Pro Eintrag optional ein Projekt und eine Beschreibung. **Pause**: Beginn und Dauer angeben – die Zeit wird dann automatisch als **zwei Einträge** (vor/nach der Pause) erfasst. Feiertage, Urlaub und gesperrte Zeiträume sind im Kalender hinterlegt; der Chef kann Zeiten anderer Benutzer ansehen/bearbeiten
 - **Krankmeldung**: ohne Antrag, sofort für alle rot sichtbar. Ab einer einstellbaren Dauer (Standard: länger als 3 Kalendertage; zusammenhängende Meldungen zählen als eine Krankheit) ist eine ärztliche Krankschreibung nötig – der **Chef sieht das sofort** (Hinweis im Menü, bei den Genehmigungen, „!“ im Teamkalender) und bestätigt den Eingang per Knopfdruck
+- **Rollen & Menü**: Mitarbeiter sehen nur Übersicht, Zeiterfassung und Abwesenheiten. Der Chef hat zusätzlich **Teamleitung** (Anträge, Berichte) und **Administration** (Mitarbeiter, Projekte, Feiertage, Allgemein & Sperren). Auf dem Handy öffnet ein Hamburger-Menü von rechts
+- **Übersicht** (Startseite): Heute/Woche (bzw. **Monatskontingent**), Überstundenkonto, Resturlaub, **Teamkalender „wer ist wann da?“** für alle, **Meine Anträge** mit Status (offen/genehmigt/abgelehnt) und Ablehnungsgrund
+- **Abwesenheiten**: Urlaub, Krank, Sonstiges (**Sonstiges braucht eine Begründung**), Zeitraum per Kalender wählen
+- **Keine Doppelbuchung**: Zeiten einer Person dürfen sich nicht überschneiden (anschließend ist erlaubt) – serverseitig geprüft, im Kalender schon beim Ziehen verhindert
+- **Sollzeit pro Woche oder pro Monat** (Monatskontingent), je mit Gültigkeitsbeginn; das Überstundenkonto rechnet beides korrekt (Eintrittsmonat anteilig, Abwesenheit mindert das Soll)
+- **Projekte**: aktiv · archiviert (nicht mehr buchbar, in Berichten „Name (archiviert)“) · **gelöscht** (komplett weg; alte Zeiten bleiben und erscheinen als „Name (gelöscht)“)
 - **Ein Speichern**: Pro Seite/Formular genau ein „Speichern“ (Mitarbeiter inkl. Sollzeit-Verlauf und Urlaubsansprüchen, Projekte, Einstellungen) – serverseitig atomar (ganz oder gar nicht)
 - **Hell/Dunkel/Automatisch**: Umschalter in der Kopfzeile, **pro Benutzer in der Datenbank** gespeichert (nicht im Cookie)
 - **Deutsche Formate**: Datum `TT.MM.JJJJ` und 24-Stunden-Uhrzeit in allen Feldern – unabhängig von Browser-/Systemsprache
@@ -44,6 +50,13 @@ npm run dev            # API :3000, Web :5173
 ```
 
 Tests: `npm test` · Typen: `npm run typecheck`
+
+**Alle Daten löschen und neu anfangen** (legt nur den ersten Chef neu an):
+
+```bash
+npm run db:reset                      # eingebettete Entwicklungs-Datenbank
+RESET_CONFIRM=ja npm run db:reset     # echtes PostgreSQL (DATABASE_URL) – löscht ALLES
+```
 
 ## Produktion
 

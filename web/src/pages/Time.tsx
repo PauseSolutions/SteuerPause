@@ -15,9 +15,6 @@ import { DateField, ErrorMsg, TimeField, post, useApiMutation, useToast } from '
 const HUES = [8, 30, 46, 92, 158, 192, 212, 336];
 const hue = (id?: string | null) => { if (!id) return HUES[0]!; let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return HUES[1 + (h % (HUES.length - 1))]!; };
 const nextDay = (iso: string) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + 1); return localISODate(d); };
-const TIP_KEY = 'pause-zeit:tip-dismissed';
-const remember = (k: string) => { try { return localStorage.getItem(k) ?? ''; } catch { return ''; } };
-const store = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* ignorieren */ } };
 const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 const toMin = (t: string) => { const [h, m] = t.split(':').map(Number); return (h ?? 0) * 60 + (m ?? 0); };
 const fromMin = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -47,7 +44,9 @@ function EntryDialog({ init, projects, onClose, onSave, onDelete, pending, error
   const [brk, setBrk] = useState(0);
   const [brkAt, setBrkAt] = useState('');
   const [dur, setDur] = useState('');
-  const [project, setProject] = useState(e?.projectId ?? ''); // Standard: Kein Projekt
+  const DELETED = '__deleted__';
+  const initialProject = e?.projectId ?? (e?.deletedProjectName ? DELETED : ''); // Standard: Kein Projekt
+  const [project, setProject] = useState(initialProject);
   const [desc, setDesc] = useState(e?.description ?? '');
   const [more, setMore] = useState(false);
   const [localErr, setLocalErr] = useState('');
@@ -76,7 +75,9 @@ function EntryDialog({ init, projects, onClose, onSave, onDelete, pending, error
       if (new Date(b.getTime() + brk * 60_000) >= en) return setLocalErr('Die Pause muss vor dem Ende enden.');
       breakAt = b.toISOString();
     }
-    onSave({ projectId: project || null, description: desc, startedAt: s.toISOString(), endedAt: en.toISOString(), ...(brk > 0 ? { breakAt, breakMinutes: brk } : {}) }, more);
+    // Beim Bearbeiten wird das Projekt nur gesendet, wenn es geändert wurde (so bleibt „gelöscht“ erhalten, wenn man es nicht anfasst)
+    const projectPart = !e || project !== initialProject ? { projectId: project === DELETED ? undefined : project || null } : {};
+    onSave({ ...projectPart, description: desc, startedAt: s.toISOString(), endedAt: en.toISOString(), ...(brk > 0 ? { breakAt, breakMinutes: brk } : {}) }, more);
   };
 
   /** Vorschau: so wird die Zeit erfasst */
@@ -114,6 +115,7 @@ function EntryDialog({ init, projects, onClose, onSave, onDelete, pending, error
           <label className="md-label">Projekt (optional)
             <select value={project} onChange={(ev) => setProject(ev.target.value)}>
               <option value="">Kein Projekt</option>
+              {e?.deletedProjectName && <option value={DELETED}>{e.deletedProjectName} (gelöscht)</option>}
               {selectable.map((p) => <option key={p.id} value={p.id}>{p.name}{p.active ? '' : ' (archiviert)'}</option>)}
             </select>
           </label>
@@ -153,13 +155,14 @@ export function TimePage({ me }: { me: Me }) {
   const [range, setRange] = useState<{ from: Date; to: Date } | null>(null);
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [viewUser, setViewUser] = useState(me.id);
-  const [tipOpen, setTipOpen] = useState(() => remember(TIP_KEY) !== '1');
   const isChef = me.role === 'chef';
   const own = viewUser === me.id;
 
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => api<Project[]>('/projects') });
   const settings = useQuery({ queryKey: ['settings'], queryFn: () => api<Settings>('/settings') });
   const company = settings.data?.companyName ?? 'Steuer-Pause';
+  /** Titel eines Termins: Projekt, sonst „Name (gelöscht)“, sonst die eigene Firma */
+  const titleOf = (e: Entry) => e.projectName ?? (e.deletedProjectName ? `${e.deletedProjectName} (gelöscht)` : company);
   const users = useQuery({ queryKey: ['users'], queryFn: () => api<User[]>('/users'), enabled: isChef });
   const viewState = isChef ? users.data?.find((u) => u.id === viewUser)?.state ?? me.state : me.state;
 
@@ -210,12 +213,12 @@ export function TimePage({ me }: { me: Me }) {
   const events = useMemo<EventInput[]>(() => {
     const list: EventInput[] = [];
     for (const e of entries.data ?? []) {
-      const h = hue(e.projectId);
+      const h = hue(e.projectId ?? (e.deletedProjectName ? `deleted:${e.deletedProjectName}` : null));
       list.push({
         id: e.id,
         start: e.startedAt,
         end: e.endedAt!,
-        title: e.projectName ?? company,
+        title: titleOf(e),
         editable: !e.locked,
         backgroundColor: `color-mix(in srgb, hsl(${h} 70% 55%) 30%, var(--surface))`,
         borderColor: `hsl(${h} 60% 42%)`,
@@ -268,14 +271,14 @@ export function TimePage({ me }: { me: Me }) {
     if (arg.view.type.startsWith('list'))
       return (
         <span>
-          <strong>{e.projectName ?? company}</strong>{e.description && <> — {e.description}</>} <strong>· {hm(netHours(e))} h</strong>
+          <strong>{titleOf(e)}</strong>{e.description && <> — {e.description}</>} <strong>· {hm(netHours(e))} h</strong>
           {e.locked && ' 🔒'}
           <span className="muted small"> · erstellt {dateTimeDE(e.createdAt)}{e.createdByName && ` (${e.createdByName})`} · geändert {dateTimeDE(e.updatedAt)}{e.updatedByName && ` (${e.updatedByName})`}</span>
         </span>
       );
     return (
       <div className="ev">
-        <div className="ev-head"><span className="ev-title">{e.locked && <Lock size={11} />}{e.projectName ?? company}</span><span className="ev-dur">{hm(netHours(e))} h</span></div>
+        <div className="ev-head"><span className="ev-title">{e.locked && <Lock size={11} />}{titleOf(e)}</span><span className="ev-dur">{hm(netHours(e))} h</span></div>
         {e.description && <div className="ev-desc">{e.description}</div>}
       </div>
     );
@@ -295,13 +298,6 @@ export function TimePage({ me }: { me: Me }) {
       {lockDate && (
         <p className="notice"><Lock size={16} /> Zeiten bis einschließlich {new Date(lockDate + 'T00:00:00').toLocaleDateString('de-DE')} sind gesperrt und können nicht mehr geändert werden.</p>
       )}
-      {tipOpen && (
-        <p className="notice tip">
-          <span><strong>So geht’s:</strong> Im Kalender mit der Maus ziehen, um Zeit einzutragen · Eintrag ziehen = verschieben · unteren Rand ziehen = Dauer ändern · Klick = bearbeiten.</span>
-          <button className="icon-btn" aria-label="Hinweis schließen" onClick={() => { store(TIP_KEY, '1'); setTipOpen(false); }}><X size={16} /></button>
-        </p>
-      )}
-
       <section className="card tt-card">
         <div className="tt-toolbar">
           <div className="seg">
@@ -349,7 +345,8 @@ export function TimePage({ me }: { me: Me }) {
           selectMirror
           unselectAuto={false}
           editable
-          eventOverlap
+          eventOverlap={false}
+          selectOverlap={false}
           longPressDelay={350}
           selectLongPressDelay={350}
           eventMinHeight={22}
@@ -370,7 +367,7 @@ export function TimePage({ me }: { me: Me }) {
           eventContent={eventContent}
           eventDidMount={(info) => {
             const en = info.event.extendedProps.entry as Entry | undefined;
-            if (en) info.el.title = `${en.projectName ?? company}\n${hm(netHours(en))} h\n\n${auditText(en)}`;
+            if (en) info.el.title = `${titleOf(en)}\n${hm(netHours(en))} h\n\n${auditText(en)}`;
           }}
           datesSet={onDatesSet}
           select={onSelect}

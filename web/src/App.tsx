@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BarChart3, CalendarDays, CircleCheckBig, Clock, FolderKanban, KeyRound, LayoutDashboard, LogOut, Monitor, Moon, Palmtree, Settings, Sun, Users } from 'lucide-react';
+import { BarChart3, CalendarDays, CalendarOff, CircleCheckBig, Clock, FolderKanban, KeyRound, LayoutDashboard, LogOut, Menu, Monitor, Moon, Palmtree, Settings, Sun, Users, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation, useParams } from 'react-router';
 import { api, ApiError, isPriv, roleLabel, type Absence, type Me, type Settings as AppSettings, type SickTodo, type Theme } from './api';
@@ -16,13 +16,13 @@ import { Card, ErrorMsg, Field, formData, post, useApiMutation, useToast } from 
 const titles: Record<string, [string, string]> = {
   '/start': ['Übersicht', 'Dein Tag auf einen Blick'],
   '/zeit': ['Zeiterfassung', ''],
-  '/urlaub': ['Urlaub & Abwesenheit', 'Anträge, Resturlaub und Teamkalender'],
-  '/genehmigungen': ['Genehmigungen', 'Offene Anträge und fehlende Krankschreibungen'],
-  '/berichte': ['Berichte', 'Stunden und Überstundenkonto'],
+  '/abwesenheiten': ['Abwesenheiten', 'Urlaub, Krankmeldung und sonstige Abwesenheit – Konto und Meldungen'],
+  '/genehmigungen': ['Anträge', 'Teamleitung: offene Anträge und fehlende Krankschreibungen'],
+  '/berichte': ['Berichte', 'Teamleitung: Stunden und Überstundenkonto'],
   '/einstellungen/mitarbeiter': ['Mitarbeiter', 'Benutzer, Rollen, Sollzeit und Urlaubsanspruch'],
   '/einstellungen/projekte': ['Projekte', 'Optionale Projekte für die Zeiterfassung'],
   '/einstellungen/feiertage': ['Feiertage', 'Gesetzliche Feiertage je Bundesland und betriebliche freie Tage'],
-  '/einstellungen/allgemein': ['Allgemein & Sperren', 'Zeiträume sperren und Zeiterfassung konfigurieren'],
+  '/einstellungen/allgemein': ['Allgemein & Sperren', 'Administration: Firma, Sperren und Krankmeldung'],
   '/konto': ['Mein Konto', 'Passwort ändern'],
 };
 
@@ -49,6 +49,15 @@ export function App() {
     if (t === 'system') document.documentElement.removeAttribute('data-theme');
     else document.documentElement.setAttribute('data-theme', t);
   }, [user?.theme]);
+  // Mobil: Menü fährt von rechts herein (Hamburger); schließt bei Navigation, Esc und Klick daneben
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => { setMenuOpen(false); }, [loc.pathname]);
+  useEffect(() => {
+    document.body.classList.toggle('no-scroll', menuOpen);
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false); };
+    window.addEventListener('keydown', key);
+    return () => { window.removeEventListener('keydown', key); document.body.classList.remove('no-scroll'); };
+  }, [menuOpen]);
   if (me.isLoading) return <p className="center">Lädt …</p>;
   if (!user) return <LoginPage />;
 
@@ -59,13 +68,19 @@ export function App() {
   };
   const [title, subtitle] = titles[loc.pathname] ?? ['', ''];
   type NavItem = { to: string; label: string; icon: typeof Clock; badge?: number };
+  // Mitarbeiter sehen nur das, was sie selbst betrifft: Übersicht, Zeiterfassung, Abwesenheiten.
   const main: NavItem[] = [
     { to: '/start', label: 'Übersicht', icon: LayoutDashboard },
     { to: '/zeit', label: 'Zeiterfassung', icon: Clock },
-    { to: '/urlaub', label: 'Urlaub', icon: Palmtree },
-    ...(isPriv(user) ? [{ to: '/genehmigungen', label: 'Anträge', icon: CircleCheckBig, badge: (pending.data?.length ?? 0) + (sickTodo.data?.length ?? 0) }] : []),
+    { to: '/abwesenheiten', label: 'Abwesenheiten', icon: CalendarOff },
   ];
-  const reports: NavItem[] = [{ to: '/berichte', label: 'Berichte', icon: BarChart3 }];
+  // Teamleitung (nur Chef): Anträge bearbeiten und Auswertungen
+  const teamlead: NavItem[] = isPriv(user)
+    ? [
+        { to: '/genehmigungen', label: 'Anträge', icon: CircleCheckBig, badge: (pending.data?.length ?? 0) + (sickTodo.data?.length ?? 0) },
+        { to: '/berichte', label: 'Berichte', icon: BarChart3 },
+      ]
+    : [];
   const settings: NavItem[] = isPriv(user)
     ? [
         { to: '/einstellungen/mitarbeiter', label: 'Mitarbeiter', icon: Users },
@@ -85,12 +100,15 @@ export function App() {
 
   return (
     <div className="shell">
-      <aside className="sidebar">
-        <NavLink to="/start" className="brand" aria-label="Zur Übersicht" title="Zur Übersicht"><Logo /></NavLink>
+      <aside className={`sidebar ${menuOpen ? 'open' : ''}`} id="main-nav" aria-label="Hauptmenü">
+        <div className="side-top">
+          <NavLink to="/start" className="brand" aria-label="Zur Übersicht" title="Zur Übersicht"><Logo /></NavLink>
+          <button type="button" className="drawer-close" aria-label="Menü schließen" onClick={() => setMenuOpen(false)}><X size={20} /></button>
+        </div>
         {main.map(link)}
-        <div className="nav-section">Auswertung</div>
-        {reports.map(link)}
-        {settings.length > 0 && <div className="nav-section">Einstellungen</div>}
+        {teamlead.length > 0 && <div className="nav-section">Teamleitung</div>}
+        {teamlead.map(link)}
+        {settings.length > 0 && <div className="nav-section">Administration</div>}
         {settings.map(link)}
         <div className="user-card">
           <span className="avatar">{initials(user.name)}</span>
@@ -101,20 +119,23 @@ export function App() {
           <button className="icon-btn" onClick={logout} title="Abmelden" aria-label="Abmelden"><LogOut size={18} /></button>
         </div>
       </aside>
+      {menuOpen && <div className="scrim" onClick={() => setMenuOpen(false)} />}
       <div className={`content ${fullBleed ? 'bleed' : ''}`}>
         <header className="topbar">
           <h1>{title}</h1>
           {subtitle && <p>{subtitle}</p>}
           <span className="company">{appSettings.data?.companyName}</span>
           <ThemeSwitch user={user} />
+          <button type="button" className="menu-btn" aria-label="Menü öffnen" aria-expanded={menuOpen} aria-controls="main-nav" onClick={() => setMenuOpen(true)}><Menu size={22} /></button>
         </header>
         <main className="main">
           <Routes>
             <Route path="/start" element={<DashboardPage me={user} />} />
             <Route path="/zeit" element={<TimePage me={user} />} />
-            <Route path="/urlaub" element={<AbsencesPage me={user} />} />
+            <Route path="/abwesenheiten" element={<AbsencesPage me={user} />} />
+            <Route path="/urlaub" element={<Navigate to="/abwesenheiten" replace />} />
             {isPriv(user) && <Route path="/genehmigungen" element={<ApprovalsPage />} />}
-            <Route path="/berichte" element={<ReportsPage me={user} />} />
+            {isPriv(user) && <Route path="/berichte" element={<ReportsPage me={user} />} />}
             {isPriv(user) && <Route path="/einstellungen" element={<Navigate to="/einstellungen/mitarbeiter" replace />} />}
             {isPriv(user) && <Route path="/einstellungen/:tab" element={<SettingsRoute me={user} />} />}
             <Route path="/admin" element={<Navigate to="/einstellungen/mitarbeiter" replace />} />

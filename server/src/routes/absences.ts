@@ -155,6 +155,9 @@ export function absenceRoutes(db: Db) {
         })
         .parse(req.body);
       const uid = body.userId ?? me.id;
+      // Bei „Sonstiges“ ist eine Begründung Pflicht (damit nachvollziehbar ist, warum jemand abwesend ist)
+      body.note = body.note?.trim() || null;
+      if (body.type === 'other' && (body.note?.length ?? 0) < 3) throw new HttpError(400, 'Für „Sonstiges“ ist eine Begründung erforderlich.');
       if (uid !== me.id && !isPrivileged(me)) throw new HttpError(403, 'Keine Berechtigung');
       if (yearOf(body.startDate) !== yearOf(body.endDate))
         throw new HttpError(400, 'Anträge dürfen nicht über den Jahreswechsel gehen – bitte in zwei Anträge teilen');

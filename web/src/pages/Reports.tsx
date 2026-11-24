@@ -41,6 +41,7 @@ export function ReportsPage({ me }: { me: Me }) {
           <select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="Projekt">
             <option value="">Alle Projekte</option>
             <option value="none">Ohne Projekt</option>
+            <option value="deleted">Gelöschte Projekte</option>
             {projects.data?.map((p) => <option key={p.id} value={p.id}>{p.name}{p.active ? '' : ' (archiviert)'}</option>)}
           </select>
           {priv && (
@@ -103,7 +104,7 @@ export function ReportsPage({ me }: { me: Me }) {
               ))}
             </tbody>
           </table>
-          <p className="muted small">Soll = Arbeitstage (ohne Wochenenden, Feiertage, betriebliche freie Tage) × Wochenstunden/5 laut Sollzeit-Verlauf, reduziert um genehmigte Abwesenheit. Der laufende Monat zählt bis heute.</p>
+          <p className="muted small">Soll = Arbeitstage (ohne Wochenenden, Feiertage, betriebliche freie Tage) laut Sollzeit-Verlauf (Wochenstunden ÷ 5 je Arbeitstag, bei Monatskontingent das Monatssoll verteilt auf die Arbeitstage), reduziert um genehmigte Abwesenheit. Der laufende Monat zählt bis heute.</p>
         </Card>
       )}
     </>

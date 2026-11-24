@@ -1,7 +1,7 @@
 import { count } from 'drizzle-orm';
 import { config } from './config.js';
 import { createDb } from './db/index.js';
-import { projects, settings, users, vacationEntitlements, workSchedules } from './db/schema.js';
+import { settings, users, vacationEntitlements, workSchedules } from './db/schema.js';
 import { hashPassword } from './lib/auth.js';
 
 /**
@@ -24,9 +24,8 @@ if (n > 0) {
   await db.insert(vacationEntitlements).values({ userId: admin!.id, year: new Date().getFullYear(), days: 30 });
   console.log(`Admin angelegt: ${email} / ${password}  (bitte Passwort ändern!)`);
   if (process.env.DEMO) {
-    // Die eigene Firma ist immer der „Kunde“; Projekte sind optional
+    // Die eigene Firma ist immer der „Kunde“. Es gibt bewusst keine Demo-Projekte – Projekte legt man selbst an.
     await db.insert(settings).values({ id: 1, companyName: 'Steuer-Pause' }).onConflictDoNothing();
-    await db.insert(projects).values([{ name: 'Jahresabschlüsse' }, { name: 'Lohn & Gehalt' }, { name: 'Interne Organisation' }]);
     console.log('Demo-Daten angelegt.');
   }
 }

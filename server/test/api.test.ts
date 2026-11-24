@@ -70,7 +70,8 @@ describe('Projekte & Zeiterfassung', () => {
     expect(p1.name).toBe('Jahresabschlüsse');
     expect((await app.inject({ method: 'POST', url: '/api/projects', headers: admin, payload: { name: 'jahresabschlüsse' } })).statusCode).toBe(409); // Name schon vergeben
 
-    const mk = (payload: object) => app.inject({ method: 'POST', url: '/api/time/entries', headers: emp, payload: { startedAt: '2027-03-01T08:00:00Z', endedAt: '2027-03-01T10:00:00Z', description: 'Test', ...payload } });
+    let slot = 0; // jede Buchung bekommt ein eigenes 2-Stunden-Fenster (keine Doppelbuchung erlaubt)
+    const mk = (payload: object) => { const h = 6 + 2 * slot++; const pad = (n: number) => String(n).padStart(2, '0'); return app.inject({ method: 'POST', url: '/api/time/entries', headers: emp, payload: { startedAt: `2027-03-01T${pad(h)}:00:00Z`, endedAt: `2027-03-01T${pad(h + 2)}:00:00Z`, description: 'Test', ...payload } }); };
     const withP = await mk({ projectId: p1.id });
     expect(withP.statusCode).toBe(201);
     expect(withP.json().projectId).toBe(p1.id);
@@ -114,6 +115,134 @@ describe('Projekte & Zeiterfassung', () => {
     expect(clash.statusCode).toBe(409);
     const after = (await app.inject({ url: '/api/projects', headers: admin })).json();
     expect(after.find((x: { id: string }) => x.id === a.id)).toMatchObject({ name: 'Umbenannt A', active: true }); // nichts halb gespeichert
+  });
+});
+
+describe('Keine Doppelbuchung', () => {
+  it('Zeiten einer Person dürfen sich nicht überschneiden; Anschließen und andere Personen sind erlaubt', async () => {
+    const ma = (await login('emp@t.de')).headers;
+    const chef = (await login('admin@t.de')).headers;
+    const post = (headers: typeof ma, startedAt: string, endedAt: string, extra: object = {}) => app.inject({ method: 'POST', url: '/api/time/entries', headers, payload: { startedAt, endedAt, ...extra } });
+    const day = '2027-10-04';
+    const at = (h: string) => `${day}T${h}:00Z`;
+
+    const first = await post(ma, at('08:00'), at('10:00'));
+    expect(first.statusCode).toBe(201);
+
+    // Überschneidungen werden abgelehnt (teilweise, ganz enthalten, umschließend)
+    for (const [a, b] of [['09:00', '11:00'], ['08:30', '09:30'], ['07:00', '12:00'], ['07:00', '08:30'], ['08:00', '10:00']]) {
+      const r = await post(ma, at(a!), at(b!));
+      expect(r.statusCode, `${a}–${b}`).toBe(409);
+    }
+    expect((await post(ma, at('09:00'), at('11:00'))).json().error).toMatch(/Überschneidung/);
+
+    // Aneinander anschließend ist erlaubt (10:00 beginnt, wo 08:00–10:00 endet; 07:00–08:00 endet, wo es beginnt)
+    expect((await post(ma, at('10:00'), at('11:00'))).statusCode).toBe(201);
+    expect((await post(ma, at('07:00'), at('08:00'))).statusCode).toBe(201);
+
+    // Andere Personen sind nicht betroffen
+    expect((await post(chef, at('08:00'), at('10:00'))).statusCode).toBe(201);
+    // Der Chef darf für den MA auch nicht doppelt buchen
+    const maId = (await app.inject({ url: '/api/auth/me', headers: ma })).json().id;
+    expect((await post(chef, at('09:00'), at('09:30'), { userId: maId })).statusCode).toBe(409);
+
+    // Verschieben/Größe ändern (PATCH) wird ebenso geprüft – ohne sich selbst zu blockieren
+    const e = first.json();
+    expect((await app.inject({ method: 'PATCH', url: `/api/time/entries/${e.id}`, headers: ma, payload: { startedAt: at('09:30'), endedAt: at('10:30') } })).statusCode).toBe(409); // überschneidet 10:00–11:00
+    expect((await app.inject({ method: 'PATCH', url: `/api/time/entries/${e.id}`, headers: ma, payload: { endedAt: at('09:30') } })).statusCode).toBe(200); // verkürzen ok
+    expect((await app.inject({ method: 'PATCH', url: `/api/time/entries/${e.id}`, headers: ma, payload: { endedAt: at('10:00') } })).statusCode).toBe(200); // wieder bis 10:00 (sich selbst ignorieren)
+    expect((await app.inject({ method: 'PATCH', url: `/api/time/entries/${e.id}`, headers: ma, payload: { description: 'nur Text' } })).statusCode).toBe(200);
+
+    // Pause: beide Teile werden geprüft
+    expect((await post(ma, at('13:00'), at('18:00'), { breakAt: at('15:00'), breakMinutes: 30 })).statusCode).toBe(201); // 13–15 und 15:30–18
+    expect((await post(ma, at('15:00'), at('15:30'))).statusCode).toBe(201); // die Pause selbst ist frei buchbar
+    const clash = await post(ma, at('19:00'), at('22:00'), { breakAt: at('20:00'), breakMinutes: 30 }); // frei
+    expect(clash.statusCode).toBe(201);
+    expect((await post(ma, at('18:30'), at('21:00'), { breakAt: at('19:30'), breakMinutes: 30 })).statusCode).toBe(409); // zweiter Teil kollidiert mit 19–20 / 20:30–22
+
+    // Pause beim Bearbeiten teilen: ein Teil dürfte nicht mit fremden Zeiten kollidieren
+    const big = (await post(ma, at('23:00'), `${'2027-10-05'}T00:30:00Z`)).json();
+    expect(big.id).toBeTruthy();
+  });
+});
+
+describe('Projekte: archivieren und wirklich löschen', () => {
+  it('Gelöschte/archivierte Projekte erscheinen in alten Berichten mit Zusatz; gelöscht ist wirklich weg', async () => {
+    const chef = (await login('admin@t.de')).headers;
+    const ma = (await login('emp@t.de')).headers;
+    const mkProject = async (name: string) => (await app.inject({ method: 'POST', url: '/api/projects', headers: chef, payload: { name } })).json();
+    const book = (projectId: string | null, day: string, h = 2) =>
+      app.inject({ method: 'POST', url: '/api/time/entries', headers: ma, payload: { projectId, startedAt: `${day}T08:00:00Z`, endedAt: `${day}T${String(8 + h).padStart(2, '0')}:00:00Z`, description: 'x' } });
+
+    const del = await mkProject('Zu löschen');
+    const arch = await mkProject('Zu archivieren');
+    const unused = await mkProject('Nie benutzt');
+    await book(del.id, '2027-08-02'); await book(del.id, '2027-08-03');
+    await book(arch.id, '2027-08-04', 3);
+    await book(null, '2027-08-05', 1);
+
+    // Anzahl gebuchter Zeiten je Projekt (für die Rückfrage beim Löschen)
+    const list = (await app.inject({ url: '/api/projects', headers: chef })).json();
+    expect(list.find((p: { id: string }) => p.id === del.id).entryCount).toBe(2);
+    expect(list.find((p: { id: string }) => p.id === unused.id).entryCount).toBe(0);
+
+    // Archivieren: bleibt in der Liste, ist aber nicht mehr buchbar
+    await app.inject({ method: 'PATCH', url: `/api/projects/${arch.id}`, headers: chef, payload: { active: false } });
+    expect((await book(arch.id, '2027-08-06')).statusCode).toBe(400);
+
+    // Mitarbeiter dürfen nicht löschen; unbekannte ID → 404
+    expect((await app.inject({ method: 'DELETE', url: `/api/projects/${del.id}`, headers: ma })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'DELETE', url: '/api/projects/00000000-0000-4000-8000-000000000000', headers: chef })).statusCode).toBe(404);
+
+    // Löschen: Projekt ist wirklich weg, Zeiten bleiben
+    const res = await app.inject({ method: 'DELETE', url: `/api/projects/${del.id}`, headers: chef });
+    expect(res.json()).toEqual({ ok: true, entries: 2 });
+    const after = (await app.inject({ url: '/api/projects', headers: chef })).json();
+    expect(after.some((p: { id: string }) => p.id === del.id)).toBe(false);
+    expect((await book(del.id, '2027-08-06')).statusCode).toBe(404); // nicht mehr buchbar
+
+    const entries = (await app.inject({ url: '/api/time/entries?from=2027-08-01T00:00:00Z&to=2027-09-01T00:00:00Z', headers: ma })).json();
+    const gone = entries.filter((e: { deletedProjectName: string | null }) => e.deletedProjectName === 'Zu löschen');
+    expect(gone).toHaveLength(2);
+    expect(gone[0]).toMatchObject({ projectId: null, projectName: null });
+
+    // Bericht für diesen Monat: gelöscht und archiviert werden mit Zusatz ausgewiesen, „Ohne Projekt“ bleibt davon getrennt
+    const rep = (await app.inject({ url: '/api/reports/summary?from=2027-08-01&to=2027-08-31&groupBy=project', headers: chef })).json();
+    const byLabel = Object.fromEntries(rep.groups.map((g: { label: string; hours: number }) => [g.label, g.hours]));
+    expect(byLabel).toEqual({ 'Zu löschen (gelöscht)': 4, 'Zu archivieren (archiviert)': 3, 'Ohne Projekt': 1 });
+    expect(rep.totals.hours).toBe(8); // keine Stunde geht verloren
+    // Filter
+    expect((await app.inject({ url: '/api/reports/summary?from=2027-08-01&to=2027-08-31&projectId=deleted', headers: chef })).json().totals.hours).toBe(4);
+    expect((await app.inject({ url: '/api/reports/summary?from=2027-08-01&to=2027-08-31&projectId=none', headers: chef })).json().totals.hours).toBe(1);
+    expect((await app.inject({ url: `/api/reports/summary?from=2027-08-01&to=2027-08-31&projectId=${arch.id}`, headers: chef })).json().totals.hours).toBe(3);
+    // CSV
+    const csv = (await app.inject({ url: '/api/reports/csv?from=2027-08-01&to=2027-08-31', headers: chef })).body;
+    expect(csv).toContain('Zu löschen (gelöscht)');
+    expect(csv).toContain('Zu archivieren (archiviert)');
+
+    // Der Name ist nach dem Löschen wieder frei (anderes Projekt mit demselben Namen)
+    const again = await app.inject({ method: 'POST', url: '/api/projects', headers: chef, payload: { name: 'Zu löschen' } });
+    expect(again.statusCode).toBe(201);
+    // …und bleibt in den Berichten getrennt von den alten, gelöschten Zeiten
+    await book(again.json().id, '2027-08-09', 1);
+    const rep2 = (await app.inject({ url: '/api/reports/summary?from=2027-08-01&to=2027-08-31&groupBy=project', headers: chef })).json();
+    const l2 = Object.fromEntries(rep2.groups.map((g: { label: string; hours: number }) => [g.label, g.hours]));
+    expect(l2['Zu löschen']).toBe(1);
+    expect(l2['Zu löschen (gelöscht)']).toBe(4);
+
+    // Eine Zeit mit gelöschtem Projekt einem neuen Projekt zuordnen → Hinweis „gelöscht“ verschwindet
+    const reassigned = await app.inject({ method: 'PATCH', url: `/api/time/entries/${gone[0].id}`, headers: ma, payload: { projectId: again.json().id } });
+    expect(reassigned.json().projectId).toBe(again.json().id);
+    const check = (await app.inject({ url: '/api/time/entries?from=2027-08-01T00:00:00Z&to=2027-09-01T00:00:00Z', headers: ma })).json().find((e: { id: string }) => e.id === gone[0].id);
+    expect(check.deletedProjectName).toBeNull();
+    // ändert man nur die Beschreibung, bleibt der Hinweis erhalten
+    const other = gone[1];
+    await app.inject({ method: 'PATCH', url: `/api/time/entries/${other.id}`, headers: ma, payload: { description: 'nur Text' } });
+    const check2 = (await app.inject({ url: '/api/time/entries?from=2027-08-01T00:00:00Z&to=2027-09-01T00:00:00Z', headers: ma })).json().find((e: { id: string }) => e.id === other.id);
+    expect(check2.deletedProjectName).toBe('Zu löschen');
+
+    // aufräumen, damit andere Tests unverändert funktionieren
+    for (const id of [arch.id, unused.id, again.json().id]) await app.inject({ method: 'DELETE', url: `/api/projects/${id}`, headers: chef });
   });
 });
 
@@ -245,6 +374,70 @@ describe('Mitarbeiter: ein Speichern für alles', () => {
     const after = (await app.inject({ url: '/api/users', headers: chef })).json().find((x: { id: string }) => x.id === u.id);
     expect(after.name).toBe('Neuer Name');
     expect(after.weeklyHours).toBe(35);
+  });
+});
+
+describe('Abwesenheit „Sonstiges“', () => {
+  it('braucht zwingend eine Begründung; Urlaub nicht', async () => {
+    const ma = (await login('emp@t.de')).headers;
+    const post = (payload: object) => app.inject({ method: 'POST', url: '/api/absences', headers: ma, payload: { startDate: '2027-09-06', endDate: '2027-09-06', ...payload } });
+    const none = await post({ type: 'other' });
+    expect(none.statusCode).toBe(400);
+    expect(none.json().error).toMatch(/Begründung/);
+    expect((await post({ type: 'other', note: '   ' })).statusCode).toBe(400); // nur Leerzeichen zählt nicht
+    expect((await post({ type: 'other', note: 'ab' })).statusCode).toBe(400); // zu kurz
+    const ok = await post({ type: 'other', note: '  Umzug  ' });
+    expect(ok.statusCode).toBe(201);
+    expect(ok.json().note).toBe('Umzug'); // getrimmt gespeichert
+    expect((await post({ type: 'vacation', startDate: '2027-09-08', endDate: '2027-09-08' })).statusCode).toBe(201); // Urlaub ohne Notiz
+  });
+});
+
+describe('Monatskontingent (Sollzeit pro Monat)', () => {
+  it('rechnet das Soll aus Monatsstunden – anteilig, mit Abwesenheit, bis heute und im Eintrittsmonat', async () => {
+    const chef = (await login('admin@t.de')).headers;
+    const created = await app.inject({ method: 'POST', url: '/api/users', headers: chef, payload: { email: 'mon@t.de', name: 'Monatskraft', role: 'ma', state: 'NW', employmentStart: '2026-02-02', monthlyHours: 80, password: 'passwort-12345' } });
+    expect(created.statusCode).toBe(201);
+    const u = created.json();
+    expect(u).toMatchObject({ weeklyHours: null, monthlyHours: 80 });
+
+    await app.inject({ method: 'PUT', url: `/api/users/${u.id}/entitlements/2026`, headers: chef, payload: { days: 20 } });
+    // 2 Urlaubstage (Mo/Di 09.–10.02.), 8 Std. Arbeit am 03.02.
+    expect((await app.inject({ method: 'POST', url: '/api/absences', headers: chef, payload: { userId: u.id, type: 'vacation', startDate: '2026-02-09', endDate: '2026-02-10' } })).statusCode).toBe(201);
+    expect((await app.inject({ method: 'POST', url: '/api/time/entries', headers: chef, payload: { userId: u.id, startedAt: '2026-02-03T06:00:00Z', endedAt: '2026-02-03T14:00:00Z' } })).statusCode).toBe(201);
+    const ot = (through: string) => app.inject({ url: `/api/reports/overtime?userId=${u.id}&through=${through}`, headers: chef }).then((r) => r.json());
+
+    // Februar 2026: 20 Arbeitstage, Soll 80 h, davon 2 Tage Urlaub → 80 × 18/20 = 72 h
+    const feb = await ot('2026-02-27');
+    expect(feb.months).toHaveLength(1);
+    expect(feb.months[0]).toMatchObject({ month: '2026-02', workingDays: 20, absenceDays: 2, targetHours: 72, actualHours: 8, balanceHours: -64 });
+
+    // laufender Monat zählt nur bis heute: bis 13.02. sind 10 Arbeitstage vorbei (davon 2 Urlaub) → 80/20 × 8 = 32 h
+    expect((await ot('2026-02-13')).months[0].targetHours).toBe(32);
+
+    // Folgemonat: voller Monat = 80 h Soll (März 2026 hat 22 Arbeitstage, je 80/22)
+    const mar = await ot('2026-03-31');
+    expect(mar.months.map((m: { month: string; targetHours: number }) => [m.month, m.targetHours])).toEqual([['2026-02', 72], ['2026-03', 80]]);
+    expect(mar.balanceHours).toBe(8 - 72 - 80);
+
+    // Eintrittsmonat mitten im Monat: Soll anteilig über die Arbeitstage ab Eintritt
+    const mid = (await app.inject({ method: 'POST', url: '/api/users', headers: chef, payload: { email: 'mid@t.de', name: 'Mitte', role: 'ma', state: 'NW', employmentStart: '2026-02-16', monthlyHours: 80, password: 'passwort-12345' } })).json();
+    const m2 = (await app.inject({ url: `/api/reports/overtime?userId=${mid.id}&through=2026-02-27`, headers: chef })).json();
+    expect(m2.months[0].targetHours).toBe(40); // 10 von 20 Arbeitstagen
+
+    // Wechsel der Sollzeit: ab 01.03. Wochenstunden statt Monatskontingent
+    const sw = await app.inject({ method: 'PATCH', url: `/api/users/${u.id}`, headers: chef, payload: { schedules: [{ validFrom: '2026-02-02', monthlyHours: 80 }, { validFrom: '2026-03-01', weeklyHours: 20 }] } });
+    expect(sw.statusCode).toBe(200);
+    expect(sw.json().weeklyHours).toBe(20); // heute gilt die Wochenstundenregel
+    const mar2 = await ot('2026-03-31');
+    expect(mar2.months[1].targetHours).toBe(22 * 4); // 22 Arbeitstage × 20/5
+    expect(mar2.months[0].targetHours).toBe(72);
+
+    // Genau eine Basis: beides oder keines ist ungültig
+    const bad = (schedules: object[]) => app.inject({ method: 'PATCH', url: `/api/users/${u.id}`, headers: chef, payload: { schedules } });
+    expect((await bad([{ validFrom: '2026-02-02', weeklyHours: 40, monthlyHours: 80 }])).statusCode).toBe(400);
+    expect((await bad([{ validFrom: '2026-02-02' }])).statusCode).toBe(400);
+    expect((await app.inject({ method: 'POST', url: '/api/users', headers: chef, payload: { email: 'both@t.de', name: 'X', role: 'ma', state: 'NW', employmentStart: '2026-02-02', weeklyHours: 40, monthlyHours: 80, password: 'passwort-12345' } })).statusCode).toBe(400);
   });
 });
 
@@ -483,7 +676,8 @@ describe('Sperren von Zeiträumen', () => {
     const ma = (await login('emp@t.de')).headers;
     const projects = (await app.inject({ url: '/api/projects', headers: ma })).json();
     const isoDaysAgo = (n: number) => { const d = new Date(); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
-    const mk = (n: number) => app.inject({ method: 'POST', url: '/api/time/entries', headers: ma, payload: { projectId: projects[0].id, startedAt: `${isoDaysAgo(n)}T10:00:00Z`, endedAt: `${isoDaysAgo(n)}T11:00:00Z` } });
+    let k = 0; // jede Buchung eine andere Stunde (keine Doppelbuchung)
+    const mk = (n: number) => { const h = 6 + k++; const pad = (x: number) => String(x).padStart(2, '0'); return app.inject({ method: 'POST', url: '/api/time/entries', headers: ma, payload: { projectId: projects[0].id, startedAt: `${isoDaysAgo(n)}T${pad(h)}:00:00Z`, endedAt: `${isoDaysAgo(n)}T${pad(h + 1)}:00:00Z` } }); };
 
     const s = (await app.inject({ method: 'PUT', url: '/api/settings', headers: chef, payload: { pastDaysLimit: 3 } })).json();
     expect(s.pastDaysLimit).toBe(3);

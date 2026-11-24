@@ -1,8 +1,8 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Db } from '../db/index.js';
-import { projects } from '../db/schema.js';
+import { projects, timeEntries } from '../db/schema.js';
 import { requireRole } from '../lib/auth.js';
 import { HttpError, uuid } from '../lib/http.js';
 
@@ -13,7 +13,18 @@ export function projectRoutes(db: Db) {
   return async (app: FastifyInstance) => {
     app.addHook('preHandler', requireRole());
 
-    app.get('/projects', async () => db.select({ id: projects.id, name: projects.name, active: projects.active }).from(projects).orderBy(projects.name));
+    // entryCount = Anzahl bereits gebuchter Zeiten (für die Rückfrage beim Löschen)
+    app.get('/projects', async () =>
+      db
+        .select({
+          id: projects.id,
+          name: projects.name,
+          active: projects.active,
+          entryCount: sql<number>`(select count(*)::int from time_entries te where te.project_id = projects.id)`,
+        })
+        .from(projects)
+        .orderBy(projects.name),
+    );
 
     app.post('/projects', { preHandler: requireRole('chef') }, async (req, reply) => {
       const body = z.object({ name: z.string().trim().min(1).max(120) }).parse(req.body);
@@ -34,6 +45,21 @@ export function projectRoutes(db: Db) {
       const [p] = await db.update(projects).set(body).where(eq(projects.id, id)).returning();
       if (!p) throw new HttpError(404, 'Projekt nicht gefunden');
       return p;
+    });
+
+    /**
+     * Projekt wirklich löschen: Es verschwindet vollständig (Name wieder frei). Bereits gebuchte Zeiten bleiben erhalten –
+     * sie verlieren die Zuordnung, behalten aber den Projektnamen als Text und erscheinen in Berichten als „Name (gelöscht)“.
+     */
+    app.delete('/projects/:id', { preHandler: requireRole('chef') }, async (req) => {
+      const { id } = z.object({ id: uuid }).parse(req.params);
+      return db.transaction(async (tx) => {
+        const [p] = await tx.select().from(projects).where(eq(projects.id, id));
+        if (!p) throw new HttpError(404, 'Projekt nicht gefunden');
+        const moved = await tx.update(timeEntries).set({ projectId: null, deletedProjectName: p.name }).where(eq(timeEntries.projectId, id)).returning({ id: timeEntries.id });
+        await tx.delete(projects).where(eq(projects.id, id));
+        return { ok: true, entries: moved.length };
+      });
     });
 
     /**

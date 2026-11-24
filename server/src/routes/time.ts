@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, isNotNull, lt } from 'drizzle-orm';
+import { and, desc, eq, gt, gte, isNotNull, lt, ne } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -19,6 +19,7 @@ const entryCols = {
   userName: users.name,
   projectId: timeEntries.projectId,
   projectName: projects.name,
+  deletedProjectName: timeEntries.deletedProjectName,
   description: timeEntries.description,
   startedAt: timeEntries.startedAt,
   endedAt: timeEntries.endedAt,
@@ -77,6 +78,30 @@ export function timeRoutes(db: Db) {
     return e;
   }
 
+  /**
+   * Keine Doppelbuchung: Pro Person dürfen sich Zeiten nicht überschneiden (Anschließen ist erlaubt).
+   * `ignoreId` = der Eintrag, der gerade geändert wird.
+   */
+  async function assertNoOverlap(userId: string, spans: { startedAt: Date; endedAt: Date }[], ignoreId?: string) {
+    const fmt = (d: Date) => new Intl.DateTimeFormat('de-DE', { timeZone: config.timezone, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(d);
+    for (const sp of spans) {
+      const [clash] = await db
+        .select({ startedAt: timeEntries.startedAt, endedAt: timeEntries.endedAt })
+        .from(timeEntries)
+        .where(
+          and(
+            eq(timeEntries.userId, userId),
+            isNotNull(timeEntries.endedAt),
+            lt(timeEntries.startedAt, sp.endedAt),
+            gt(timeEntries.endedAt, sp.startedAt),
+            ignoreId ? ne(timeEntries.id, ignoreId) : undefined,
+          ),
+        )
+        .limit(1);
+      if (clash) throw new HttpError(409, `Überschneidung: In diesem Zeitraum gibt es schon eine Zeit (${fmt(clash.startedAt)} – ${fmt(clash.endedAt!)}). Zeiten dürfen nicht doppelt gebucht werden.`);
+    }
+  }
+
   /** Projekt ist optional (null = „Kein Projekt“); wenn angegeben, muss es existieren und aktiv sein */
   async function checkProject(projectId: string | null | undefined, current?: string | null) {
     if (!projectId) return null;
@@ -114,6 +139,7 @@ export function timeRoutes(db: Db) {
       const projectId = await checkProject(body.projectId);
       const parts = splitAroundBreak(body.startedAt, body.endedAt, body);
       await assertUnlocked(db, req.user!, ...parts.map((p) => day(p.startedAt)));
+      await assertNoOverlap(uid, parts);
       const created = await db.transaction(async (tx) =>
         tx
           .insert(timeEntries)
@@ -145,6 +171,7 @@ export function timeRoutes(db: Db) {
       timing.parse({ startedAt: start, endedAt: end });
       const parts = splitAroundBreak(start, end, body);
       await assertUnlocked(db, req.user!, day(existing.startedAt), ...parts.map((p) => day(p.startedAt)));
+      await assertNoOverlap(existing.userId, parts, id);
 
       const projectId = body.projectId === undefined ? existing.projectId : await checkProject(body.projectId, existing.projectId);
       const description = body.description ?? existing.description;
@@ -152,7 +179,7 @@ export function timeRoutes(db: Db) {
       return db.transaction(async (tx) => {
         const [first] = await tx
           .update(timeEntries)
-          .set({ projectId, description, startedAt: parts[0]!.startedAt, endedAt: parts[0]!.endedAt, updatedAt: now, updatedBy: req.user!.id })
+          .set({ projectId, ...(body.projectId !== undefined ? { deletedProjectName: null } : {}), description, startedAt: parts[0]!.startedAt, endedAt: parts[0]!.endedAt, updatedAt: now, updatedBy: req.user!.id })
           .where(eq(timeEntries.id, id))
           .returning();
         // Pause beim Bearbeiten: der Eintrag wird geteilt, der zweite Teil neu angelegt

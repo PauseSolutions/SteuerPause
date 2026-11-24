@@ -15,9 +15,14 @@ const filter = z.object({
   to: dateStr,
   groupBy: z.enum(['project', 'user', 'day']).default('project'),
   userId: uuid.optional(),
-  /** Projekt-ID oder "none" für Zeiten ohne Projekt */
-  projectId: z.union([uuid, z.literal('none')]).optional(),
+  /** Projekt-ID, "none" (ohne Projekt) oder "deleted" (gelöschte Projekte) */
+  projectId: z.union([uuid, z.literal('none'), z.literal('deleted')]).optional(),
 });
+
+/** Anzeigename mit Status: archivierte und gelöschte Projekte bleiben in alten Zeiträumen sichtbar */
+const projectLabel = (e: { projectId: string | null; projectName: string | null; projectActive: boolean | null; deletedProjectName: string | null }) =>
+  e.projectId ? (e.projectActive === false ? `${e.projectName} (archiviert)` : (e.projectName ?? '')) : e.deletedProjectName ? `${e.deletedProjectName} (gelöscht)` : null;
+const projectKey = (e: { projectId: string | null; deletedProjectName: string | null }) => e.projectId ?? (e.deletedProjectName ? `deleted:${e.deletedProjectName}` : 'none');
 
 export function reportRoutes(db: Db) {
   async function rows(q: z.infer<typeof filter>, actor: { id: string; role: string }) {
@@ -31,6 +36,8 @@ export function reportRoutes(db: Db) {
         userName: users.name,
         projectId: timeEntries.projectId,
         projectName: projects.name,
+        projectActive: projects.active,
+        deletedProjectName: timeEntries.deletedProjectName,
         description: timeEntries.description,
         startedAt: timeEntries.startedAt,
         endedAt: timeEntries.endedAt,
@@ -44,7 +51,13 @@ export function reportRoutes(db: Db) {
           gte(timeEntries.startedAt, from),
           lt(timeEntries.startedAt, to),
           userId ? eq(timeEntries.userId, userId) : undefined,
-          q.projectId === 'none' ? isNull(timeEntries.projectId) : q.projectId ? eq(timeEntries.projectId, q.projectId) : undefined,
+          q.projectId === 'none'
+            ? and(isNull(timeEntries.projectId), isNull(timeEntries.deletedProjectName))
+            : q.projectId === 'deleted'
+              ? isNotNull(timeEntries.deletedProjectName)
+              : q.projectId
+                ? eq(timeEntries.projectId, q.projectId)
+                : undefined,
         ),
       )
       .orderBy(timeEntries.startedAt);
@@ -64,7 +77,7 @@ export function reportRoutes(db: Db) {
             ? [e.userId, e.userName]
             : q.groupBy === 'day'
               ? [e.date, e.date]
-              : [e.projectId ?? 'none', e.projectName ?? 'Ohne Projekt'];
+              : [projectKey(e), projectLabel(e) ?? 'Ohne Projekt'];
         const g = groups.get(key) ?? { key, label, hours: 0 };
         g.hours += e.hours;
         groups.set(key, g);
@@ -85,7 +98,7 @@ export function reportRoutes(db: Db) {
       const time = (d: Date | null) =>
         d ? new Intl.DateTimeFormat('de-DE', { timeZone: config.timezone, hour: '2-digit', minute: '2-digit' }).format(d) : '';
       const lines = list.map((e) =>
-        [e.date, esc(e.userName), esc(e.projectName ?? ''), esc(e.description), time(e.startedAt), time(e.endedAt), de(e.hours)].join(';'),
+        [e.date, esc(e.userName), esc(projectLabel(e) ?? ''), esc(e.description), time(e.startedAt), time(e.endedAt), de(e.hours)].join(';'),
       );
       reply
         .header('content-type', 'text/csv; charset=utf-8')

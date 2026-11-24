@@ -1,5 +1,7 @@
+import { sql } from 'drizzle-orm';
 import {
   boolean,
+  check,
   date,
   doublePrecision,
   index,
@@ -62,9 +64,15 @@ export const workSchedules = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     validFrom: date('valid_from', { mode: 'string' }).notNull(),
-    weeklyHours: doublePrecision('weekly_hours').notNull(),
+    /** Sollzeit pro Woche … */
+    weeklyHours: doublePrecision('weekly_hours'),
+    /** … oder pro Monat (Monatskontingent) – genau eines von beiden ist gesetzt */
+    monthlyHours: doublePrecision('monthly_hours'),
   },
-  (t) => [primaryKey({ columns: [t.userId, t.validFrom] })],
+  (t) => [
+    primaryKey({ columns: [t.userId, t.validFrom] }),
+    check('work_schedules_one_basis', sql`(${t.weeklyHours} is null) <> (${t.monthlyHours} is null)`),
+  ],
 );
 
 /** Genau eine Zeile (id = 1): globale Einstellungen inkl. Zeitraum-Sperre */
@@ -99,6 +107,8 @@ export const timeEntries = pgTable(
       .references(() => users.id),
     /** optional – null = „Kein Projekt“ */
     projectId: uuid('project_id').references(() => projects.id),
+    /** Name eines inzwischen gelöschten Projekts – damit alte Zeiten in Berichten als „Name (gelöscht)“ erscheinen */
+    deletedProjectName: text('deleted_project_name'),
     description: text('description').notNull().default(''),
     startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
     endedAt: timestamp('ended_at', { withTimezone: true }),

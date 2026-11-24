@@ -8,7 +8,7 @@ import { hashPassword, isPrivileged, requireRole } from '../lib/auth.js';
 import { localDate } from '../lib/dates.js';
 import { STATE_CODES } from '../lib/holidays.js';
 import { dateStr, HttpError, uuid } from '../lib/http.js';
-import { weeklyHoursOn } from '../lib/schedule.js';
+import { scheduleOn } from '../lib/schedule.js';
 
 const publicCols = {
   id: users.id,
@@ -31,12 +31,20 @@ const userBody = z.object({
   active: z.boolean(),
 });
 const weekly = z.number().min(0).max(80);
+const monthly = z.number().min(0).max(300);
+/** Sollzeit: genau eines von beiden – pro Woche oder pro Monat */
+const oneBasis = <T extends { weeklyHours?: number | null; monthlyHours?: number | null }>(x: T) => (x.weeklyHours == null) !== (x.monthlyHours == null);
+const basisMsg = 'Bitte entweder Wochenstunden oder Monatsstunden angeben (nicht beides).';
+const scheduleItem = z.object({ validFrom: dateStr, weeklyHours: weekly.nullish(), monthlyHours: monthly.nullish() }).refine(oneBasis, basisMsg);
 
 export function userRoutes(db: Db) {
   const withHours = async <T extends { id: string }>(rows: T[]) => {
     const all = await db.select().from(workSchedules);
     const today = localDate(new Date(), config.timezone);
-    return rows.map((u) => ({ ...u, weeklyHours: weeklyHoursOn(all.filter((s) => s.userId === u.id), today) }));
+    return rows.map((u) => {
+      const cur = scheduleOn(all.filter((s) => s.userId === u.id), today);
+      return { ...u, weeklyHours: cur?.weeklyHours ?? null, monthlyHours: cur?.monthlyHours ?? null };
+    });
   };
 
   return async (app: FastifyInstance) => {
@@ -51,9 +59,10 @@ export function userRoutes(db: Db) {
     });
 
     app.post('/users', { preHandler: requireRole('chef') }, async (req, reply) => {
-      const { password, weeklyHours, vacationDays, ...rest } = userBody
+      const { password, weeklyHours, monthlyHours, vacationDays, ...rest } = userBody
         .partial({ active: true, openingOvertimeHours: true })
-        .extend({ password: z.string().min(10, 'Mindestens 10 Zeichen'), weeklyHours: weekly, vacationDays: z.number().min(0).max(366).default(30) })
+        .extend({ password: z.string().min(10, 'Mindestens 10 Zeichen'), weeklyHours: weekly.nullish(), monthlyHours: monthly.nullish(), vacationDays: z.number().min(0).max(366).default(30) })
+        .refine((b) => !(b.weeklyHours != null && b.monthlyHours != null), basisMsg)
         .parse(req.body);
       let created;
       try {
@@ -61,7 +70,7 @@ export function userRoutes(db: Db) {
       } catch {
         throw new HttpError(409, 'Diese E-Mail-Adresse ist bereits vergeben');
       }
-      await db.insert(workSchedules).values({ userId: created!.id, validFrom: rest.employmentStart, weeklyHours });
+      await db.insert(workSchedules).values({ userId: created!.id, validFrom: rest.employmentStart, ...(monthlyHours != null ? { weeklyHours: null, monthlyHours } : { weeklyHours: weeklyHours ?? 40, monthlyHours: null }) });
       // Urlaubsanspruch für das laufende Jahr (später je Jahr anpassbar)
       await db.insert(vacationEntitlements).values({ userId: created!.id, year: Number(localDate(new Date(), config.timezone).slice(0, 4)), days: vacationDays });
       return reply.code(201).send((await withHours([created!]))[0]);
@@ -78,7 +87,7 @@ export function userRoutes(db: Db) {
         .extend({
           password: z.string().min(10).optional(),
           schedules: z
-            .array(z.object({ validFrom: dateStr, weeklyHours: weekly }))
+            .array(scheduleItem)
             .min(1, 'Mindestens ein Sollzeit-Eintrag nötig')
             .refine((l) => new Set(l.map((x) => x.validFrom)).size === l.length, 'Jedes Datum darf im Sollzeit-Verlauf nur einmal vorkommen')
             .optional(),
@@ -99,7 +108,7 @@ export function userRoutes(db: Db) {
         if (!row) throw new HttpError(404, 'Benutzer nicht gefunden');
         if (schedules) {
           await tx.delete(workSchedules).where(eq(workSchedules.userId, id));
-          await tx.insert(workSchedules).values(schedules.map((x) => ({ userId: id, ...x })));
+          await tx.insert(workSchedules).values(schedules.map((x) => ({ userId: id, validFrom: x.validFrom, weeklyHours: x.weeklyHours ?? null, monthlyHours: x.monthlyHours ?? null })));
         }
         for (const e of entitlements ?? [])
           await tx
@@ -120,11 +129,13 @@ export function userRoutes(db: Db) {
 
     app.put('/users/:id/schedules/:validFrom', { preHandler: requireRole('chef') }, async (req) => {
       const { id, validFrom } = z.object({ id: uuid, validFrom: dateStr }).parse(req.params);
-      const { weeklyHours } = z.object({ weeklyHours: weekly }).parse(req.body);
+      const b = z.object({ weeklyHours: weekly.nullish(), monthlyHours: monthly.nullish() }).refine(oneBasis, basisMsg).parse(req.body);
+      const weeklyHours = b.weeklyHours ?? null;
+      const monthlyHours = b.monthlyHours ?? null;
       const [row] = await db
         .insert(workSchedules)
-        .values({ userId: id, validFrom, weeklyHours })
-        .onConflictDoUpdate({ target: [workSchedules.userId, workSchedules.validFrom], set: { weeklyHours } })
+        .values({ userId: id, validFrom, weeklyHours, monthlyHours })
+        .onConflictDoUpdate({ target: [workSchedules.userId, workSchedules.validFrom], set: { weeklyHours, monthlyHours } })
         .returning();
       return row;
     });
