@@ -5,7 +5,8 @@ import listPlugin from '@fullcalendar/list';
 import FullCalendar from '@fullcalendar/react';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import { useQuery } from '@tanstack/react-query';
-import { Lock, Play, Square, Trash2 } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Lock, Play, Plus, Square, Trash2, X } from 'lucide-react';
+import { Link } from 'react-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, hrs, localISODate, toLocalInput, typeLabel, type Absence, type Entry, type Holiday, type Me, type Project, type Service, type Settings, type User } from '../api';
 import { Card, ErrorMsg, Field, formData, post, useApiMutation, useToast } from '../ui';
@@ -19,6 +20,13 @@ const clock = (ms: number) => {
 };
 const nextDay = (iso: string) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + 1); return localISODate(d); };
 const LAST_PROJECT = 'pause-zeit:last-project';
+const TIP_KEY = 'pause-zeit:tip-dismissed';
+/** ISO-Kalenderwoche */
+const isoWeek = (d: Date) => {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
+  return Math.ceil(((t.getTime() - Date.UTC(t.getUTCFullYear(), 0, 1)) / 86_400_000 + 1) / 7);
+};
 const remember = (k: string) => { try { return localStorage.getItem(k) ?? ''; } catch { return ''; } };
 const store = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* ignorieren */ } };
 
@@ -65,6 +73,7 @@ function EntryDialog({ init, projects, services, serviceRequired, onClose, onSav
         }}
       >
         <h2>{e ? 'Eintrag bearbeiten' : 'Zeit erfassen'}</h2>
+        {!projects.some((p) => p.active) && <p className="notice">Es gibt noch keine Projekte. Lege zuerst unter Einstellungen → Kunden &amp; Projekte ein Projekt an.</p>}
         <Field label="Projekt"><ProjectSelect projects={projects} defaultValue={e?.projectId ?? (projects.some((p) => p.id === lastProject && p.active) ? lastProject : '')} /></Field>
         <Field label="Leistung"><ServiceSelect services={services} required={serviceRequired} defaultValue={e?.serviceId ?? ''} /></Field>
         <Field label="Beschreibung"><input name="description" defaultValue={e?.description} placeholder="Woran hast du gearbeitet?" autoFocus /></Field>
@@ -96,6 +105,10 @@ export function TimePage({ me }: { me: Me }) {
   const [project, setProject] = useState(() => remember(LAST_PROJECT));
   const [service, setService] = useState('');
   const [desc, setDesc] = useState('');
+  const isNarrow = typeof window !== 'undefined' && window.innerWidth < 760;
+  const [view, setView] = useState<'timeGridWeek' | 'timeGridDay' | 'listWeek'>(isNarrow ? 'timeGridDay' : 'timeGridWeek');
+  const [anchor, setAnchor] = useState(new Date());
+  const [tipOpen, setTipOpen] = useState(() => remember(TIP_KEY) !== '1');
   const isChef = me.role === 'chef';
   const own = viewUser === me.id;
 
@@ -185,7 +198,10 @@ export function TimePage({ me }: { me: Me }) {
   }, [entries.data, holidays.data, absences.data, viewUser, lockDate, bypass, range, now]);
 
   /* Handler */
-  const onDatesSet = (a: DatesSetArg) => setRange((r) => (r && r.from.getTime() === a.start.getTime() && r.to.getTime() === a.end.getTime() ? r : { from: a.start, to: a.end }));
+  const onDatesSet = (a: DatesSetArg) => {
+    setAnchor(new Date(a.start.getTime() + 3 * 86_400_000)); // Donnerstag der Woche → Monat/KW wie Clockodo
+    setRange((r) => (r && r.from.getTime() === a.start.getTime() && r.to.getTime() === a.end.getTime() ? r : { from: a.start, to: a.end }));
+  };
   const onSelect = (s: DateSelectArg) => {
     const end = s.end.getTime() - s.start.getTime() <= 30 * 60_000 ? new Date(s.start.getTime() + 3_600_000) : s.end;
     setDialog({ start: s.start, end });
@@ -222,58 +238,91 @@ export function TimePage({ me }: { me: Me }) {
   };
 
   const r = running.data;
-  const isNarrow = typeof window !== 'undefined' && window.innerWidth < 760;
+  const cal = () => calRef.current?.getApi();
+  const noProjects = projects.isSuccess && !projects.data.some((p) => p.active);
+  const track = () => {
+    const end = new Date(); end.setMinutes(Math.round(end.getMinutes() / 15) * 15, 0, 0);
+    setDialog({ start: new Date(end.getTime() - 3_600_000), end });
+  };
+  const monthTitle = anchor.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+  const title = view === 'timeGridDay' ? (cal()?.getDate() ?? anchor).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : monthTitle;
+  const changeView = (v: typeof view) => { setView(v); cal()?.changeView(v); };
 
   return (
-    <>
+    <div className="tt">
       {lockDate && (
         <p className="notice"><Lock size={16} /> Zeiten bis einschließlich {new Date(lockDate + 'T00:00:00').toLocaleDateString('de-DE')} sind gesperrt und können nicht mehr geändert werden.</p>
       )}
+      {noProjects && (
+        <p className="notice">
+          Es gibt noch keine Projekte, daher kannst du noch keine Zeit erfassen.{' '}
+          {isChef ? <Link to="/einstellungen/projekte">Jetzt Kunden &amp; Projekte anlegen →</Link> : 'Bitte deinen Chef, Projekte anzulegen.'}
+        </p>
+      )}
+      {tipOpen && !noProjects && (
+        <p className="notice tip">
+          <span><strong>So geht’s:</strong> Im Kalender mit der Maus ziehen, um Zeit einzutragen · Eintrag ziehen = verschieben · unteren Rand ziehen = Dauer ändern · Klick = bearbeiten.</span>
+          <button className="icon-btn" aria-label="Hinweis schließen" onClick={() => { store(TIP_KEY, '1'); setTipOpen(false); }}><X size={16} /></button>
+        </p>
+      )}
 
-      <Card>
-        {r ? (
-          <div className="timer-bar">
-            <span className="pulse" />
-            <span className="clock">{clock(now - new Date(r.startedAt).getTime())}</span>
-            <div className="running-info">
-              <strong>{r.projectName}</strong> <span className="muted">· {r.customerName}{r.serviceName && ` · ${r.serviceName}`}</span>
-              {r.description && <div className="muted">{r.description}</div>}
-            </div>
-            <button className="btn danger" onClick={() => stop.mutate()}><Square size={15} fill="currentColor" /> Stopp</button>
-          </div>
-        ) : (
-          <div className="timer-bar">
-            <ProjectSelect projects={projects.data ?? []} name="p" value={project} onChange={setProject} />
-            <ServiceSelect services={services.data ?? []} required={svcRequired} value={service} onChange={setService} name="s" />
-            <input placeholder="Woran arbeitest du?" value={desc} onChange={(e) => setDesc(e.target.value)} className="grow" onKeyDown={(e) => e.key === 'Enter' && project && (!svcRequired || service) && start.mutate()} />
-            <button className="btn success" disabled={!project || (svcRequired && !service)} onClick={() => start.mutate()}><Play size={15} fill="currentColor" /> Start</button>
-          </div>
-        )}
-        <ErrorMsg error={start.error ?? stop.error} />
-      </Card>
-
-      <Card>
-        <div className="cal-tools">
-          <span className="chip">Σ {hrs(rangeTotal)} h im Zeitraum</span>
-          <span className="cal-hint">Im Kalender ziehen = neuer Eintrag · Eintrag ziehen = verschieben · unteren Rand ziehen = Dauer ändern</span>
-          <span className="spacer" />
-          {isChef && users.data && (
-            <label className="row" style={{ gap: '0.5rem' }}>
-              <span className="muted small">Zeiten von</span>
-              <select value={viewUser} onChange={(e) => setViewUser(e.target.value)}>
-                {users.data.filter((u) => u.active).map((u) => <option key={u.id} value={u.id}>{u.id === me.id ? `${u.name} (ich)` : u.name}</option>)}
-              </select>
-            </label>
+      <section className="card tt-card">
+        <div className="timer-bar">
+          {r ? (
+            <>
+              <span className="pulse" />
+              <span className="clock sm">{clock(now - new Date(r.startedAt).getTime())}</span>
+              <div className="running-info">
+                <strong>{r.projectName}</strong> <span className="muted">· {r.customerName}{r.serviceName && ` · ${r.serviceName}`}{r.description && ` · ${r.description}`}</span>
+              </div>
+              <button className="btn danger" onClick={() => stop.mutate()}><Square size={15} fill="currentColor" /> Stopp</button>
+            </>
+          ) : (
+            <>
+              <ProjectSelect projects={projects.data ?? []} name="p" value={project} onChange={setProject} />
+              <ServiceSelect services={services.data ?? []} required={svcRequired} value={service} onChange={setService} name="s" />
+              <input placeholder="Timer: Woran arbeitest du?" value={desc} onChange={(e) => setDesc(e.target.value)} className="grow" onKeyDown={(e) => e.key === 'Enter' && project && (!svcRequired || service) && start.mutate()} />
+              <button className="btn success" disabled={!project || (svcRequired && !service)} onClick={() => start.mutate()}><Play size={15} fill="currentColor" /> Timer</button>
+            </>
           )}
         </div>
+        <ErrorMsg error={start.error ?? stop.error} />
+
+        <div className="tt-toolbar">
+          <div className="seg">
+            <button onClick={() => cal()?.today()}>Heute</button>
+            <label className="datepick" title="Zu Datum springen">
+              <CalendarDays size={16} />
+              <input type="date" aria-label="Zu Datum springen" onChange={(e) => e.target.value && cal()?.gotoDate(e.target.value)} />
+            </label>
+          </div>
+          <div className="seg">
+            <button aria-label="Zurück" onClick={() => cal()?.prev()}><ChevronLeft size={18} /></button>
+            <button aria-label="Weiter" onClick={() => cal()?.next()}><ChevronRight size={18} /></button>
+          </div>
+          <h2 className="tt-title">{title}{view !== 'timeGridDay' && <span className="muted"> / KW {isoWeek(anchor)}</span>}</h2>
+          <span className="chip">Σ {hrs(rangeTotal)} h</span>
+          <span className="spacer" />
+          {isChef && users.data && (
+            <select value={viewUser} onChange={(e) => setViewUser(e.target.value)} aria-label="Zeiten von">
+              {users.data.filter((u) => u.active).map((u) => <option key={u.id} value={u.id}>{u.id === me.id ? `${u.name} (ich)` : u.name}</option>)}
+            </select>
+          )}
+          <div className="seg view">
+            <button className={view === 'timeGridWeek' ? 'on' : ''} onClick={() => changeView('timeGridWeek')}>Woche</button>
+            <button className={view === 'timeGridDay' ? 'on' : ''} onClick={() => changeView('timeGridDay')}>Tag</button>
+            <button className={view === 'listWeek' ? 'on' : ''} onClick={() => changeView('listWeek')}>Liste</button>
+          </div>
+          <button className="btn primary" onClick={track}><Plus size={17} /> Erfassen</button>
+        </div>
+
         <FullCalendar
           ref={calRef}
           plugins={[timeGridPlugin, listPlugin, interactionPlugin]}
           locale={deLocale}
-          initialView={isNarrow ? 'timeGridDay' : 'timeGridWeek'}
-          headerToolbar={{ left: 'prev,next today', center: 'title', right: 'timeGridWeek,timeGridDay,listWeek' }}
-          buttonText={{ today: 'Heute', week: 'Woche', day: 'Tag', list: 'Liste' }}
-          height="max(600px, calc(100vh - 380px))"
+          initialView={view}
+          headerToolbar={false}
+          height="max(520px, calc(100vh - 235px))"
           allDaySlot={false}
           nowIndicator
           scrollTime="07:30:00"
@@ -283,7 +332,7 @@ export function TimePage({ me }: { me: Me }) {
           eventTimeFormat={{ hour: '2-digit', minute: '2-digit', hour12: false }}
           selectable
           selectMirror
-          selectMinDistance={4}
+          unselectAuto={false}
           editable
           eventOverlap
           longPressDelay={350}
@@ -310,7 +359,7 @@ export function TimePage({ me }: { me: Me }) {
           eventResize={onChange}
           eventClick={onEventClick}
         />
-      </Card>
+      </section>
 
       {dialog && (
         <EntryDialog
@@ -326,6 +375,6 @@ export function TimePage({ me }: { me: Me }) {
           error={create.error ?? update.error ?? remove.error}
         />
       )}
-    </>
+    </div>
   );
 }

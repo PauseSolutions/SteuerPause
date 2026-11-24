@@ -11,6 +11,7 @@ Eigenständige Web-App als Alternative zu Clockodo (ohne API-/Integrations-Theme
   Jeder Zeiteintrag speichert den Satz zum Erfassungszeitpunkt (spätere Preisänderungen verändern alte Abrechnungen nicht).
 - **Leistungen**: frei pflegbar (anlegen, umbenennen, archivieren), je Zeiteintrag wählbar, optional Pflicht, eigene Auswertung
 - **Zeiterfassung**: Wochen-/Tages-/Listenansicht als Kalender – Zeiten per Ziehen anlegen, per Drag & Drop verschieben, am Rand die Dauer ändern; Timer (max. einer je Benutzer); Feiertage, Urlaub und gesperrte Zeiträume im Kalender hinterlegt; Chef kann Zeiten anderer Benutzer ansehen/bearbeiten
+- **Einstellungen** (nur Chef) als eigener Bereich in der Seitenleiste: Mitarbeiter, Kunden & Projekte, Leistungen, Feiertage, Allgemein & Sperren
 - **Übersicht**: Heute/Woche, Überstundenkonto, Resturlaub, Abwesende, nächste Feiertage
 - **Urlaub & Abwesenheit**: Antrag → Genehmigung/Ablehnung, Storno, halbe Tage, Krank/Sonstiges,
   Urlaubsanspruch + Resturlaub je Jahr, Resturlaub-Prüfung, Überschneidungsschutz, Teamkalender

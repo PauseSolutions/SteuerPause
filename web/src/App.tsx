@@ -1,10 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BarChart3, CircleCheckBig, Clock, KeyRound, LayoutDashboard, LogOut, Palmtree, Settings } from 'lucide-react';
+import { BarChart3, CalendarDays, CircleCheckBig, Clock, FolderKanban, KeyRound, LayoutDashboard, LogOut, Palmtree, Settings, Tags, Users } from 'lucide-react';
 import { useState } from 'react';
-import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router';
+import { NavLink, Navigate, Route, Routes, useLocation, useParams } from 'react-router';
 import { api, ApiError, isPriv, roleLabel, type Absence, type Me } from './api';
 import { AbsencesPage } from './pages/Absences';
-import { AdminPage } from './pages/Admin';
+import { AdminPage, type AdminTab } from './pages/Admin';
 import { ApprovalsPage } from './pages/Approvals';
 import { DashboardPage } from './pages/Dashboard';
 import { LoginPage } from './pages/Login';
@@ -18,7 +18,11 @@ const titles: Record<string, [string, string]> = {
   '/urlaub': ['Urlaub & Abwesenheit', 'Anträge, Resturlaub und Teamkalender'],
   '/genehmigungen': ['Genehmigungen', 'Offene Anträge deines Teams'],
   '/berichte': ['Berichte', 'Auswertungen und Überstundenkonto'],
-  '/admin': ['Verwaltung', 'Benutzer, Kunden, Projekte, Leistungen und Einstellungen'],
+  '/einstellungen/mitarbeiter': ['Mitarbeiter', 'Benutzer, Rollen, Sollzeit und Urlaubsanspruch'],
+  '/einstellungen/projekte': ['Kunden & Projekte', 'Kunden, Projekte und Stundensätze'],
+  '/einstellungen/leistungen': ['Leistungen', 'Tätigkeitsarten für Zeiteinträge pflegen'],
+  '/einstellungen/feiertage': ['Feiertage', 'Gesetzliche Feiertage je Bundesland und betriebliche freie Tage'],
+  '/einstellungen/allgemein': ['Allgemein & Sperren', 'Zeiträume sperren und Zeiterfassung konfigurieren'],
   '/konto': ['Mein Konto', 'Passwort ändern'],
 };
 
@@ -46,26 +50,41 @@ export function App() {
     await qc.invalidateQueries({ queryKey: ['me'] });
   };
   const [title, subtitle] = titles[loc.pathname] ?? ['', ''];
-  const nav = [
+  type NavItem = { to: string; label: string; icon: typeof Clock; badge?: number };
+  const main: NavItem[] = [
+    { to: '/zeit', label: 'Zeiterfassung', icon: Clock },
     { to: '/start', label: 'Übersicht', icon: LayoutDashboard },
-    { to: '/zeit', label: 'Zeiten', icon: Clock },
     { to: '/urlaub', label: 'Urlaub', icon: Palmtree },
     ...(isPriv(user) ? [{ to: '/genehmigungen', label: 'Anträge', icon: CircleCheckBig, badge: pending.data?.length }] : []),
-    { to: '/berichte', label: 'Berichte', icon: BarChart3 },
-    ...(isPriv(user) ? [{ to: '/admin', label: 'Verwaltung', icon: Settings }] : []),
   ];
+  const reports: NavItem[] = [{ to: '/berichte', label: 'Berichte', icon: BarChart3 }];
+  const settings: NavItem[] = isPriv(user)
+    ? [
+        { to: '/einstellungen/mitarbeiter', label: 'Mitarbeiter', icon: Users },
+        { to: '/einstellungen/projekte', label: 'Kunden & Projekte', icon: FolderKanban },
+        { to: '/einstellungen/leistungen', label: 'Leistungen', icon: Tags },
+        { to: '/einstellungen/feiertage', label: 'Feiertage', icon: CalendarDays },
+        { to: '/einstellungen/allgemein', label: 'Allgemein & Sperren', icon: Settings },
+      ]
+    : [];
+  const link = (n: NavItem) => (
+    <NavLink key={n.to} to={n.to} className="nav-item">
+      <n.icon size={19} />
+      <span>{n.label}</span>
+      {!!n.badge && <span className="nav-badge">{n.badge}</span>}
+    </NavLink>
+  );
+  const fullBleed = loc.pathname === '/zeit';
 
   return (
     <div className="shell">
       <aside className="sidebar">
         <div className="brand"><span className="logo"><Clock size={19} /></span>Pause Zeit</div>
-        {nav.map((n) => (
-          <NavLink key={n.to} to={n.to} className="nav-item">
-            <n.icon size={19} />
-            <span>{n.label}</span>
-            {!!n.badge && <span className="nav-badge">{n.badge}</span>}
-          </NavLink>
-        ))}
+        {main.map(link)}
+        <div className="nav-section">Auswertung</div>
+        {reports.map(link)}
+        {settings.length > 0 && <div className="nav-section">Einstellungen</div>}
+        {settings.map(link)}
         <div className="user-card">
           <span className="avatar">{initials(user.name)}</span>
           <NavLink to="/konto" className="who" title="Mein Konto">
@@ -75,11 +94,13 @@ export function App() {
           <button className="icon-btn" onClick={logout} title="Abmelden" aria-label="Abmelden"><LogOut size={18} /></button>
         </div>
       </aside>
-      <div className="content">
-        <header className="topbar">
-          <h1>{title}</h1>
-          <p>{subtitle}</p>
-        </header>
+      <div className={`content ${fullBleed ? 'bleed' : ''}`}>
+        {!fullBleed && (
+          <header className="topbar">
+            <h1>{title}</h1>
+            <p>{subtitle}</p>
+          </header>
+        )}
         <main className="main">
           <Routes>
             <Route path="/start" element={<DashboardPage me={user} />} />
@@ -87,14 +108,23 @@ export function App() {
             <Route path="/urlaub" element={<AbsencesPage me={user} />} />
             {isPriv(user) && <Route path="/genehmigungen" element={<ApprovalsPage />} />}
             <Route path="/berichte" element={<ReportsPage me={user} />} />
-            {isPriv(user) && <Route path="/admin" element={<AdminPage me={user} />} />}
+            {isPriv(user) && <Route path="/einstellungen" element={<Navigate to="/einstellungen/mitarbeiter" replace />} />}
+            {isPriv(user) && <Route path="/einstellungen/:tab" element={<SettingsRoute me={user} />} />}
+            <Route path="/admin" element={<Navigate to="/einstellungen/mitarbeiter" replace />} />
             <Route path="/konto" element={<AccountPage />} />
-            <Route path="*" element={<Navigate to="/start" replace />} />
+            <Route path="*" element={<Navigate to="/zeit" replace />} />
           </Routes>
         </main>
       </div>
     </div>
   );
+}
+
+const tabs: Record<string, AdminTab> = { mitarbeiter: 'users', projekte: 'projects', leistungen: 'services', feiertage: 'holidays', allgemein: 'settings' };
+function SettingsRoute({ me }: { me: Me }) {
+  const { tab } = useParams();
+  const t = tab ? tabs[tab] : undefined;
+  return t ? <AdminPage me={me} tab={t} /> : <Navigate to="/einstellungen/mitarbeiter" replace />;
 }
 
 function AccountPage() {

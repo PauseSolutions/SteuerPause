@@ -7,17 +7,11 @@ import { YearPicker } from './Absences';
 interface StateInfo { code: string; name: string }
 const cents = (v: string | undefined) => (v ? Math.round(parseFloat(v.replace(',', '.')) * 100) : null);
 
-export function AdminPage({ me }: { me: Me }) {
-  const [tab, setTab] = useState<'users' | 'projects' | 'services' | 'holidays' | 'settings'>('users');
+export type AdminTab = 'users' | 'projects' | 'services' | 'holidays' | 'settings';
+
+export function AdminPage({ me, tab }: { me: Me; tab: AdminTab }) {
   return (
     <>
-      <div className="tabs">
-        <button className={tab === 'users' ? 'on' : ''} onClick={() => setTab('users')}>Benutzer</button>
-        <button className={tab === 'projects' ? 'on' : ''} onClick={() => setTab('projects')}>Kunden &amp; Projekte</button>
-        <button className={tab === 'services' ? 'on' : ''} onClick={() => setTab('services')}>Leistungen</button>
-        <button className={tab === 'holidays' ? 'on' : ''} onClick={() => setTab('holidays')}>Feiertage</button>
-        <button className={tab === 'settings' ? 'on' : ''} onClick={() => setTab('settings')}>Einstellungen</button>
-      </div>
       {tab === 'users' && <Users me={me} />}
       {tab === 'projects' && <Projects />}
       {tab === 'services' && <Services />}
@@ -216,8 +210,8 @@ function Projects() {
                 <td>{p.name}</td><td>{p.customerName}</td>
                 <td className="num">{p.hourlyRateCents != null ? eur(p.hourlyRateCents) : <span className="muted">{eur(p.customerRateCents ?? 0)} (Kunde)</span>}</td>
                 <td>{p.billable ? 'ja' : 'nein'}</td>
-                <td className="nowrap">
-                  <button className="link" onClick={() => setRateFor(p)}>Mitarbeitersätze</button>{' '}
+                <td className="nowrap" style={{ display: 'flex', gap: '1rem' }}>
+                  <button className="link" onClick={() => setRateFor(p)}>Mitarbeitersätze</button>
                   <button className="link" onClick={() => patchProject.mutate({ id: p.id, body: { active: !p.active } })}>{p.active ? 'Archivieren' : 'Reaktivieren'}</button>
                 </td>
               </tr>
