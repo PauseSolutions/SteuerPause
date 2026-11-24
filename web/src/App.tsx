@@ -10,6 +10,7 @@ import { ApprovalsPage } from './pages/Approvals';
 import { DashboardPage } from './pages/Dashboard';
 import { LoginPage } from './pages/Login';
 import { ControlPage } from './pages/Control';
+import { DatenschutzPage, ImpressumPage, LegalLinks } from './pages/Legal';
 import { EmployeePage, TeamPage } from './pages/Team';
 import { ReportsPage } from './pages/Reports';
 import { TimePage } from './pages/Time';
@@ -63,6 +64,9 @@ export function App() {
     window.addEventListener('keydown', key);
     return () => { window.removeEventListener('keydown', key); document.body.classList.remove('no-scroll'); };
   }, [menuOpen]);
+  // Impressum und Datenschutz sind auch ohne Anmeldung erreichbar
+  if (loc.pathname === '/impressum') return <ImpressumPage />;
+  if (loc.pathname === '/datenschutz') return <DatenschutzPage />;
   if (me.isLoading) return <p className="center">Lädt …</p>;
   if (!user) return <LoginPage />;
 
@@ -128,7 +132,8 @@ export function App() {
           </NavLink>
           <button className="icon-btn" onClick={logout} title="Abmelden" aria-label="Abmelden"><LogOut size={18} /></button>
         </div>
-      </aside>
+      <LegalLinks className="side-legal" />
+        </aside>
       {menuOpen && <div className="scrim" onClick={() => setMenuOpen(false)} />}
       <div className={`content ${fullBleed ? 'bleed' : ''}`}>
         <header className="topbar">

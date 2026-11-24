@@ -600,3 +600,18 @@ code { background: var(--surface-2); padding: 0.05rem 0.4rem; border-radius: 6px
 .facts dt { color: var(--muted); } .facts dd { margin: 0; font-weight: 600; }
 h3.sub { margin: 1.1rem 0 0.4rem; font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
 .list .badge { white-space: nowrap; }
+
+/* ---- Rechtliches ---- */
+.legal-links { display: flex; gap: 0.5rem; justify-content: center; font-size: 0.78rem; color: var(--muted); }
+.legal-links a { color: var(--muted); text-decoration: none; } .legal-links a:hover { color: var(--text); text-decoration: underline; }
+.side-legal { padding: 0.6rem 0 0.2rem; }
+.login-form { position: relative; } .login-legal { position: absolute; bottom: 1.2rem; left: 0; right: 0; }
+.legal-page { min-height: 100vh; background: var(--bg); }
+.legal-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding: 1rem clamp(1rem, 4vw, 2.5rem); background: var(--surface); border-bottom: 1px solid var(--border); }
+.legal-top svg { height: 38px; width: auto; }
+.legal-top nav { display: flex; gap: 1.1rem; flex-wrap: wrap; } .legal-top nav a { color: var(--text); text-decoration: none; font-weight: 600; font-size: 0.92rem; } .legal-top nav a:hover { color: var(--primary); }
+.legal-top .legal-back { color: var(--primary); }
+.legal { max-width: 780px; margin: 0 auto; padding: 2rem clamp(1rem, 4vw, 2rem) 4rem; line-height: 1.6; }
+.legal h1 { font-size: 2rem; margin: 0 0 1rem; } .legal h2 { font-size: 1.15rem; margin: 2rem 0 0.5rem; }
+.legal ul { padding-left: 1.2rem; display: grid; gap: 0.45rem; } .legal address { font-style: normal; }
+.legal a { color: var(--primary); }

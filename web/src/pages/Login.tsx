@@ -1,6 +1,7 @@
 import { CalendarCheck, Palmtree, TrendingUp } from 'lucide-react';
 import { api } from '../api';
 import { Logo } from '../Logo';
+import { LegalLinks } from './Legal';
 import { ErrorMsg, Field, formData, useApiMutation } from '../ui';
 
 export function LoginPage() {
@@ -11,7 +12,7 @@ export function LoginPage() {
         <Logo variant="mark" className="watermark" />
         <Logo className="lockup" />
         <h2>Zeiten erfassen. Urlaub planen. Fertig.</h2>
-        <p>Zeiterfassung, Stundensätze und Urlaubsverwaltung für die Steuer-Pause – schlank und übersichtlich.</p>
+        <p>Zeiterfassung und Urlaubsverwaltung für die Steuer-Pause – schlank und übersichtlich.</p>
         <ul>
           <li><CalendarCheck size={18} /> Kalender mit Drag &amp; Drop</li>
           <li><Palmtree size={18} /> Urlaub &amp; Feiertage je Bundesland</li>
@@ -30,6 +31,7 @@ export function LoginPage() {
           <button className="btn primary lg" disabled={m.isPending}>Anmelden</button>
           <ErrorMsg error={m.error} />
         </form>
+        <LegalLinks className="login-legal" />
       </section>
     </div>
   );
