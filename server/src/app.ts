@@ -13,6 +13,7 @@ import { absenceRoutes } from './routes/absences.js';
 import { authRoutes } from './routes/auth.js';
 import { holidayRoutes } from './routes/holidays.js';
 import { integrationRoutes } from './routes/integrations.js';
+import { notificationRoutes } from './routes/notifications.js';
 import { projectRoutes } from './routes/projects.js';
 import { oversightRoutes } from './routes/oversight.js';
 import { reportRoutes } from './routes/reports.js';
@@ -54,6 +55,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}) {
       await api.register(holidayRoutes(db));
       await api.register(settingsRoutes(db));
       await api.register(integrationRoutes(db));
+      await api.register(notificationRoutes(db));
       await api.register(reportRoutes(db));
       await api.register(oversightRoutes(db));
     },

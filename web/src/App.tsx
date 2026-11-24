@@ -8,6 +8,7 @@ import { AbsencesPage } from './pages/Absences';
 import { ApprovalsPage } from './pages/Approvals';
 import { DashboardPage } from './pages/Dashboard';
 import { LoginPage } from './pages/Login';
+import { ForgotPage, ResetPage } from './pages/PasswordReset';
 import { ControlPage } from './pages/Control';
 import { DatenschutzPage, ImpressumPage, LegalLinks } from './pages/Legal';
 import { ArchivePage, EmployeePage, TeamPage } from './pages/Team';
@@ -28,6 +29,7 @@ const titles: Record<string, [string, string]> = {
   '/einstellungen': ['Einstellungen', ''],
   '/einstellungen/projekte': ['Einstellungen', 'Projekte für die Zeiterfassung'],
   '/einstellungen/feiertage': ['Einstellungen', 'Gesetzliche Feiertage je Bundesland und betriebliche freie Tage'],
+  '/einstellungen/benachrichtigungen': ['Einstellungen', 'E-Mail-Benachrichtigungen an/aus, Absender und Testversand'],
   '/einstellungen/office365': ['Einstellungen', 'Abwesenheiten in den Office-365-Kalender schreiben'],
   '/einstellungen/allgemein': ['Einstellungen', 'Firma, Sperren und Krankmeldung (AU)'],
   '/konto': ['Mein Konto', 'Passwort ändern'],
@@ -68,6 +70,8 @@ export function App() {
   // Impressum und Datenschutz sind auch ohne Anmeldung erreichbar
   if (loc.pathname === '/impressum') return <ImpressumPage />;
   if (loc.pathname === '/datenschutz') return <DatenschutzPage />;
+  if (loc.pathname === '/passwort-vergessen') return <ForgotPage />;
+  if (loc.pathname === '/passwort-zuruecksetzen') return <ResetPage />;
   if (me.isLoading) return <p className="center">Lädt …</p>;
   if (!user) return <LoginPage />;
 

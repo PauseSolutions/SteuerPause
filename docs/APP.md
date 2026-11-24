@@ -33,7 +33,7 @@ Mobil (< ca. 900 px): Seitenleiste wird zum **Hamburger-Menü von rechts** (Schu
 | Teamleitung | Anträge | `/genehmigungen` | Chef | offene Anträge, AU ausstehend, Zurücknehmen genehmigter Abwesenheiten (Zähler-Badge im Menü) |
 | | Team | `/team`, `/team/:id` | Chef | alle Mitarbeiter, **Neuer Mitarbeiter** anlegen; persönliche Mitarbeiterseite mit Reitern Überblick, Zeiten, Abwesenheiten, Überstunden, **Stammdaten** (alles bearbeiten, Mitarbeiter löschen) |
 | | Kontrolle | `/kontrolle` | Chef | Überstunden, Resturlaub, Hinweise, Verstöße |
-| Administration | Einstellungen | `/einstellungen/…` | Chef | genau ein Menüpunkt mit vier Reitern: *Allgemein & Sperren* (`/allgemein`: Firma, Bundesland, Sperren, AU-Schwelle), *Office 365* (`/office365`), *Feiertage* (`/feiertage`), *Projekte* (`/projekte`) |
+| Administration | Einstellungen | `/einstellungen/…` | Chef | genau ein Menüpunkt mit fünf Reitern: *Allgemein & Sperren* (`/allgemein`: Firma, Bundesland, Sperren, AU-Schwelle), *Office 365* (`/office365`), *Benachrichtigungen* (`/benachrichtigungen`: E-Mail an/aus), *Feiertage* (`/feiertage`), *Projekte* (`/projekte`) |
 | Benutzer | Mein Konto | `/konto` | alle | Passwort ändern |
 | Rechtliches | Impressum, Datenschutz | `/impressum`, `/datenschutz` | öffentlich (ohne Login) | – |
 
@@ -262,3 +262,16 @@ Marke **Steuer-Pause**, Logo als Vektor (Wortmarke „STEUER PAUSE“ + rotes Ze
 6. **Datenschutz:** Krankheit/AU nur für Chef und Betroffene anzeigen (Server liefert bereits die richtige Sicht); sensible Bildschirme im App-Switcher unscharf machen; kein Logging von Tokens/Antworten.
 7. **Push-Benachrichtigungen** gibt es noch nicht (z. B. „Antrag genehmigt“ oder „AU ausstehend“) – wäre eine Erweiterung mit APNs; die API müsste dann ein Geräte-Token speichern.
 8. **Barrierefreiheit/Lokalisierung:** Texte sind durchgehend Deutsch; Dynamic Type, VoiceOver-Labels für Icon-Buttons (Web nutzt `aria-label`s wie „Menü öffnen“, „Vorheriger Monat“).
+
+
+## E-Mail-Benachrichtigungen und „Passwort vergessen“
+
+Der Versand läuft über Microsoft Graph (Anwendungsberechtigung `Mail.Send`) mit derselben App-Registrierung wie der Office-365-Kalender. Unter *Einstellungen → Benachrichtigungen* (Chef):
+
+| Benachrichtigung | Empfänger | Schalter |
+|---|---|---|
+| Neuer Antrag (Urlaub/Sonstiges, wartet auf Entscheidung) | alle aktiven Chefs außer dem Antragsteller | an/aus |
+| Antrag genehmigt oder abgelehnt (mit Begründung) | der Mitarbeiter | an/aus |
+| Passwort vergessen (Link, 1 Stunde gültig, einmalig) | die Person | **fest an**, nicht abwählbar |
+
+Absender-Postfach und **Adresse der App** (für die Links, z. B. `https://beta.steuer-pause.de`) werden dort eingetragen; mit „Testnachricht an mich senden“ lässt sich der Versand prüfen. In Produktion funktioniert „Passwort vergessen“ nur mit eingetragener App-Adresse. Fehler beim Versand blockieren nichts und erscheinen als „Letzter Fehler“ auf der Seite. Die Anmeldeseite hat den Link *Passwort vergessen?* (`/passwort-vergessen`, danach `/passwort-zuruecksetzen?token=…`). Krankmeldungen und Einträge der Teamleitung lösen keine Antrags-Mails aus.

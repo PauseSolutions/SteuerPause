@@ -111,7 +111,7 @@ Ausführlich in `APP.md`. Für die API besonders relevant:
 | `500` | Serverfehler (`{ "error": "Interner Fehler" }`) | Erneut versuchen / Meldung |
 
 **Fehlercodes (`code`)** – zusätzlich zum Statuscode, stabil und englisch:
-`validation`, `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict`, `unprocessable`, `period_locked`, `rate_limited`, `internal`, `invalid_credentials`, `too_many_attempts`, `wrong_password`, `time_overlap`, `break_required`, `invalid_break`, `project_archived`, `absence_overlap`, `insufficient_vacation`, `no_workdays`, `reason_required`, `year_boundary`, `already_decided`, `already_cancelled`, `cancel_forbidden`, `sick_note_inactive`, `email_taken`, `name_taken`, `self_demotion`, `last_schedule`, `m365_incomplete`. Neue Codes können hinzukommen; unbekannte Codes wie den Statuscode behandeln.
+`validation`, `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict`, `unprocessable`, `period_locked`, `rate_limited`, `internal`, `invalid_credentials`, `too_many_attempts`, `wrong_password`, `time_overlap`, `break_required`, `invalid_break`, `project_archived`, `absence_overlap`, `insufficient_vacation`, `no_workdays`, `reason_required`, `year_boundary`, `already_decided`, `already_cancelled`, `cancel_forbidden`, `sick_note_inactive`, `invalid_token`, `email_taken`, `name_taken`, `self_demotion`, `last_schedule`, `m365_incomplete`. Neue Codes können hinzukommen; unbekannte Codes wie den Statuscode behandeln.
 
 Validierungsfehler (`400`) haben das Format `"feld: Meldung"`, z. B. `"startDate: Datum im Format JJJJ-MM-TT erwartet"`.
 
@@ -140,6 +140,9 @@ Validierungsfehler (`400`) haben das Format `"feld: Meldung"`, z. B. `"startDate
 - `DELETE /auth/sessions/{id}` – Eine Sitzung beenden
 - `PUT /auth/theme` – Darstellung speichern
 - `POST /auth/password` – Eigenes Passwort ändern
+- `POST /auth/forgot` – Passwort vergessen (ohne Anmeldung): `{ email }` → immer `200` mit neutraler Meldung; bei bestehendem aktivem Konto geht eine E-Mail mit Einmal-Link (1 Stunde gültig, höchstens 1 pro Minute)
+- `POST /auth/reset` – Neues Passwort mit dem Link-Token: `{ token, password }` (min. 10 Zeichen) → `200`; ungültig/abgelaufen/benutzt → `400` mit `code: invalid_token`; beendet alle Sitzungen der Person
+- `GET/PUT /integrations/notifications` (Chef) – E-Mail-Benachrichtigungen: `notifyNewRequest`, `notifyDecision` (an/aus), `mailSender`, `appUrl`; `notifyPasswordReset` ist immer `true`. `POST /integrations/notifications/test` sendet eine Testnachricht an den angemeldeten Chef
 
 **Zeiterfassung**
 

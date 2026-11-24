@@ -99,7 +99,31 @@ export const settings = pgTable('settings', {
   companyState: text('company_state').notNull().default('NW'),
   /** Krankschreibung nötig, wenn eine Krankheit länger als so viele Kalendertage dauert (null = nie) */
   sickNoteAfterDays: integer('sick_note_after_days').default(3),
+  /** Benachrichtigungen per E-Mail (über Microsoft Graph). Passwort-vergessen ist immer an und nicht abschaltbar. */
+  notifyNewRequest: boolean('notify_new_request').notNull().default(true),
+  notifyDecision: boolean('notify_decision').notNull().default(true),
+  /** Absender-Postfach für E-Mails (Graph: /users/{Absender}/sendMail) */
+  mailSender: text('mail_sender'),
+  /** Öffentliche Adresse der App (für Links in E-Mails), z. B. https://beta.steuer-pause.de */
+  appUrl: text('app_url'),
+  mailLastError: text('mail_last_error'),
+  mailLastAt: timestamp('mail_last_at', { withTimezone: true }),
 });
+
+/** Einmal-Links zum Zurücksetzen des Passworts (nur der SHA-256-Hash des Tokens wird gespeichert) */
+export const passwordResets = pgTable(
+  'password_resets',
+  {
+    id: text('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('password_resets_user_idx').on(t.userId)],
+);
 
 /** Projekte (optional, nur Name) – die eigene Firma ist immer der „Kunde“ (Einstellungen) */
 export const projects = pgTable('projects', {

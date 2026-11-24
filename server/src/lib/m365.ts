@@ -38,6 +38,13 @@ export async function loadConfig(db: Db): Promise<M365Config | null> {
   return { tenantId: row.tenantId, clientId: row.clientId, clientSecret: decryptSecret(row.clientSecretEnc), mailbox: row.mailbox };
 }
 
+/** Zugangsdaten unabhängig vom Kalender-Schalter (E-Mail-Versand nutzt dieselbe App-Registrierung) */
+export async function loadCredentials(db: Db): Promise<{ tenantId: string; clientId: string; clientSecret: string } | null> {
+  const row = await loadIntegration(db);
+  if (!row?.tenantId || !row.clientId || !row.clientSecretEnc) return null;
+  return { tenantId: row.tenantId, clientId: row.clientId, clientSecret: decryptSecret(row.clientSecretEnc) };
+}
+
 /* ---------------- Graph-Zugriff ---------------- */
 const tokens = new Map<string, { token: string; exp: number }>();
 
@@ -59,7 +66,7 @@ async function accessToken(cfg: M365Config, force = false): Promise<string> {
   return data.access_token;
 }
 
-async function graph<T = unknown>(cfg: M365Config, method: string, path: string, body?: unknown, retried = false): Promise<T | null> {
+export async function graph<T = unknown>(cfg: M365Config, method: string, path: string, body?: unknown, retried = false): Promise<T | null> {
   const token = await accessToken(cfg, retried);
   const res = await fetch(`${config.graphBase}${path}`, {
     method,

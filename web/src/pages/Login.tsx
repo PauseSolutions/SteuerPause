@@ -1,4 +1,5 @@
 import { CalendarCheck, Palmtree, TrendingUp } from 'lucide-react';
+import { Link } from 'react-router';
 import { api } from '../api';
 import { Logo } from '../Logo';
 import { LegalLinks } from './Legal';
@@ -29,6 +30,7 @@ export function LoginPage() {
           <Field label="E-Mail"><input name="email" type="email" required autoFocus autoComplete="username" /></Field>
           <Field label="Passwort"><input name="password" type="password" required autoComplete="current-password" /></Field>
           <button className="btn primary lg" disabled={m.isPending}>Anmelden</button>
+          <Link className="link" to="/passwort-vergessen" style={{ textAlign: 'center' }}>Passwort vergessen?</Link>
           <ErrorMsg error={m.error} />
         </form>
         <LegalLinks className="login-legal" />

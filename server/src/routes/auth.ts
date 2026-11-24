@@ -1,9 +1,11 @@
-import { and, desc, eq, ne } from 'drizzle-orm';
+import { createHash, randomBytes } from 'node:crypto';
+import { and, desc, eq, gt, isNull, ne } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { config } from '../config.js';
 import type { Db } from '../db/index.js';
-import { sessions, users } from '../db/schema.js';
+import { passwordResets, sessions, users } from '../db/schema.js';
+import { appBase, passwordResetMail, queueMail } from '../lib/mail.js';
 import { COOKIE, createSession, destroySession, hashPassword, purgeExpiredSessions, requireRole, revokeSessions, sessionId, tokenFromRequest, verifyPassword } from '../lib/auth.js';
 import { HttpError } from '../lib/http.js';
 import { effectiveState, getSettings } from '../lib/settings.js';
@@ -66,6 +68,41 @@ export function authRoutes(db: Db) {
       const { token, expiresAt } = await createSession(db, u.id, { kind: 'app', label: deviceName || null });
       reply.header('cache-control', 'no-store');
       return { token, tokenType: 'Bearer', expiresAt, user: await publicUser(u) };
+    });
+
+    /**
+     * Passwort vergessen: schickt (wenn es die Adresse gibt) einen Einmal-Link per E-Mail. Die Antwort ist immer gleich –
+     * so lässt sich nicht herausfinden, welche Adressen existieren. Diese E-Mail kann nicht abgeschaltet werden.
+     */
+    app.post('/auth/forgot', rate, async (req) => {
+      const { email: raw } = z.object({ email: z.string().email() }).parse(req.body);
+      const email = raw.toLowerCase();
+      const answer = { ok: true, message: 'Wenn es ein Konto mit dieser Adresse gibt, haben wir dir eine E-Mail mit einem Link geschickt.' };
+      const [u] = await db.select().from(users).where(eq(users.email, email));
+      if (!u || !u.active || u.archived) return answer;
+      // höchstens ein Link pro Minute und Person
+      const [recent] = await db.select({ id: passwordResets.id }).from(passwordResets).where(and(eq(passwordResets.userId, u.id), gt(passwordResets.createdAt, new Date(Date.now() - 60_000))));
+      if (recent) return answer;
+      const base = await appBase(db, req.headers.origin as string | undefined);
+      if (!base) { req.log.error('Passwort-vergessen: keine App-Adresse eingestellt (Einstellungen → Benachrichtigungen)'); return answer; }
+      const token = randomBytes(32).toString('base64url');
+      await db.insert(passwordResets).values({ id: createHash('sha256').update(token).digest('hex'), userId: u.id, expiresAt: new Date(Date.now() + 60 * 60_000) });
+      queueMail(db, passwordResetMail(u.name, `${base}/passwort-zuruecksetzen?token=${token}`, u.email));
+      return answer;
+    });
+
+    /** Neues Passwort mit dem Link aus der E-Mail; beendet alle Sitzungen */
+    app.post('/auth/reset', rate, async (req) => {
+      const { token, password } = z.object({ token: z.string().min(20).max(200), password: z.string().min(10, 'Mindestens 10 Zeichen').max(500) }).parse(req.body);
+      const id = createHash('sha256').update(token).digest('hex');
+      const [r] = await db.select().from(passwordResets).where(and(eq(passwordResets.id, id), isNull(passwordResets.usedAt), gt(passwordResets.expiresAt, new Date())));
+      if (!r) throw new HttpError(400, 'Dieser Link ist ungültig oder abgelaufen. Bitte fordere einen neuen an.', 'invalid_token');
+      await db.update(users).set({ passwordHash: await hashPassword(password) }).where(eq(users.id, r.userId));
+      await db.update(passwordResets).set({ usedAt: new Date() }).where(eq(passwordResets.userId, r.userId));
+      await revokeSessions(db, r.userId);
+      const [u] = await db.select({ email: users.email }).from(users).where(eq(users.id, r.userId));
+      if (u) fails.delete(u.email);
+      return { ok: true };
     });
 
     app.post('/auth/logout', async (req, reply) => {

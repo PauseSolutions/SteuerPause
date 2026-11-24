@@ -62,3 +62,27 @@ test('Mitarbeiter archivieren: verschwindet aus der Liste, steht unter „Archiv
   await page.getByRole('link', { name: 'Alle Mitarbeiter' }).click();
   await expect(page.getByRole('link', { name: /Arno Archiv/ })).toBeVisible();
 });
+
+test('Einstellungen → Benachrichtigungen: zwei Schalter, Passwort-vergessen fest eingeschaltet', async ({ page }) => {
+  await login(page, ADMIN.email, ADMIN.password);
+  await page.getByRole('complementary', { name: 'Hauptmenü' }).getByRole('link', { name: 'Einstellungen' }).click();
+  await page.getByRole('navigation', { name: 'Einstellungen' }).getByRole('link', { name: 'Benachrichtigungen' }).click();
+  const newReq = page.getByLabel(/Neuer Antrag geht an die Teamleitung/);
+  await expect(newReq).toBeChecked();
+  await newReq.uncheck();
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByText('Alles gespeichert')).toBeVisible();
+  await newReq.check();
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  const reset = page.getByLabel(/Passwort vergessen/);
+  await expect(reset).toBeChecked();
+  await expect(reset).toBeDisabled();
+});
+
+test('Passwort vergessen: Link auf der Anmeldeseite, neutrale Antwort', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Passwort vergessen?' }).click();
+  await page.getByLabel('E-Mail').fill('niemand@example.com');
+  await page.getByRole('button', { name: 'Link anfordern' }).click();
+  await expect(page.getByText(/Wenn es ein Konto mit dieser Adresse gibt/)).toBeVisible();
+});

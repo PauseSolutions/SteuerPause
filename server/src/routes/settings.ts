@@ -10,7 +10,11 @@ import { recalcAbsenceDays } from '../lib/services.js';
 import { effectiveLock, getSettings, invalidateSettings } from '../lib/settings.js';
 
 export function settingsRoutes(db: Db) {
-  const view = (s: Awaited<ReturnType<typeof getSettings>>) => ({ ...s, effectiveLockedUntil: effectiveLock(s) });
+  // Mail-Einstellungen gehören zur Benachrichtigungs-Seite (nur Chef) und werden hier nicht ausgeliefert
+  const view = (s: Awaited<ReturnType<typeof getSettings>>) => {
+    const { notifyNewRequest: _a, notifyDecision: _b, mailSender: _c, appUrl: _d, mailLastError: _e, mailLastAt: _f, ...rest } = s;
+    return { ...rest, effectiveLockedUntil: effectiveLock(s) };
+  };
 
   return async (app: FastifyInstance) => {
     app.addHook('preHandler', requireRole());

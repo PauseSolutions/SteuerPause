@@ -1,3 +1,4 @@
+import { appBase, chefAddresses, decisionMail, newRequestMail, queueMail } from '../lib/mail.js';
 import { archivedIds } from '../lib/archive.js';
 import { and, desc, eq, gte, inArray, lte } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -42,6 +43,15 @@ const yearOf = (d: string) => Number(d.slice(0, 4));
 
 export function absenceRoutes(db: Db) {
   const base = () => db.select(cols).from(absences).innerJoin(users, eq(users.id, absences.userId));
+
+  /** Neuer Antrag → E-Mail an die Teamleitung (wenn eingeschaltet) */
+  const notifyNewRequest = async (a: typeof absences.$inferSelect, userName: string, origin?: string) => {
+    if (!(await getSettings(db)).notifyNewRequest) return;
+    const base = await appBase(db, origin);
+    if (!base) return;
+    for (const to of await chefAddresses(db, a.userId))
+      queueMail(db, newRequestMail({ userName, type: a.type, startDate: a.startDate, endDate: a.endDate, days: a.days, halfDay: a.halfDay, note: a.note }, `${base}/genehmigungen`, to));
+  };
 
   return async (app: FastifyInstance) => {
     app.addHook('preHandler', requireRole());
@@ -223,6 +233,7 @@ export function absenceRoutes(db: Db) {
         .returning();
       queueAbsenceSync(db, a!.id); // Office-365-Kalender (nur wenn aktiviert; blockiert nicht)
       for (const id of carved?.touched ?? []) queueAbsenceSync(db, id);
+      if (a!.status === 'pending') await notifyNewRequest(a!, target.name, req.headers.origin as string | undefined);
       return reply.code(201).send({ ...a, adjusted: carved?.adjustments ?? [] });
       });
     });
@@ -244,6 +255,14 @@ export function absenceRoutes(db: Db) {
         .where(eq(absences.id, id))
         .returning();
       queueAbsenceSync(db, id);
+      if (u && u.userId !== req.user!.id) {
+        const st = await getSettings(db);
+        if (st.notifyDecision) {
+          const [target] = await db.select({ name: users.name, email: users.email, active: users.active, archived: users.archived }).from(users).where(eq(users.id, u.userId));
+          const base = await appBase(db, req.headers.origin as string | undefined);
+          if (target?.active && !target.archived && base) queueMail(db, decisionMail({ userName: target.name, type: u.type, startDate: u.startDate, endDate: u.endDate, days: u.days, halfDay: u.halfDay, note: u.note }, body.approve, body.note, `${base}/abwesenheiten`, target.email));
+        }
+      }
       return u;
     });
 

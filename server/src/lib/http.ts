@@ -9,7 +9,7 @@ export type ErrorCode =
   | 'invalid_credentials' | 'too_many_attempts' | 'wrong_password'
   | 'time_overlap' | 'break_required' | 'invalid_break' | 'project_archived'
   | 'absence_overlap' | 'insufficient_vacation' | 'no_workdays' | 'reason_required' | 'year_boundary' | 'already_decided' | 'already_cancelled' | 'cancel_forbidden' | 'sick_note_inactive'
-  | 'email_taken' | 'name_taken' | 'self_demotion' | 'last_schedule' | 'm365_incomplete';
+  | 'invalid_token' | 'email_taken' | 'name_taken' | 'self_demotion' | 'last_schedule' | 'm365_incomplete';
 
 /** Standardcode je HTTP-Status, wenn keiner angegeben ist */
 export const defaultCode = (status: number): ErrorCode =>
