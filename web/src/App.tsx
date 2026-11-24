@@ -2,7 +2,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BarChart3, CalendarDays, CircleCheckBig, Clock, FolderKanban, KeyRound, LayoutDashboard, LogOut, Palmtree, Settings, Users } from 'lucide-react';
 import { useState } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation, useParams } from 'react-router';
-import { api, ApiError, isPriv, roleLabel, type Absence, type Me } from './api';
+import { api, ApiError, isPriv, roleLabel, type Absence, type Me, type SickTodo } from './api';
+import { Logo } from './Logo';
 import { AbsencesPage } from './pages/Absences';
 import { AdminPage, type AdminTab } from './pages/Admin';
 import { ApprovalsPage } from './pages/Approvals';
@@ -16,7 +17,7 @@ const titles: Record<string, [string, string]> = {
   '/start': ['Übersicht', 'Dein Tag auf einen Blick'],
   '/zeit': ['Zeiterfassung', ''],
   '/urlaub': ['Urlaub & Abwesenheit', 'Anträge, Resturlaub und Teamkalender'],
-  '/genehmigungen': ['Genehmigungen', 'Offene Anträge deines Teams'],
+  '/genehmigungen': ['Genehmigungen', 'Offene Anträge und fehlende Krankschreibungen'],
   '/berichte': ['Berichte', 'Auswertungen und Überstundenkonto'],
   '/einstellungen/mitarbeiter': ['Mitarbeiter', 'Benutzer, Rollen, Sollzeit und Urlaubsanspruch'],
   '/einstellungen/projekte': ['Kunden & Projekte', 'Kunden, Projekte und Stundensätze'],
@@ -40,6 +41,7 @@ export function App() {
     queryFn: () => api<Absence[]>('/absences?all=true&status=pending'),
     enabled: !!user && isPriv(user),
   });
+  const sickTodo = useQuery({ queryKey: ['sicknotes'], queryFn: () => api<SickTodo[]>('/absences/sick-notes'), enabled: !!user && isPriv(user) });
   if (me.isLoading) return <p className="center">Lädt …</p>;
   if (!user) return <LoginPage />;
 
@@ -54,7 +56,7 @@ export function App() {
     { to: '/zeit', label: 'Zeiterfassung', icon: Clock },
     { to: '/start', label: 'Übersicht', icon: LayoutDashboard },
     { to: '/urlaub', label: 'Urlaub', icon: Palmtree },
-    ...(isPriv(user) ? [{ to: '/genehmigungen', label: 'Anträge', icon: CircleCheckBig, badge: pending.data?.length }] : []),
+    ...(isPriv(user) ? [{ to: '/genehmigungen', label: 'Anträge', icon: CircleCheckBig, badge: (pending.data?.length ?? 0) + (sickTodo.data?.length ?? 0) }] : []),
   ];
   const reports: NavItem[] = [{ to: '/berichte', label: 'Berichte', icon: BarChart3 }];
   const settings: NavItem[] = isPriv(user)
@@ -77,7 +79,7 @@ export function App() {
   return (
     <div className="shell">
       <aside className="sidebar">
-        <div className="brand"><span className="logo"><Clock size={19} /></span>Pause Zeit</div>
+        <div className="brand"><Logo /></div>
         {main.map(link)}
         <div className="nav-section">Auswertung</div>
         {reports.map(link)}

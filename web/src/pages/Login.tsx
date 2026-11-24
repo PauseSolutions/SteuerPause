@@ -1,5 +1,6 @@
-import { CalendarCheck, Clock, Palmtree, TrendingUp } from 'lucide-react';
+import { CalendarCheck, Palmtree, TrendingUp } from 'lucide-react';
 import { api } from '../api';
+import { Logo } from '../Logo';
 import { ErrorMsg, Field, formData, useApiMutation } from '../ui';
 
 export function LoginPage() {
@@ -7,9 +8,10 @@ export function LoginPage() {
   return (
     <div className="login">
       <section className="login-hero">
-        <div className="brand" style={{ color: '#fff' }}><span className="logo"><Clock size={19} /></span>Pause Zeit</div>
+        <Logo variant="mark" className="watermark" />
+        <Logo className="lockup" />
         <h2>Zeiten erfassen. Urlaub planen. Fertig.</h2>
-        <p>Zeiterfassung, Stundensätze und Urlaubsverwaltung in einer schlanken Web-App.</p>
+        <p>Zeiterfassung, Stundensätze und Urlaubsverwaltung für die Steuer-Pause – schlank und übersichtlich.</p>
         <ul>
           <li><CalendarCheck size={18} /> Kalender mit Drag &amp; Drop</li>
           <li><Palmtree size={18} /> Urlaub &amp; Feiertage je Bundesland</li>
@@ -18,13 +20,14 @@ export function LoginPage() {
       </section>
       <section className="login-form">
         <form className="form" onSubmit={(e) => { const f = formData(e); m.mutate({ email: f.email!, password: f.password! }); }}>
+          <Logo className="mobile-logo" />
           <div>
             <h1>Willkommen zurück</h1>
             <p className="muted" style={{ margin: '0.3rem 0 0' }}>Melde dich an, um deine Zeiten zu erfassen.</p>
           </div>
           <Field label="E-Mail"><input name="email" type="email" required autoFocus autoComplete="username" /></Field>
           <Field label="Passwort"><input name="password" type="password" required autoComplete="current-password" /></Field>
-          <button className="btn primary" style={{ height: 42 }} disabled={m.isPending}>Anmelden</button>
+          <button className="btn primary lg" disabled={m.isPending}>Anmelden</button>
           <ErrorMsg error={m.error} />
         </form>
       </section>

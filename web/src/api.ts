@@ -23,22 +23,24 @@ export type Role = 'chef' | 'ma';
 export interface Me { id: string; name: string; email: string; role: Role; state: string }
 export interface User extends Me { employmentStart: string; openingOvertimeHours: number; weeklyHours: number; active: boolean }
 export interface Schedule { userId: string; validFrom: string; weeklyHours: number }
-export interface Settings { lockedUntil: string | null; pastDaysLimit: number | null; chefBypassLock: boolean; effectiveLockedUntil: string | null }
+export interface Settings { lockedUntil: string | null; pastDaysLimit: number | null; chefBypassLock: boolean; sickNoteAfterDays: number | null; effectiveLockedUntil: string | null }
 export interface OvertimeMonth { month: string; workingDays: number; absenceDays: number; targetHours: number; actualHours: number; balanceHours: number; cumulativeHours: number }
 export interface Overtime { userName: string; openingHours: number; months: OvertimeMonth[]; balanceHours: number; through: string }
 export interface Customer { id: string; name: string; number: string | null; hourlyRateCents: number; note: string | null; active: boolean }
 export interface Project { id: string; name: string; customerId: string; customerName: string; hourlyRateCents?: number | null; customerRateCents?: number; active: boolean }
 export interface Entry {
   id: string; userId: string; userName: string; projectId: string; projectName: string; customerId?: string; customerName: string;
-  description: string; startedAt: string; endedAt: string | null; breakMinutes: number; rateCents: number; locked?: boolean;
+  description: string; startedAt: string; endedAt: string | null; rateCents: number; locked?: boolean;
   createdAt: string; createdByName: string | null; updatedAt: string; updatedByName: string | null;
 }
 export type AbsenceType = 'vacation' | 'sick' | 'other';
 export type AbsenceStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
 export interface Absence {
   id: string; userId: string; userName: string; type: AbsenceType; startDate: string; endDate: string;
-  halfDay: boolean; days: number; status: AbsenceStatus; note: string | null; decisionNote: string | null;
+  halfDay: boolean; days: number; status: AbsenceStatus; note: string | null; decisionNote: string | null; decidedAt?: string | null; createdAt?: string; sickNote?: SickNote | null;
 }
+export interface SickNote { required: boolean; confirmed: boolean; confirmedAt: string | null; confirmedByName: string | null; periodStart: string; periodEnd: string; calendarDays: number; afterDays: number | null }
+export interface SickTodo { absenceId: string; userId: string; userName: string; start: string; end: string; calendarDays: number; afterDays: number | null }
 export interface Balance { year: number; entitlement: number; carryover: number; taken: number; pending: number; remaining: number }
 export interface Holiday { date: string; name: string; kind: 'statutory' | 'company'; id?: string }
 export interface Group { key: string; label: string; sub?: string; hours: number; revenueCents: number }
@@ -56,9 +58,9 @@ export const monthDE = (ym: string) => new Date(ym + '-01T00:00:00').toLocaleDat
 export const signed = (h: number) => `${h > 0 ? '+' : ''}${hrs(h)}`;
 export const isPriv = (u: Me) => u.role === 'chef';
 
-/** Nettostunden eines Eintrags (ohne Pause) */
-export const netHours = (e: Pick<Entry, 'startedAt' | 'endedAt' | 'breakMinutes'>) =>
-  e.endedAt ? (new Date(e.endedAt).getTime() - new Date(e.startedAt).getTime()) / 3_600_000 - e.breakMinutes / 60 : 0;
+/** Stunden eines Eintrags */
+export const netHours = (e: Pick<Entry, 'startedAt' | 'endedAt'>) =>
+  e.endedAt ? (new Date(e.endedAt).getTime() - new Date(e.startedAt).getTime()) / 3_600_000 : 0;
 /** 1,75 → "1:45" */
 export const hm = (h: number) => { const m = Math.round(h * 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
 export const dateTimeDE = (iso: string) => new Date(iso).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });

@@ -1,6 +1,8 @@
-# Pause Zeit – Zeiterfassung & Urlaubsverwaltung
+# Steuer-Pause Zeit – Zeiterfassung & Urlaubsverwaltung
 
-Eigenständige Web-App als Alternative zu Clockodo (ohne API-/Integrations-Themen).
+<img src="web/public/logo.svg" alt="Steuer-Pause" width="220">
+
+Eigenständige Web-App für die Steuer-Pause als Alternative zu Clockodo (ohne API-/Integrations-Themen). Design in den Markenfarben (Dunkelrot `#8A100F`), Logo als Vektorgrafik eingebunden.
 
 ## Funktionen
 
@@ -9,11 +11,13 @@ Eigenständige Web-App als Alternative zu Clockodo (ohne API-/Integrations-Theme
 - **Kunden & Projekte**: Archivieren
 - **Stundenpreise**: Satz je Kunde → überschreibbar je Projekt → überschreibbar je Mitarbeiter und Projekt.
   Jeder Zeiteintrag speichert den Satz zum Erfassungszeitpunkt (spätere Preisänderungen verändern alte Abrechnungen nicht).
-- **Zeiterfassung**: Wochen-/Tages-/Listenansicht als Kalender – Zeiten per Ziehen anlegen, per Drag & Drop verschieben, am Rand die Dauer ändern. Pro Eintrag **Kunde/Projekt, Beschreibung, Pause** (wird von der Dauer abgezogen). Feiertage, Urlaub und gesperrte Zeiträume sind im Kalender hinterlegt; der Chef kann Zeiten anderer Benutzer ansehen/bearbeiten
+- **Zeiterfassung**: Wochen-/Tages-/Listenansicht als Kalender – Zeiten per Ziehen anlegen, per Drag & Drop verschieben, am Rand die Dauer ändern. Pro Eintrag Kunde/Projekt und Beschreibung. **Pause**: Beginn und Dauer angeben – die Zeit wird dann automatisch als **zwei Einträge** (vor/nach der Pause) erfasst. Feiertage, Urlaub und gesperrte Zeiträume sind im Kalender hinterlegt; der Chef kann Zeiten anderer Benutzer ansehen/bearbeiten
+- **Krankmeldung**: ohne Antrag, sofort für alle rot sichtbar. Ab einer einstellbaren Dauer (Standard: länger als 3 Kalendertage; zusammenhängende Meldungen zählen als eine Krankheit) ist eine ärztliche Krankschreibung nötig – der **Chef sieht das sofort** (Hinweis im Menü, bei den Genehmigungen, „!“ im Teamkalender) und bestätigt den Eingang per Knopfdruck
+- **Deutsche Formate**: Datum `TT.MM.JJJJ` und 24-Stunden-Uhrzeit in allen Feldern – unabhängig von Browser-/Systemsprache
 - **Nachvollziehbarkeit**: Jeder Zeiteintrag speichert, **wann und von wem** er erstellt und zuletzt geändert wurde (im Bearbeiten-Dialog, in der Listenansicht und als Tooltip sichtbar)
 - **Einstellungen** (nur Chef) als eigener Bereich in der Seitenleiste: Mitarbeiter, Kunden & Projekte, Feiertage, Allgemein & Sperren
 - **Übersicht**: Heute/Woche, Überstundenkonto, Resturlaub, Abwesende, nächste Feiertage
-- **Urlaub & Abwesenheit**: Antrag → Genehmigung/Ablehnung, Storno, halbe Tage, Krank/Sonstiges,
+- **Urlaub & Abwesenheit**: Antrag per Monatskalender (Zeitraum aufziehen, Feiertage/bereits Eingetragenes sichtbar), Live-Zusammenfassung mit Resturlaub danach, Genehmigung/Ablehnung (mit Begründung), Storno, halbe Tage, Urlaubskonto je Jahr inkl. Resturlaub, Überschneidungsschutz, Teamkalender
   Urlaubsanspruch + Resturlaub je Jahr, Resturlaub-Prüfung, Überschneidungsschutz, Teamkalender
 - **Überstundenkonto**: laufender Saldo ab Eintritt (inkl. Anfangssaldo), Soll nach Sollzeit-Verlauf, Feiertagen und Abwesenheit
 - **Zeiträume sperren** (Einstellungen): „höchstens N Tage rückwirkend“ (Grenze wandert täglich mit; 0 = nur heute) und/oder festes Datum (z. B. abgerechnete Monate); optional darf der Chef trotzdem ändern. Gesperrt = nicht anlegen, ändern, löschen oder verschieben

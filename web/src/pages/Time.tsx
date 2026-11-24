@@ -9,10 +9,12 @@ import { CalendarDays, ChevronLeft, ChevronRight, Clock, Lock, Plus, Trash2, X }
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { api, dateTimeDE, hm, localISODate, netHours, typeLabel, type Absence, type Entry, type Holiday, type Me, type Project, type Settings, type User } from '../api';
-import { ErrorMsg, post, useApiMutation, useToast } from '../ui';
+import { DateField, ErrorMsg, TimeField, post, useApiMutation, useToast } from '../ui';
 
 /* ---------- Helfer ---------- */
-const hue = (s: string) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+/** Kundenfarben: kuratierte, zur Marke passende Töne (kein Lila/Neon) – stabil pro Kunde */
+const HUES = [8, 30, 46, 92, 158, 192, 212, 336];
+const hue = (s: string) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return HUES[h % HUES.length]!; };
 const nextDay = (iso: string) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + 1); return localISODate(d); };
 const LAST_PROJECT = 'pause-zeit:last-project';
 const TIP_KEY = 'pause-zeit:tip-dismissed';
@@ -46,7 +48,8 @@ function EntryDialog({ init, projects, onClose, onSave, onDelete, pending, error
   const [date, setDate] = useState(localISODate(init.start));
   const [start, setStart] = useState(hhmm(init.start));
   const [end, setEnd] = useState(hhmm(init.end));
-  const [brk, setBrk] = useState(e?.breakMinutes ?? 0);
+  const [brk, setBrk] = useState(0);
+  const [brkAt, setBrkAt] = useState('');
   const [dur, setDur] = useState('');
   const [project, setProject] = useState(e?.projectId ?? (active.some((p) => p.id === lastProject) ? lastProject : ''));
   const [desc, setDesc] = useState(e?.description ?? '');
@@ -69,10 +72,22 @@ function EntryDialog({ init, projects, onClose, onSave, onDelete, pending, error
     const s = new Date(`${date}T${start}`);
     const en = new Date(`${date}T${end}`);
     if (!(en > s)) return setLocalErr('Das Ende muss nach dem Beginn liegen.');
-    if (brk * 60_000 >= en.getTime() - s.getTime()) return setLocalErr('Die Pause muss kürzer als die Dauer sein.');
+    let breakAt: string | undefined;
+    if (brk > 0) {
+      if (!brkAt) return setLocalErr('Bitte angeben, wann die Pause beginnt.');
+      const b = new Date(`${date}T${brkAt}`);
+      if (b <= s) return setLocalErr('Die Pause muss nach dem Beginn starten.');
+      if (new Date(b.getTime() + brk * 60_000) >= en) return setLocalErr('Die Pause muss vor dem Ende enden.');
+      breakAt = b.toISOString();
+    }
     store(LAST_PROJECT, project);
-    onSave({ projectId: project, description: desc, startedAt: s.toISOString(), endedAt: en.toISOString(), breakMinutes: brk }, more);
+    onSave({ projectId: project, description: desc, startedAt: s.toISOString(), endedAt: en.toISOString(), ...(brk > 0 ? { breakAt, breakMinutes: brk } : {}) }, more);
   };
+
+  /** Vorschau: so wird die Zeit erfasst */
+  const pauseOk = brk > 0 && !!brkAt && toMin(brkAt) > toMin(start) && toMin(brkAt) + brk < toMin(end);
+  const parts = pauseOk ? `${start}–${brkAt} und ${fromMin(toMin(brkAt) + brk)}–${end}` : '';
+  const pauseWarn = brk > 0 && !!brkAt && !pauseOk ? `Die Pause (${brkAt}–${fromMin(Math.min(toMin(brkAt) + brk, 24 * 60 - 1))}) muss zwischen ${start} und ${end} liegen.` : '';
 
   return (
     <dialog ref={ref} className="modal tt-modal" onClose={onClose} onClick={(ev) => ev.target === ref.current && onClose()}>
@@ -83,15 +98,21 @@ function EntryDialog({ init, projects, onClose, onSave, onDelete, pending, error
         </div>
 
         <div className="md-blue">
-          <label>Datum<input type="date" required value={date} onChange={(ev) => setDate(ev.target.value)} /></label>
-          <label>Dauer (netto)
-            <input type="text" inputMode="numeric" value={dur} onChange={(ev) => setDur(ev.target.value)} onBlur={(ev) => applyDuration(ev.target.value)} placeholder="H:MM" />
+          <label>Datum<DateField required value={date} onChange={setDate} label="Datum" /></label>
+          <label>Dauer
+            <input type="text" inputMode="numeric" value={dur} onChange={(ev) => setDur(ev.target.value)} onBlur={(ev) => applyDuration(ev.target.value)} placeholder="H:MM" aria-label="Dauer" />
           </label>
-          <label>Beginn<input type="time" required value={start} onChange={(ev) => setStart(ev.target.value)} /></label>
-          <label>Ende<input type="time" required value={end} onChange={(ev) => setEnd(ev.target.value)} /></label>
-          <label className="md-full">Pause
-            <span className="md-suffix"><span>für</span><input type="number" min={0} max={600} step={5} value={brk} onChange={(ev) => setBrk(Math.max(0, Number(ev.target.value) || 0))} /><span>Min.</span></span>
+          <label>Beginn<TimeField required value={start} onChange={setStart} label="Beginn" /></label>
+          <label>Ende<TimeField required value={end} onChange={setEnd} label="Ende" /></label>
+          <label className="md-full">Pause (optional)
+            <span className="md-suffix pause">
+              <span>um</span><TimeField value={brkAt} onChange={setBrkAt} label="Pausenbeginn" />
+              <span>für</span><input type="number" min={0} max={600} step={5} value={brk || ''} placeholder="0" onChange={(ev) => setBrk(Math.max(0, Number(ev.target.value) || 0))} aria-label="Pausendauer in Minuten" />
+              <span>Min.</span>
+            </span>
           </label>
+          {parts && <span className="md-full md-hint">Wird als zwei Einträge erfasst: {parts}</span>}
+          {pauseWarn && <span className="md-full md-hint warn">{pauseWarn}</span>}
         </div>
 
         <div className="md-body">
@@ -203,8 +224,8 @@ export function TimePage({ me }: { me: Me }) {
         end: e.endedAt!,
         title: `${e.customerName} / ${e.projectName}`,
         editable: !e.locked,
-        backgroundColor: `color-mix(in srgb, hsl(${h} 80% 62%) 38%, var(--surface))`,
-        borderColor: `hsl(${h} 65% 48%)`,
+        backgroundColor: `color-mix(in srgb, hsl(${h} 70% 55%) 30%, var(--surface))`,
+        borderColor: `hsl(${h} 60% 42%)`,
         textColor: 'var(--text)',
         classNames: e.locked ? ['locked'] : [],
         extendedProps: { entry: e },
@@ -255,7 +276,6 @@ export function TimePage({ me }: { me: Me }) {
       return (
         <span>
           <strong>{e.customerName}</strong> / {e.projectName}{e.description && <> — {e.description}</>} <strong>· {hm(netHours(e))} h</strong>
-          {e.breakMinutes > 0 && <span className="muted"> (Pause {e.breakMinutes} min)</span>}
           {e.locked && ' 🔒'}
           <span className="muted small"> · erstellt {dateTimeDE(e.createdAt)}{e.createdByName && ` (${e.createdByName})`} · geändert {dateTimeDE(e.updatedAt)}{e.updatedByName && ` (${e.updatedByName})`}</span>
         </span>
@@ -265,7 +285,6 @@ export function TimePage({ me }: { me: Me }) {
         <div className="ev-head"><span className="ev-title">{e.locked && <Lock size={11} />}{e.customerName}</span><span className="ev-dur">{hm(netHours(e))} h</span></div>
         <div className="ev-sub">{e.projectName}</div>
         {e.description && <div className="ev-desc">{e.description}</div>}
-        {e.breakMinutes > 0 && <div className="ev-break">☕ Pause {e.breakMinutes} min</div>}
       </div>
     );
   };
@@ -366,7 +385,7 @@ export function TimePage({ me }: { me: Me }) {
           eventContent={eventContent}
           eventDidMount={(info) => {
             const en = info.event.extendedProps.entry as Entry | undefined;
-            if (en) info.el.title = `${en.customerName} / ${en.projectName}\n${hm(netHours(en))} h${en.breakMinutes ? ` (Pause ${en.breakMinutes} min)` : ''}\n\n${auditText(en)}`;
+            if (en) info.el.title = `${en.customerName} / ${en.projectName}\n${hm(netHours(en))} h\n\n${auditText(en)}`;
           }}
           datesSet={onDatesSet}
           select={onSelect}

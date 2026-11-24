@@ -74,6 +74,8 @@ export const settings = pgTable('settings', {
   pastDaysLimit: integer('past_days_limit'),
   /** Darf der Chef gesperrte Zeiträume trotzdem bearbeiten? */
   chefBypassLock: boolean('chef_bypass_lock').notNull().default(false),
+  /** Krankschreibung nötig, wenn eine Krankheit länger als so viele Kalendertage dauert (null = nie) */
+  sickNoteAfterDays: integer('sick_note_after_days').default(3),
 });
 
 export const customers = pgTable('customers', {
@@ -131,8 +133,6 @@ export const timeEntries = pgTable(
     description: text('description').notNull().default(''),
     startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
     endedAt: timestamp('ended_at', { withTimezone: true }),
-    /** Pause in Minuten – wird von der Dauer abgezogen */
-    breakMinutes: integer('break_minutes').notNull().default(0),
     /** Stundensatz-Snapshot zum Zeitpunkt der Erfassung */
     rateCents: integer('rate_cents').notNull().default(0),
     /** Nachvollziehbarkeit: wann und von wem erfasst bzw. zuletzt geändert */
@@ -178,6 +178,9 @@ export const absences = pgTable(
     decidedBy: uuid('decided_by').references(() => users.id),
     decidedAt: timestamp('decided_at', { withTimezone: true }),
     decisionNote: text('decision_note'),
+    /** Krankschreibung (AU) liegt vor – vom Chef bestätigt */
+    sickNoteConfirmedAt: timestamp('sick_note_confirmed_at', { withTimezone: true }),
+    sickNoteConfirmedBy: uuid('sick_note_confirmed_by').references(() => users.id),
     createdAt: createdAt(),
   },
   (t) => [index('absences_user_idx').on(t.userId, t.startDate)],

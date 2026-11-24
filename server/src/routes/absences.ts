@@ -2,9 +2,12 @@ import { and, desc, eq, gte, inArray, lte } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Db } from '../db/index.js';
-import { absences, users } from '../db/schema.js';
+import { absences, companyHolidays, users } from '../db/schema.js';
 import { isPrivileged, requireRole } from '../lib/auth.js';
 import { dateStr, HttpError, queryBool, uuid } from '../lib/http.js';
+import { addDays, fmt, holidaysFor, isWeekend, parseDate } from '../lib/holidays.js';
+import { getSettings } from '../lib/settings.js';
+import { sickPeriods, sickNoteRequired, withSickInfo } from '../lib/sick.js';
 import { assertNoOverlap, countAbsenceDays, vacationBalance } from '../lib/services.js';
 
 const cols = {
@@ -50,7 +53,8 @@ export function absenceRoutes(db: Db) {
         q.year ? gte(absences.endDate, `${q.year}-01-01`) : undefined,
         q.year ? lte(absences.startDate, `${q.year}-12-31`) : undefined,
       ];
-      return base().where(and(...conds)).orderBy(desc(absences.startDate));
+      const rows = await base().where(and(...conds)).orderBy(desc(absences.startDate));
+      return withSickInfo(db, rows, await getSettings(db), me);
     });
 
     /** Teamkalender: alle genehmigten/beantragten Abwesenheiten; Krankheit wird Kollegen gegenüber nur als „abwesend“ gezeigt */
@@ -65,8 +69,9 @@ export function absenceRoutes(db: Db) {
           ),
         )
         .orderBy(absences.startDate);
-      const priv = isPrivileged(req.user!);
-      return rows.map((r) => ({
+      // Krankheit ist im Team für alle sichtbar (rot); den Krankschreibungs-Status sieht nur der Chef bzw. die Person selbst
+      const withInfo = await withSickInfo(db, rows, await getSettings(db), req.user!);
+      return withInfo.map((r) => ({
         id: r.id,
         userId: r.userId,
         userName: r.userName,
@@ -74,8 +79,34 @@ export function absenceRoutes(db: Db) {
         endDate: r.endDate,
         halfDay: r.halfDay,
         status: r.status,
-        type: !priv && r.type !== 'vacation' && r.userId !== req.user!.id ? 'other' : r.type,
+        type: r.type,
+        sickNote: r.sickNote,
       }));
+    });
+
+    /** Chef: Krankheitsphasen, für die eine Krankschreibung nötig ist, aber noch nicht bestätigt wurde */
+    app.get('/absences/sick-notes', { preHandler: requireRole('chef') }, async () => {
+      const s = await getSettings(db);
+      const periods = (await sickPeriods(db)).filter((p) => sickNoteRequired(s, p) && !p.confirmed);
+      const names = new Map((await db.select({ id: users.id, name: users.name }).from(users)).map((u) => [u.id, u.name]));
+      return periods
+        .sort((a, b) => b.start.localeCompare(a.start))
+        .map((p) => ({ absenceId: p.ids[0]!, userId: p.userId, userName: names.get(p.userId) ?? '', start: p.start, end: p.end, calendarDays: p.calendarDays, afterDays: s.sickNoteAfterDays }));
+    });
+
+    /** Chef bestätigt (oder widerruft), dass die Krankschreibung vorliegt – gilt für die ganze Krankheitsphase */
+    app.post('/absences/:id/sick-note', { preHandler: requireRole('chef') }, async (req) => {
+      const { id } = z.object({ id: uuid }).parse(req.params);
+      const { received } = z.object({ received: z.boolean() }).parse(req.body);
+      const [a] = await db.select().from(absences).where(eq(absences.id, id));
+      if (!a || a.type !== 'sick') throw new HttpError(404, 'Krankmeldung nicht gefunden');
+      const period = (await sickPeriods(db, [a.userId])).find((p) => p.ids.includes(id));
+      if (!period) throw new HttpError(409, 'Die Krankmeldung ist nicht mehr aktiv');
+      await db
+        .update(absences)
+        .set(received ? { sickNoteConfirmedAt: new Date(), sickNoteConfirmedBy: req.user!.id } : { sickNoteConfirmedAt: null, sickNoteConfirmedBy: null })
+        .where(inArray(absences.id, period.ids));
+      return { ok: true, absences: period.ids.length };
     });
 
     app.get('/absences/balance', async (req) => {
@@ -84,12 +115,31 @@ export function absenceRoutes(db: Db) {
       return vacationBalance(db, q.userId ?? req.user!.id, q.year);
     });
 
-    /** Berechnet die Arbeitstage, ohne etwas zu speichern (Live-Vorschau im Formular) */
+    /**
+     * Berechnet die Arbeitstage, ohne etwas zu speichern (Live-Vorschau im Formular) –
+     * inkl. der Feiertage/freien Tage im Zeitraum, die nicht mitgezählt werden.
+     */
     app.get('/absences/preview', async (req) => {
       const q = z
-        .object({ from: dateStr, to: dateStr, halfDay: queryBool.default(false) })
+        .object({ from: dateStr, to: dateStr, halfDay: queryBool.default(false), userId: uuid.optional() })
         .parse(req.query);
-      return { days: await countAbsenceDays(db, req.user!.state, q.from, q.to, q.halfDay) };
+      if (q.userId && q.userId !== req.user!.id && !isPrivileged(req.user!)) throw new HttpError(403, 'Keine Berechtigung');
+      const [target] = await db.select({ state: users.state }).from(users).where(eq(users.id, q.userId ?? req.user!.id));
+      if (!target) throw new HttpError(404, 'Benutzer nicht gefunden');
+      const state = target.state;
+      const days = await countAbsenceDays(db, state, q.from, q.to, q.halfDay);
+      const skipped: { date: string; name: string }[] = [];
+      const end = parseDate(q.to);
+      const years = new Set<number>();
+      for (let d = parseDate(q.from); d <= end; d = addDays(d, 1)) years.add(d.getUTCFullYear());
+      for (const y of years)
+        for (const h of holidaysFor(y, state))
+          if (h.date >= q.from && h.date <= q.to && !isWeekend(parseDate(h.date))) skipped.push(h);
+      const company = await db.select().from(companyHolidays);
+      for (const c of company) if (c.date >= q.from && c.date <= q.to && !isWeekend(parseDate(c.date))) skipped.push({ date: c.date, name: c.name });
+      skipped.sort((a, b) => a.date.localeCompare(b.date));
+      const calendarDays = Math.round((end.getTime() - parseDate(q.from).getTime()) / 86_400_000) + 1;
+      return { days, calendarDays, holidays: skipped, endDate: fmt(end) };
     });
 
     app.post('/absences', async (req, reply) => {

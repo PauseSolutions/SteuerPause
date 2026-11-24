@@ -22,6 +22,20 @@
       "when": 1795517348798,
       "tag": "0002_orange_northstar",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795518328954,
+      "tag": "0003_loose_earthquake",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795518380629,
+      "tag": "0004_slow_true_believers",
+      "breakpoints": true
     }
   ]
 }

@@ -25,7 +25,6 @@ const entryCols = {
   description: timeEntries.description,
   startedAt: timeEntries.startedAt,
   endedAt: timeEntries.endedAt,
-  breakMinutes: timeEntries.breakMinutes,
   rateCents: timeEntries.rateCents,
   createdAt: timeEntries.createdAt,
   createdByName: creator.name,
@@ -35,12 +34,27 @@ const entryCols = {
 
 const MAX_HOURS = 24;
 
-/** Beginn/Ende + Pause: Ende nach Beginn, max. 24 h, Pause kürzer als die Dauer */
+/** Beginn/Ende: Ende nach Beginn, max. 24 h */
 const timing = z
-  .object({ startedAt: z.coerce.date(), endedAt: z.coerce.date(), breakMinutes: z.number().int().min(0).max(1440).default(0) })
+  .object({ startedAt: z.coerce.date(), endedAt: z.coerce.date() })
   .refine((v) => v.endedAt > v.startedAt, { message: 'Ende muss nach dem Beginn liegen', path: ['endedAt'] })
-  .refine((v) => (v.endedAt.getTime() - v.startedAt.getTime()) / 3_600_000 <= MAX_HOURS, { message: `Maximal ${MAX_HOURS} Stunden pro Eintrag`, path: ['endedAt'] })
-  .refine((v) => v.breakMinutes * 60_000 < v.endedAt.getTime() - v.startedAt.getTime(), { message: 'Die Pause muss kürzer als die Dauer sein', path: ['breakMinutes'] });
+  .refine((v) => (v.endedAt.getTime() - v.startedAt.getTime()) / 3_600_000 <= MAX_HOURS, { message: `Maximal ${MAX_HOURS} Stunden pro Eintrag`, path: ['endedAt'] });
+
+/** Pause: Beginn + Minuten. Daraus entstehen zwei Einträge (vor und nach der Pause). */
+const pause = z.object({ breakAt: z.coerce.date().optional(), breakMinutes: z.number().int().min(0).max(600).default(0) });
+
+/** Teilt [start, end] um die Pause; liefert 1 oder 2 Zeitspannen */
+function splitAroundBreak(start: Date, end: Date, p: { breakAt?: Date; breakMinutes: number }): { startedAt: Date; endedAt: Date }[] {
+  if (!p.breakMinutes) return [{ startedAt: start, endedAt: end }];
+  if (!p.breakAt) throw new HttpError(400, 'Bitte angeben, wann die Pause beginnt');
+  const breakEnd = new Date(p.breakAt.getTime() + p.breakMinutes * 60_000);
+  if (p.breakAt <= start) throw new HttpError(400, 'Die Pause muss nach dem Beginn starten');
+  if (breakEnd >= end) throw new HttpError(400, 'Die Pause muss vor dem Ende enden');
+  return [
+    { startedAt: start, endedAt: p.breakAt },
+    { startedAt: breakEnd, endedAt: end },
+  ];
+}
 
 export function timeRoutes(db: Db) {
   const base = () =>
@@ -94,27 +108,24 @@ export function timeRoutes(db: Db) {
       const body = z
         .object({ projectId: uuid, description: z.string().max(1000).default(''), userId: uuid.optional() })
         .and(timing)
+        .and(pause)
         .parse(req.body);
       if (body.userId && body.userId !== req.user!.id && req.user!.role !== 'chef')
         throw new HttpError(403, 'Nur der Chef darf für andere Zeit erfassen');
       const uid = body.userId ?? req.user!.id;
       const r = await checkProject(body.projectId, uid);
-      await assertUnlocked(db, req.user!, day(body.startedAt));
-      const [e] = await db
-        .insert(timeEntries)
-        .values({
-          userId: uid,
-          projectId: body.projectId,
-          description: body.description,
-          startedAt: body.startedAt,
-          endedAt: body.endedAt,
-          breakMinutes: body.breakMinutes,
-          rateCents: r.rateCents,
-          createdBy: req.user!.id,
-          updatedBy: req.user!.id,
-        })
-        .returning();
-      return reply.code(201).send(e);
+      const parts = splitAroundBreak(body.startedAt, body.endedAt, body);
+      await assertUnlocked(db, req.user!, ...parts.map((p) => day(p.startedAt)));
+      const created = await db.transaction(async (tx) =>
+        tx
+          .insert(timeEntries)
+          .values(parts.map((p) => ({
+            userId: uid, projectId: body.projectId, description: body.description, startedAt: p.startedAt, endedAt: p.endedAt,
+            rateCents: r.rateCents, createdBy: req.user!.id, updatedBy: req.user!.id,
+          })))
+          .returning(),
+      );
+      return reply.code(201).send({ ...created[0]!, parts: created });
     });
 
     app.patch('/time/entries/:id', async (req) => {
@@ -126,23 +137,40 @@ export function timeRoutes(db: Db) {
           description: z.string().max(1000),
           startedAt: z.coerce.date(),
           endedAt: z.coerce.date(),
-          breakMinutes: z.number().int().min(0).max(1440),
         })
         .partial()
+        .and(pause)
         .parse(req.body);
       const start = body.startedAt ?? existing.startedAt;
       const end = body.endedAt ?? existing.endedAt;
       if (!end) throw new HttpError(400, 'Eintrag ohne Ende kann nicht bearbeitet werden');
-      const breakMinutes = body.breakMinutes ?? existing.breakMinutes;
-      timing.parse({ startedAt: start, endedAt: end, breakMinutes });
-      await assertUnlocked(db, req.user!, day(existing.startedAt), day(start));
-      const patch: Partial<typeof timeEntries.$inferInsert> = { ...body, updatedAt: new Date(), updatedBy: req.user!.id };
-      if (body.projectId && body.projectId !== existing.projectId) {
-        const r = await checkProject(body.projectId, existing.userId);
-        patch.rateCents = r.rateCents;
-      }
-      const [e] = await db.update(timeEntries).set(patch).where(eq(timeEntries.id, id)).returning();
-      return e;
+      timing.parse({ startedAt: start, endedAt: end });
+      const parts = splitAroundBreak(start, end, body);
+      await assertUnlocked(db, req.user!, day(existing.startedAt), ...parts.map((p) => day(p.startedAt)));
+
+      const projectId = body.projectId ?? existing.projectId;
+      const r = body.projectId && body.projectId !== existing.projectId ? await checkProject(body.projectId, existing.userId) : null;
+      const description = body.description ?? existing.description;
+      const now = new Date();
+      return db.transaction(async (tx) => {
+        const [first] = await tx
+          .update(timeEntries)
+          .set({ projectId, description, startedAt: parts[0]!.startedAt, endedAt: parts[0]!.endedAt, updatedAt: now, updatedBy: req.user!.id, ...(r ? { rateCents: r.rateCents } : {}) })
+          .where(eq(timeEntries.id, id))
+          .returning();
+        // Pause beim Bearbeiten: der Eintrag wird geteilt, der zweite Teil neu angelegt
+        let second;
+        if (parts[1]) {
+          [second] = await tx
+            .insert(timeEntries)
+            .values({
+              userId: existing.userId, projectId, description, startedAt: parts[1].startedAt, endedAt: parts[1].endedAt,
+              rateCents: r?.rateCents ?? existing.rateCents, createdBy: req.user!.id, updatedBy: req.user!.id,
+            })
+            .returning();
+        }
+        return { ...first!, parts: second ? [first!, second] : [first!] };
+      });
     });
 
     app.delete('/time/entries/:id', async (req) => {

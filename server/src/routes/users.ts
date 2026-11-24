@@ -51,9 +51,9 @@ export function userRoutes(db: Db) {
     });
 
     app.post('/users', { preHandler: requireRole('chef') }, async (req, reply) => {
-      const { password, weeklyHours, ...rest } = userBody
+      const { password, weeklyHours, vacationDays, ...rest } = userBody
         .partial({ active: true, openingOvertimeHours: true })
-        .extend({ password: z.string().min(10, 'Mindestens 10 Zeichen'), weeklyHours: weekly })
+        .extend({ password: z.string().min(10, 'Mindestens 10 Zeichen'), weeklyHours: weekly, vacationDays: z.number().min(0).max(366).default(30) })
         .parse(req.body);
       let created;
       try {
@@ -62,6 +62,8 @@ export function userRoutes(db: Db) {
         throw new HttpError(409, 'Diese E-Mail-Adresse ist bereits vergeben');
       }
       await db.insert(workSchedules).values({ userId: created!.id, validFrom: rest.employmentStart, weeklyHours });
+      // Urlaubsanspruch für das laufende Jahr (später je Jahr anpassbar)
+      await db.insert(vacationEntitlements).values({ userId: created!.id, year: Number(localDate(new Date(), config.timezone).slice(0, 4)), days: vacationDays });
       return reply.code(201).send((await withHours([created!]))[0]);
     });
 

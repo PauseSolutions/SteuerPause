@@ -38,7 +38,6 @@ export function reportRoutes(db: Db) {
         description: timeEntries.description,
         startedAt: timeEntries.startedAt,
         endedAt: timeEntries.endedAt,
-        breakMinutes: timeEntries.breakMinutes,
         rateCents: timeEntries.rateCents,
       })
       .from(timeEntries)
@@ -57,7 +56,7 @@ export function reportRoutes(db: Db) {
       )
       .orderBy(timeEntries.startedAt);
     return data.map((e) => {
-      const hours = hoursBetween(e.startedAt, e.endedAt!) - e.breakMinutes / 60; // netto (ohne Pause)
+      const hours = hoursBetween(e.startedAt, e.endedAt!);
       return {
         ...e,
         hours,
@@ -108,7 +107,7 @@ export function reportRoutes(db: Db) {
       const priv = isPrivileged(req.user!);
       const de = (n: number) => n.toFixed(2).replace('.', ',');
       const esc = (s: string) => `"${s.replace(/"/g, '""').replace(/^([=+\-@])/, "'$1")}"`; // CSV-Injection entschärfen
-      const head = ['Datum', 'Mitarbeiter', 'Kunde', 'Projekt', 'Beschreibung', 'Beginn', 'Ende', 'Pause (Min.)', 'Stunden (netto)', ...(priv ? ['Satz €/h', 'Umsatz €'] : [])];
+      const head = ['Datum', 'Mitarbeiter', 'Kunde', 'Projekt', 'Beschreibung', 'Beginn', 'Ende', 'Stunden', ...(priv ? ['Satz €/h', 'Umsatz €'] : [])];
       const time = (d: Date | null) =>
         d ? new Intl.DateTimeFormat('de-DE', { timeZone: config.timezone, hour: '2-digit', minute: '2-digit' }).format(d) : '';
       const lines = list.map((e) =>
@@ -120,7 +119,6 @@ export function reportRoutes(db: Db) {
           esc(e.description),
           time(e.startedAt),
           time(e.endedAt),
-          String(e.breakMinutes),
           de(e.hours),
           ...(priv ? [de(e.rateCents / 100), de(e.revenueCents / 100)] : []),
         ].join(';'),
