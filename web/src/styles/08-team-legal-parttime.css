@@ -43,7 +43,7 @@ h3.sub { margin: 1.1rem 0 0.4rem; font-size: 0.82rem; text-transform: uppercase;
 
 table.cal td.off { background: repeating-linear-gradient(135deg, var(--we) 0 4px, color-mix(in srgb, var(--border) 70%, var(--we)) 4px 8px) !important; }
 .legend.off { background: repeating-linear-gradient(135deg, var(--we) 0 3px, var(--border) 3px 6px); border: 1px solid var(--border); }
-.fc .off-bg { background-color: color-mix(in srgb, #8a8a99 8%, transparent); background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgb(128 128 150 / 0.14) 6px 12px); }
+.fc .off-bg { background-color: color-mix(in srgb, #8a8a99 3.5%, transparent); } /* freier Wochentag: nur ein Hauch Tönung – Zeit lässt sich trotzdem ganz normal erfassen */
 .wb.off .track { background-image: repeating-linear-gradient(135deg, transparent 0 5px, rgb(128 128 150 / 0.16) 5px 10px); } .wb.off strong { color: var(--muted); font-weight: 500; }
 
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
@@ -92,3 +92,13 @@ table.cal td.half, table.cal th.half { background: linear-gradient(135deg, var(-
 .rows .row { flex-wrap: wrap; }
 .btn { max-width: 100%; }
 @media (max-width: 720px) { .btn { white-space: normal; text-align: left; height: auto; min-height: 38px; padding-top: 0.45rem; padding-bottom: 0.45rem; } }
+
+/* ===== Reihenfolge im Teamkalender ändern ===== */
+table.cal tr.dragging { opacity: 0.45; }
+table.cal tbody tr[draggable="true"] { cursor: grab; }
+.sort-ctl { display: inline-flex; align-items: center; gap: 0.1rem; margin-right: 0.25rem; }
+.sort-ctl .grip { color: var(--muted); }
+.sort-ctl .icon-btn { width: 24px; height: 24px; padding: 0; display: inline-grid; place-items: center; }
+.sort-ctl .icon-btn:disabled { opacity: 0.3; cursor: default; }
+table.cal.sorting th:first-child { width: 17rem; }
+table.cal th.who > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

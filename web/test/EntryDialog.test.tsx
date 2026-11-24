@@ -42,6 +42,6 @@ describe('Dialog „Zeit erfassen“: Live-Prüfung der Pausen', () => {
 
   it('freier Wochentag (Teilzeit): Hinweis auf Plusstunden', () => {
     setup((d) => d === '2026-11-24');
-    expect(screen.getByText(/arbeitet die Person laut Sollzeit nicht/)).toBeTruthy();
+    expect(screen.getByText(/Laut Sollzeit ist an diesem Tag kein Arbeitstag/)).toBeTruthy();
   });
 });

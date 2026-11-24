@@ -99,7 +99,7 @@ export function EntryDialog({ init, projects, offDay, onClose, onSave, onDelete,
             ))}
             {brks.length < 5 && <button type="button" className="pause-add" onClick={() => setBrks((l) => [...l, { at: '', min: 0 }])}><Plus size={14} /> Weitere Pause</button>}
           </div>
-          {offDay?.(date) && <span className="md-full md-hint note">An diesem Wochentag arbeitet die Person laut Sollzeit nicht – die erfasste Zeit zählt vollständig als Plusstunden.</span>}
+          {offDay?.(date) && <span className="md-full md-hint note">Laut Sollzeit ist an diesem Tag kein Arbeitstag. Zeit lässt sich trotzdem erfassen – bei Teilzeit zählt sie als Plusstunden.</span>}
           {issues.map((m) => <span key={m} className="md-full md-hint warn"><TriangleAlert size={15} /> {m}</span>)}
           {notes.map((m) => <span key={m} className="md-full md-hint note">{m}</span>)}
           {issues.length === 0 && segs.length > 1 && <span className="md-full md-hint">Wird als {segs.length} Einträge erfasst: {segTxt}</span>}

@@ -116,3 +116,23 @@ test('Freelancer: alle Arbeitstage abwählen → in der Übersicht „nicht verf
   await expect(row.getByText('nicht verfügbar')).toBeVisible();
   await expect(row.locator('td.off').first()).toBeVisible();
 });
+
+test('Übersicht: Reihenfolge der Kollegen ändern, bleibt nach dem Neuladen erhalten', async ({ page }) => {
+  await login(page, ADMIN.email, ADMIN.password);
+  await createUser(page.request, 'Zora Zuletzt');
+  await createUser(page.request, 'Anton Anfang');
+  await page.goto('/start');
+  const names = () => page.locator('table.cal tbody th.who').allInnerTexts();
+  await expect.poll(async () => (await names()).length).toBeGreaterThan(2);
+  const before = (await names()).map((n) => n.replace(/\s+/g, ' ').trim());
+  const first = before[0]!;
+  await page.getByRole('button', { name: 'Reihenfolge' }).click();
+  await page.getByRole('button', { name: new RegExp(`${first.split(' ')[0]}.* nach unten`) }).first().click();
+  await expect.poll(async () => (await names())[1]).toContain(first.split(' ')[0]!);
+  await page.reload();
+  await expect.poll(async () => (await names())[1]).toContain(first.split(' ')[0]!);
+  // zurück zu alphabetisch
+  await page.getByRole('button', { name: 'Reihenfolge' }).click();
+  await page.getByRole('button', { name: 'Alphabetisch' }).click();
+  await expect.poll(async () => (await names())[0]).toContain(first.split(' ')[0]!);
+});

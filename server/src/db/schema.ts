@@ -11,8 +11,7 @@ import {
   primaryKey,
   text,
   timestamp,
-  uuid,
-} from 'drizzle-orm/pg-core';
+  uuid, jsonb } from 'drizzle-orm/pg-core';
 
 export const roleEnum = pgEnum('role', ['chef', 'ma']);
 export const absenceTypeEnum = pgEnum('absence_type', ['vacation', 'sick', 'other']);
@@ -40,6 +39,8 @@ export const users = pgTable('users', {
   active: boolean('active').notNull().default(true),
   /** archiviert: nicht in Listen, nicht anmeldbar – aber mit allen Daten erhalten (Gegenstück zum Löschen) */
   archived: boolean('archived').notNull().default(false),
+  /** Eigene Reihenfolge der Kollegen im Teamkalender (Benutzer-IDs); nicht genannte folgen alphabetisch */
+  teamOrder: jsonb('team_order').$type<string[]>(),
   /** Darstellung: system | light | dark – pro Benutzer in der Datenbank */
   theme: text('theme').notNull().default('system'),
   createdAt: createdAt(),

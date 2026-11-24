@@ -102,6 +102,9 @@ describe('Benachrichtigungen: Anträge', () => {
     expect(to().sort()).toEqual(['chef2@t.de', 'chef@t.de']);
     expect(sent[0]!.message.subject).toMatch(/Neuer Antrag: Mia Mitarbeiterin – Urlaub/);
     expect(sent[0]!.message.body.content).toContain('https://portal.firma.de/genehmigungen');
+    expect(sent[0]!.message.body.content).toContain('cid:logo'); // Logo eingebettet
+    expect(sent[0]!.message.attachments[0]).toMatchObject({ contentId: 'logo', isInline: true, contentType: 'image/png' });
+    expect(sent[0]!.message.body.content).not.toMatch(/keine antwort|no-reply/i);
 
     sent.length = 0;
     await put(await chef(), { notifyNewRequest: false });

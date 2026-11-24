@@ -106,7 +106,7 @@ export function TimePage({ me }: { me: Me }) {
     if (range) {
       for (let d = new Date(range.from); d < range.to && list.length < 400; d.setDate(d.getDate() + 1)) {
         const date = localISODate(d);
-        if (isOffDay(date)) list.push({ id: `off-${date}`, start: `${date}T00:00:00`, end: `${nextDay(date)}T00:00:00`, display: 'background', classNames: ['off-bg'], extendedProps: { bgLabel: 'arbeitet nicht' } });
+        if (isOffDay(date)) list.push({ id: `off-${date}`, start: `${date}T00:00:00`, end: `${nextDay(date)}T00:00:00`, display: 'background', classNames: ['off-bg'] });
       }
     }
     for (const hd of holidays.data ?? []) {

@@ -1273,3 +1273,19 @@ describe('Person ohne Sollzeit (arbeitet nie, z. B. Freelancer)', () => {
     expect(ok.json().days).toBe(2);
   });
 });
+
+describe('Eigene Reihenfolge im Teamkalender', () => {
+  it('wird pro Person gespeichert, ist nur für diese Person sichtbar und lässt sich zurücksetzen', async () => {
+    const chef = (await login('admin@t.de')).headers;
+    const emp = (await login('emp@t.de')).headers;
+    const a = (await app.inject({ url: '/api/users', headers: chef })).json() as { id: string }[];
+    const ids = a.map((u) => u.id).reverse();
+    expect((await app.inject({ url: '/api/auth/team-order', headers: chef })).json()).toEqual({ ids: [] }); // Standard: alphabetisch
+    expect((await app.inject({ method: 'PUT', url: '/api/auth/team-order', headers: chef, payload: { ids } })).statusCode).toBe(200);
+    expect((await app.inject({ url: '/api/auth/team-order', headers: chef })).json()).toEqual({ ids });
+    expect((await app.inject({ url: '/api/auth/team-order', headers: emp })).json()).toEqual({ ids: [] }); // andere sehen ihre eigene Reihenfolge
+    expect((await app.inject({ method: 'PUT', url: '/api/auth/team-order', headers: chef, payload: { ids: ['kein-uuid'] } })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'PUT', url: '/api/auth/team-order', headers: chef, payload: { ids: [] } })).json()).toEqual({ ids: [] });
+    expect((await app.inject({ url: '/api/auth/team-order' })).statusCode).toBe(401);
+  });
+});

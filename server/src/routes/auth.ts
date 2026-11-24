@@ -137,6 +137,18 @@ export function authRoutes(db: Db) {
     });
 
     /** Eigene Darstellung (hell/dunkel/system) – pro Benutzer in der Datenbank gespeichert */
+    /** Eigene Reihenfolge der Kollegen im Teamkalender (pro Person gespeichert) */
+    app.get('/auth/team-order', { preHandler: requireRole() }, async (req) => {
+      const [u] = await db.select({ order: users.teamOrder }).from(users).where(eq(users.id, req.user!.id));
+      return { ids: u?.order ?? [] };
+    });
+    app.put('/auth/team-order', { preHandler: requireRole() }, async (req) => {
+      const { ids } = z.object({ ids: z.array(z.string().uuid()).max(500) }).parse(req.body);
+      const unique = [...new Set(ids)];
+      await db.update(users).set({ teamOrder: unique.length ? unique : null }).where(eq(users.id, req.user!.id));
+      return { ids: unique };
+    });
+
     app.put('/auth/theme', { preHandler: requireRole() }, async (req) => {
       const { theme } = z.object({ theme: z.enum(['system', 'light', 'dark']) }).parse(req.body);
       await db.update(users).set({ theme }).where(eq(users.id, req.user!.id));

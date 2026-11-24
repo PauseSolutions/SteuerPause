@@ -1,5 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Users } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronLeft, ChevronRight, GripVertical, RotateCcw, Users } from 'lucide-react';
 import { useState } from 'react';
 import { absenceBadge, api, isoWeekday, localISODate, typeLabel, workdaysOn, type Absence, type Holiday, type Me, type User, type UserWorkdays } from '../api';
 import { Card } from '../ui';
@@ -26,7 +26,24 @@ export function TeamCalendar({ me }: { me: Me }) {
   const holidays = useQuery({ queryKey: ['holidays', y, me.state], queryFn: () => api<Holiday[]>(`/holidays?year=${y}&state=${me.state}`) });
   const hol = new Map((holidays.data ?? []).filter((h) => !h.half).map((h) => [h.date, h.name]));
   const halfDay = new Map((holidays.data ?? []).filter((h) => h.half).map((h) => [h.date, h.name])); // betrieblich halbe Tage
-  const rows = (users.data ?? []).filter((u) => !u.archived);
+  // Eigene Reihenfolge der Kollegen (pro Person in der Datenbank); nicht genannte folgen alphabetisch
+  const qc = useQueryClient();
+  const orderQ = useQuery({ queryKey: ['teamOrder'], queryFn: () => api<{ ids: string[] }>('/auth/team-order') });
+  const [sorting, setSorting] = useState(false);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const rank = new Map((orderQ.data?.ids ?? []).map((uid, i) => [uid, i]));
+  const rows = (users.data ?? []).filter((u) => !u.archived).sort((a, b) => (rank.get(a.id) ?? 1e6) - (rank.get(b.id) ?? 1e6) || a.name.localeCompare(b.name, 'de'));
+  const saveOrder = (ids: string[]) => {
+    qc.setQueryData(['teamOrder'], { ids }); // sofort anzeigen
+    api('/auth/team-order', { method: 'PUT', body: { ids } }).catch(() => qc.invalidateQueries({ queryKey: ['teamOrder'] }));
+  };
+  const move = (uid: string, to: number) => {
+    const ids = rows.map((r) => r.id);
+    const from = ids.indexOf(uid);
+    if (from < 0 || to < 0 || to >= ids.length || to === from) return;
+    ids.splice(to, 0, ...ids.splice(from, 1));
+    saveOrder(ids);
+  };
   // Wie viele sind an einem Tag da? (Werktag, kein Feiertag, nicht frei wegen Teilzeit, keine genehmigte Abwesenheit)
   const presentOn = (day: number) => {
     const d = id(day);
@@ -45,10 +62,14 @@ export function TeamCalendar({ me }: { me: Me }) {
     <Card
       title="Team: wer ist wann da?"
       actions={
+        <div className="row wrap" style={{ margin: 0 }}>
+        <button type="button" className={`btn sm ${sorting ? 'primary' : ''}`} aria-pressed={sorting} onClick={() => setSorting((v) => !v)} title="Reihenfolge der Kollegen ändern – wird nur für dich gespeichert">{sorting ? <><Check size={15} /> Fertig</> : <><ArrowUpDown size={15} /> Reihenfolge</>}</button>
+        {sorting && !!orderQ.data?.ids.length && <button type="button" className="btn sm" onClick={() => saveOrder([])} title="Zurück zur alphabetischen Reihenfolge"><RotateCcw size={15} /> Alphabetisch</button>}
         <div className="seg">
           <button type="button" aria-label="Vorheriger Monat" onClick={() => setMonth(new Date(y, m - 1, 1))}><ChevronLeft size={17} /></button>
           <button type="button" style={{ cursor: 'default', minWidth: '9.5rem', justifyContent: 'center', textTransform: 'capitalize' }}>{month.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })}</button>
           <button type="button" aria-label="Nächster Monat" onClick={() => setMonth(new Date(y, m + 1, 1))}><ChevronRight size={17} /></button>
+        </div>
         </div>
       }
     >
@@ -56,7 +77,7 @@ export function TeamCalendar({ me }: { me: Me }) {
         <p className="cal-summary"><strong>{todayPresent}</strong> von {rows.length} {rows.length === 1 ? 'Person ist' : 'Personen sind'} heute da{rows.length - todayPresent > 0 && <> · <strong>{rows.length - todayPresent}</strong> abwesend oder frei</>}</p>
       )}
       <div className="scroll" tabIndex={0} role="region" aria-label="Teamkalender, mit Pfeiltasten scrollbar">
-        <table className="cal">
+        <table className={`cal ${sorting ? 'sorting' : ''}`}>
           <thead>
             <tr>
               <th><span className="sr-only">Mitarbeiter</span></th>
@@ -68,9 +89,15 @@ export function TeamCalendar({ me }: { me: Me }) {
             </tr>
           </thead>
           <tbody>
-            {rows.map((u) => (
-              <tr key={u.id}>
-                <th className="who"><span><i className="avatar sm">{initials(u.name)}</i>{u.name}{(() => { const sc = wdBy.get(u.id)?.schedule; return sc?.length && sc.every((s) => s.workdays === '') ? <small className="muted"> · nicht verfügbar</small> : null; })()}</span></th>
+            {rows.map((u, ri) => (
+              <tr key={u.id} className={dragId === u.id ? 'dragging' : ''} draggable={sorting} onDragStart={(e) => { setDragId(u.id); e.dataTransfer.effectAllowed = 'move'; }} onDragEnd={() => setDragId(null)} onDragOver={(e) => { if (sorting && dragId) e.preventDefault(); }} onDrop={(e) => { e.preventDefault(); if (dragId) move(dragId, ri); setDragId(null); }}>
+                <th className="who"><span>{sorting && (
+                    <span className="sort-ctl">
+                      <GripVertical size={15} className="grip" aria-hidden="true" />
+                      <button type="button" className="icon-btn" aria-label={`${u.name} nach oben`} disabled={ri === 0} onClick={() => move(u.id, ri - 1)}><ArrowUp size={14} /></button>
+                      <button type="button" className="icon-btn" aria-label={`${u.name} nach unten`} disabled={ri === rows.length - 1} onClick={() => move(u.id, ri + 1)}><ArrowDown size={14} /></button>
+                    </span>
+                  )}<i className="avatar sm">{initials(u.name)}</i>{u.name}{(() => { const sc = wdBy.get(u.id)?.schedule; return sc?.length && sc.every((s) => s.workdays === '') ? <small className="muted"> · nicht verfügbar</small> : null; })()}</span></th>
                 {Array.from({ length: last }, (_, i) => {
                   const d = id(i + 1);
                   const a = (team.data ?? []).find((x) => x.userId === u.id && x.startDate <= d && x.endDate >= d);

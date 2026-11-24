@@ -1,4 +1,4 @@
-import { appBase, chefAddresses, decisionMail, newRequestMail, queueMail } from '../lib/mail.js';
+import { appBase, chefRecipients, decisionMail, newRequestMail, queueMail } from '../lib/mail.js';
 import { archivedIds } from '../lib/archive.js';
 import { and, desc, eq, gte, inArray, lte } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -49,8 +49,8 @@ export function absenceRoutes(db: Db) {
     if (!(await getSettings(db)).notifyNewRequest) return;
     const base = await appBase(db, origin);
     if (!base) return;
-    for (const to of await chefAddresses(db, a.userId))
-      queueMail(db, newRequestMail({ userName, type: a.type, startDate: a.startDate, endDate: a.endDate, days: a.days, halfDay: a.halfDay, note: a.note }, `${base}/genehmigungen`, to));
+    for (const c of await chefRecipients(db, a.userId))
+      queueMail(db, newRequestMail({ userName, type: a.type, startDate: a.startDate, endDate: a.endDate, days: a.days, halfDay: a.halfDay, note: a.note }, `${base}/genehmigungen`, c.email, c.name));
   };
 
   return async (app: FastifyInstance) => {

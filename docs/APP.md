@@ -265,6 +265,8 @@ Marke **Steuer-Pause**, Logo als Vektor (Wortmarke „STEUER PAUSE“ + rotes Ze
 8. **Barrierefreiheit/Lokalisierung:** Texte sind durchgehend Deutsch; Dynamic Type, VoiceOver-Labels für Icon-Buttons (Web nutzt `aria-label`s wie „Menü öffnen“, „Vorheriger Monat“).
 
 
+**Reihenfolge im Teamkalender:** Jede Person kann die Zeilen auf der Übersicht selbst anordnen (Knopf „Reihenfolge“: ziehen oder Pfeile). Die Reihenfolge wird pro Person in der Datenbank gespeichert; „Alphabetisch“ setzt zurück.
+
 ## E-Mail-Benachrichtigungen und „Passwort vergessen“
 
 Der Versand läuft über Microsoft Graph (Anwendungsberechtigung `Mail.Send`) mit derselben App-Registrierung wie der Office-365-Kalender. Unter *Einstellungen → Benachrichtigungen* (Chef):

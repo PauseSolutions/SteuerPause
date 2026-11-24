@@ -68,7 +68,7 @@ export function DatenschutzPage() {
       <ul>
         <li>Beschäftigte sehen ihre eigenen Daten.</li>
         <li>Kolleginnen und Kollegen sehen im Teamkalender Urlaub mit Name und Zeitraum; Krankheit und sonstige Abwesenheiten erscheinen nur als „abwesend“, ohne Grund.</li>
-        <li>Die Teamleitung (Rolle „Chef“) sieht alle Daten der Beschäftigten.</li>
+        <li>Die Teamleitung sieht die Daten der Beschäftigten, soweit sie diese für ihre Aufgaben benötigt (Zeiterfassung, Abwesenheiten, Genehmigungen).</li>
         <li>Den technischen Betrieb übernimmt {o.name}. Eine Weitergabe zu Werbe- oder Analysezwecken findet nicht statt.</li>
         <li>Optional werden genehmigte Abwesenheiten (ohne Begründung; Krankheit nur als „abwesend“) in einen gemeinsamen Office-365-Kalender eingetragen.</li>
       </ul>
