@@ -15,12 +15,12 @@ Eigenständige Web-App für die Steuer-Pause als Alternative zu Clockodo (ohne A
 - **Nachträge durch den Chef**: Unter *Abwesenheiten* oben „Eintragen für“ einen Mitarbeiter wählen – Urlaub, Krank oder Sonstiges auch rückwirkend (z. B. für frühere Jahre). Wird sofort genehmigt; das Kontingent ist für den Chef nur ein Hinweis, keine Sperre
 - **Krank während Urlaub**: Die Krankheitstage werden automatisch aus dem Urlaub herausgenommen (Urlaub wird gekürzt, geteilt oder ganz zurückgenommen) und dem Konto gutgeschrieben; der Mitarbeiter sieht vorab einen Hinweis und danach eine Meldung
 - **Krankmeldung**: ohne Antrag und ohne Genehmigung – wer sich einträgt, ist „Krank gemeldet“ (für Kollegen im Teamkalender nur rot „abwesend“). Ab einer einstellbaren Dauer (Standard: länger als 3 Kalendertage; zusammenhängende Meldungen zählen als eine Krankheit) steht dort **„AU ausstehend“** (AU = ärztliche Arbeitsunfähigkeitsbescheinigung); die Teamleitung sieht das sofort (Hinweis im Menü, bei den Anträgen, „!“ im Teamkalender) und bestätigt den Eingang per Knopfdruck – danach steht dort **„AU bestätigt“**
-- **Rollen & Menü**: Mitarbeiter sehen nur Übersicht, Zeiterfassung und Abwesenheiten. Der Chef hat zusätzlich **Teamleitung** (Anträge, Team, Kontrolle, Berichte) und **Administration** (Mitarbeiter, Projekte, Feiertage, Allgemein & Sperren). Auf dem Handy öffnet ein Hamburger-Menü von rechts
-- **Übersicht** (Startseite): Heute/Woche (bzw. **Monatskontingent**), Überstundenkonto, Resturlaub, **Teamkalender „wer ist wann da?“** für alle, **Meine Anträge** mit Status (offen/genehmigt/abgelehnt) und Ablehnungsgrund
+- **Rollen & Menü**: Mitarbeiter sehen nur Übersicht, Zeiterfassung und Abwesenheiten. Der Chef hat zusätzlich **Teamleitung** (Anträge, Team mit Mitarbeiter-Verwaltung, Kontrolle) und **Einstellungen** als einziger Administrations-Einstieg (Allgemein & Sperren, Office 365, Feiertage, Projekte). Auf dem Handy öffnet ein Hamburger-Menü von rechts
+- **Übersicht** (Startseite): Heute/Woche (bzw. **Monatskontingent**), Überstundenkonto, Resturlaub, **Teamkalender „wer ist wann da?“** für alle
 - **Abwesenheiten**: Urlaub, Krank, Sonstiges (**Sonstiges braucht eine Begründung**), Zeitraum per Kalender wählen
 - **Keine Doppelbuchung**: Zeiten einer Person dürfen sich nicht überschneiden (anschließend ist erlaubt) – serverseitig geprüft, im Kalender schon beim Ziehen verhindert
 - **Sollzeit pro Woche oder pro Monat** (Monatskontingent), je mit Gültigkeitsbeginn; das Überstundenkonto rechnet beides korrekt (Eintrittsmonat anteilig, Abwesenheit mindert das Soll)
-- **Projekte**: aktiv · archiviert (nicht mehr buchbar, in Berichten „Name (archiviert)“) · **gelöscht** (komplett weg; alte Zeiten bleiben und erscheinen als „Name (gelöscht)“)
+- **Projekte**: aktiv · archiviert (nicht mehr buchbar, in Auswertungen „Name (archiviert)“) · **gelöscht** (komplett weg; alte Zeiten bleiben und erscheinen als „Name (gelöscht)“)
 - **Office-365-Kalender** (Administration → Office 365): Genehmigte Abwesenheiten werden als **ganztägige Termine („Abwesend“)** in einen Shared-Kalender geschrieben (Microsoft Graph, App-Anmeldung). Urlaub = „Name – Urlaub“, Krank/Sonstiges neutral „Name – abwesend“ (keine Notizen/Begründungen); Krank sofort, Änderungen/Stornos werden nachgeführt, bei Ausfällen wiederholt, stündlicher + manueller Abgleich. Client-Secret verschlüsselt in der DB (`SECRETS_KEY`). Einrichtungsanleitung steht auf der Seite
 - **Ein Speichern**: Pro Seite/Formular genau ein „Speichern“ (Mitarbeiter inkl. Sollzeit-Verlauf und Urlaubsansprüchen, Projekte, Einstellungen) – serverseitig atomar (ganz oder gar nicht)
 - **Hell/Dunkel/Automatisch**: Umschalter in der Kopfzeile, **pro Benutzer in der Datenbank** gespeichert (nicht im Cookie)
@@ -35,7 +35,6 @@ Eigenständige Web-App für die Steuer-Pause als Alternative zu Clockodo (ohne A
 - **Pausenpflicht (ArbZG)**: mehr als 6 h am Stück ohne Pause lässt sich nicht speichern; zu kurze Pausen (30 Min. ab 6 h, 45 Min. ab 9 h), mehr als 10 h/Tag und weniger als 11 h Ruhezeit werden als Hinweis gemeldet
 - **Kontrolle (Chef)**: Überstunden/Minusstunden der letzten Monate, Resturlaub zum Jahresende, ausstehende AUs und Zeitverstöße aller Mitarbeiter; Mitarbeiter sehen ihre eigenen Hinweise auf der Übersicht
 - **Feiertage nach Bundesland**: alle 16 Länder, berechnet (keine externe Abhängigkeit), inkl. betrieblicher freier Tage (Brückentage)
-- **Berichte**: Stunden nach Projekt (inkl. „Ohne Projekt“), Mitarbeiter oder Tag · CSV-Export (Excel-tauglich) · Überstundenkonto
 
 ## Stack
 

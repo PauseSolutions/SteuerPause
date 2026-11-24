@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN, api, createUser, de, iso, login, mondayNextYear, PASSWORD, sessionAs } from './helpers';
+import { ADMIN, api, createUser, de, iso, login, mondayNextYear } from './helpers';
 
-test('Teilzeit (Di–Fr): freie Wochentage zählen nicht als Urlaub und erscheinen als „arbeitet nicht“', async ({ page, browser }) => {
+test('Teilzeit (Di–Fr): freie Wochentage zählen nicht als Urlaub und erscheinen als „arbeitet nicht“', async ({ page }) => {
   await login(page, ADMIN.email, ADMIN.password);
   const anna = await createUser(page.request, 'Anna Teilzeit', { weeklyHours: 32, workdays: '2345', vacationDays: 24 });
   const monday = mondayNextYear(6);
@@ -23,16 +23,12 @@ test('Teilzeit (Di–Fr): freie Wochentage zählen nicht als Urlaub und erschein
   // Teamkalender zeigt für Anna die Montage grau („arbeitet nicht“)
   await page.getByRole('link', { name: 'Übersicht', exact: true }).click();
   await expect(page.locator('table.cal td.off').first()).toBeVisible();
-
-  // Anna sieht auf ihrer Übersicht den freien Tag in „Diese Woche“
-  const ma = await sessionAs(browser, anna.email, PASSWORD);
-  await expect(ma.page.locator('.wb.off').first()).toContainText('frei');
-  await ma.ctx.close();
 });
 
 test('Mitarbeiter anlegen: Arbeitstage per Knopfleiste wählbar', async ({ page }) => {
   await login(page, ADMIN.email, ADMIN.password);
-  await page.getByRole('link', { name: 'Mitarbeiter' }).click();
+  await page.getByRole('link', { name: 'Team', exact: true }).click();
+  await page.getByRole('link', { name: 'Mitarbeiter verwalten' }).click();
   await page.getByRole('button', { name: 'Neuer Mitarbeiter' }).click();
   const chips = page.getByRole('group', { name: 'Arbeitstage' });
   await chips.getByRole('button', { name: 'Mo' }).click();

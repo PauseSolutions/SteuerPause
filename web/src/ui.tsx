@@ -1,3 +1,4 @@
+import { NavLink } from 'react-router';
 import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { CalendarDays } from 'lucide-react';
 import { createPortal } from 'react-dom';
@@ -238,5 +239,16 @@ export function ConfirmDialog({ title, children, confirmLabel = 'Löschen', pend
         <button type="button" className="btn danger" disabled={pending} onClick={onConfirm}>{confirmLabel}</button>
       </div>
     </dialog>
+  );
+}
+
+/** Unterseiten-Leiste (Reiter) – jede Unterseite hat eine eigene Adresse */
+export function SubNav({ items, label }: { items: { to: string; label: string; icon: React.ComponentType<{ size?: number }>; end?: boolean }[]; label: string }) {
+  return (
+    <nav className="subnav" aria-label={label}>
+      {items.map((i) => (
+        <NavLink key={i.to} to={i.to} end={i.end} className="subnav-item"><i.icon size={17} /><span>{i.label}</span></NavLink>
+      ))}
+    </nav>
   );
 }

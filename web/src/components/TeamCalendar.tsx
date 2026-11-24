@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { absenceBadge, api, isoWeekday, localISODate, typeLabel, workdaysOn, type Absence, type Holiday, type Me, type User, type UserWorkdays } from '../api';
 import { Card } from '../ui';
 
+const typeLetter = { vacation: 'U', sick: 'K', other: 'A' } as const;
 const dayNames = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 const initials = (n: string) => n.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -25,6 +26,19 @@ export function TeamCalendar({ me }: { me: Me }) {
   const holidays = useQuery({ queryKey: ['holidays', y, me.state], queryFn: () => api<Holiday[]>(`/holidays?year=${y}&state=${me.state}`) });
   const hol = new Map((holidays.data ?? []).map((h) => [h.date, h.name]));
   const rows = (users.data ?? []).filter((u) => u.active);
+  // Wie viele sind an einem Tag da? (Werktag, kein Feiertag, nicht frei wegen Teilzeit, keine genehmigte Abwesenheit)
+  const presentOn = (day: number) => {
+    const d = id(day);
+    const wd = new Date(y, m, day).getDay();
+    if (wd === 0 || wd === 6 || hol.has(d)) return null;
+    return rows.filter((u) => {
+      const works = workdaysOn(wdBy.get(u.id), d).has(isoWeekday(new Date(y, m, day)));
+      const away = (team.data ?? []).some((x) => x.userId === u.id && x.status === 'approved' && x.startDate <= d && x.endDate >= d);
+      return works && !away;
+    }).length;
+  };
+  const todayDay = today.startsWith(`${y}-${pad(m + 1)}`) ? Number(today.slice(8)) : null;
+  const todayPresent = todayDay ? presentOn(todayDay) : null;
 
   return (
     <Card
@@ -37,6 +51,9 @@ export function TeamCalendar({ me }: { me: Me }) {
         </div>
       }
     >
+      {todayPresent != null && (
+        <p className="cal-summary"><strong>{todayPresent}</strong> von {rows.length} {rows.length === 1 ? 'Person ist' : 'Personen sind'} heute da{rows.length - todayPresent > 0 && <> · <strong>{rows.length - todayPresent}</strong> abwesend oder frei</>}</p>
+      )}
       <div className="scroll">
         <table className="cal">
           <thead>
@@ -61,16 +78,24 @@ export function TeamCalendar({ me }: { me: Me }) {
                   const off = wd !== 0 && wd !== 6 && !workdaysOn(wdBy.get(u.id), d).has(isoWeekday(new Date(y, m, i + 1)));
                   const needAU = !off && !!a?.sickNote?.required && !a.sickNote.confirmed;
                   const title = off ? 'arbeitet nicht (Teilzeit)' : a ? `${a.type === 'other' && a.userId !== me.id && me.role !== 'chef' ? 'Abwesend' : typeLabel[a.type]} (${absenceBadge(a).label})` : hol.get(d);
-                  return <td key={i} className={`${wd === 0 || wd === 6 ? 'we' : ''} ${hol.has(d) ? 'hol' : ''} ${d === today ? 'today' : ''} ${off ? 'off' : a ? `abs ${a.type} ${a.status}` : ''} ${needAU ? 'need' : ''}`} title={title}>{needAU ? '!' : ''}</td>;
+                  return <td key={i} className={`${wd === 0 || wd === 6 ? 'we' : ''} ${hol.has(d) ? 'hol' : ''} ${d === today ? 'today' : ''} ${off ? 'off' : a ? `abs ${a.type} ${a.status}` : ''} ${needAU ? 'need' : ''}`} title={title}>{needAU ? '!' : off ? '' : a ? typeLetter[a.type] : hol.has(d) ? 'F' : ''}</td>;
                 })}
               </tr>
             ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th className="who">Anwesend</th>
+              {Array.from({ length: last }, (_, i) => { const n = presentOn(i + 1); return <td key={i} className={`cnt ${n == null ? 'we' : n < rows.length / 2 ? 'low' : ''} ${id(i + 1) === today ? 'today' : ''}`}>{n ?? ''}</td>; })}
+            </tr>
+          </tfoot>
+          <tbody>
             {rows.length === 0 && <tr><td colSpan={last + 1} className="muted"><Users size={16} /> Keine Mitarbeiter</td></tr>}
           </tbody>
         </table>
       </div>
       <p className="muted small">
-        <span className="legend abs vacation approved" /> Urlaub <span className="legend abs vacation pending" /> beantragt <span className="legend abs sick approved" /> {me.role === 'chef' ? 'krank / abwesend' : 'abwesend'} <span className="legend hol" /> Feiertag{[...wdBy.values()].some((w) => w.schedule.some((s) => s.workdays !== '12345')) && <> <span className="legend off" /> arbeitet nicht (Teilzeit)</>}{me.role === 'chef' && <> · <strong className="neg">!</strong> AU ausstehend</>}
+        <span className="legend abs vacation approved" /> Urlaub (U) <span className="legend abs vacation pending" /> beantragt <span className="legend abs sick approved" /> {me.role === 'chef' ? 'krank (K) / abwesend (A)' : 'abwesend (A)'} <span className="legend hol" /> Feiertag (F){[...wdBy.values()].some((w) => w.schedule.some((s) => s.workdays !== '12345')) && <> <span className="legend off" /> arbeitet nicht (Teilzeit)</>}{me.role === 'chef' && <> · <strong className="neg">!</strong> AU ausstehend</>}
       </p>
     </Card>
   );

@@ -1,11 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BarChart3, CalendarDays, CalendarOff, CircleCheckBig, Clock, FolderKanban, KeyRound, LayoutDashboard, LogOut, Cloud, Menu, Monitor, Moon, Settings, ShieldCheck, Sun, Users, UsersRound, X } from 'lucide-react';
+import { CalendarOff, CircleCheckBig, Clock, KeyRound, LayoutDashboard, LogOut, Menu, Monitor, Moon, Settings, ShieldCheck, Sun, UsersRound, X } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { NavLink, Navigate, Route, Routes, useLocation, useParams } from 'react-router';
+import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router';
 import { api, ApiError, isPriv, roleLabel, type Absence, type Me, type Settings as AppSettings, type SickTodo, type Theme } from './api';
 import { Logo } from './Logo';
 import { AbsencesPage } from './pages/Absences';
-import type { AdminTab } from './pages/admin';
+import { Users as UsersAdmin } from './pages/admin/Users';
 import { ApprovalsPage } from './pages/Approvals';
 import { DashboardPage } from './pages/Dashboard';
 import { LoginPage } from './pages/Login';
@@ -17,7 +17,6 @@ import { Card, ErrorMsg, Field, formData, post, useApiMutation, useToast } from 
 // Seltener genutzte, schwere Seiten werden erst bei Bedarf geladen (kleineres Start-Paket; FullCalendar nur in der Zeiterfassung)
 const TimePage = lazy(() => import('./pages/time').then((m) => ({ default: m.TimePage })));
 const AdminPage = lazy(() => import('./pages/admin').then((m) => ({ default: m.AdminPage })));
-const ReportsPage = lazy(() => import('./pages/Reports').then((m) => ({ default: m.ReportsPage })));
 
 const titles: Record<string, [string, string]> = {
   '/start': ['Übersicht', 'Dein Tag auf einen Blick'],
@@ -26,12 +25,12 @@ const titles: Record<string, [string, string]> = {
   '/genehmigungen': ['Anträge', 'Teamleitung: offene Anträge und ausstehende AUs'],
   '/team': ['Team', 'Teamleitung: alle Mitarbeiter auf einen Blick – Klick öffnet die persönliche Seite'],
   '/kontrolle': ['Kontrolle', 'Teamleitung: Überstunden, Resturlaub, ausstehende AUs und Zeitverstöße'],
-  '/berichte': ['Berichte', 'Teamleitung: Stunden und Überstundenkonto'],
-  '/einstellungen/mitarbeiter': ['Mitarbeiter', 'Benutzer, Rollen, Sollzeit und Urlaubsanspruch'],
-  '/einstellungen/projekte': ['Projekte', 'Optionale Projekte für die Zeiterfassung'],
-  '/einstellungen/feiertage': ['Feiertage', 'Gesetzliche Feiertage je Bundesland und betriebliche freie Tage'],
-  '/einstellungen/office365': ['Office 365', 'Administration: Abwesenheiten in den Office-365-Kalender schreiben'],
-  '/einstellungen/allgemein': ['Allgemein & Sperren', 'Administration: Firma, Sperren und Krankmeldung (AU)'],
+  '/einstellungen': ['Einstellungen', ''],
+  '/team/verwaltung': ['Mitarbeiter verwalten', 'Teamleitung: Benutzer, Rollen, Sollzeit, Arbeitstage und Urlaubsanspruch'],
+  '/einstellungen/projekte': ['Einstellungen', 'Projekte für die Zeiterfassung'],
+  '/einstellungen/feiertage': ['Einstellungen', 'Gesetzliche Feiertage je Bundesland und betriebliche freie Tage'],
+  '/einstellungen/office365': ['Einstellungen', 'Abwesenheiten in den Office-365-Kalender schreiben'],
+  '/einstellungen/allgemein': ['Einstellungen', 'Firma, Sperren und Krankmeldung (AU)'],
   '/konto': ['Mein Konto', 'Passwort ändern'],
 };
 
@@ -94,18 +93,10 @@ export function App() {
         { to: '/genehmigungen', label: 'Anträge', icon: CircleCheckBig, badge: (pending.data?.length ?? 0) + (sickTodo.data?.length ?? 0) },
         { to: '/team', label: 'Team', icon: UsersRound },
         { to: '/kontrolle', label: 'Kontrolle', icon: ShieldCheck },
-        { to: '/berichte', label: 'Berichte', icon: BarChart3 },
       ]
     : [];
-  const settings: NavItem[] = isPriv(user)
-    ? [
-        { to: '/einstellungen/mitarbeiter', label: 'Mitarbeiter', icon: Users },
-        { to: '/einstellungen/projekte', label: 'Projekte', icon: FolderKanban },
-        { to: '/einstellungen/feiertage', label: 'Feiertage', icon: CalendarDays },
-        { to: '/einstellungen/allgemein', label: 'Allgemein & Sperren', icon: Settings },
-        { to: '/einstellungen/office365', label: 'Office 365', icon: Cloud },
-      ]
-    : [];
+  // Administration: genau ein Einstieg, alles Weitere sind Unterseiten
+  const settings: NavItem[] = isPriv(user) ? [{ to: '/einstellungen', label: 'Einstellungen', icon: Settings }] : [];
   const link = (n: NavItem) => (
     <NavLink key={n.to} to={n.to} className="nav-item">
       <n.icon size={19} />
@@ -155,12 +146,12 @@ export function App() {
             <Route path="/urlaub" element={<Navigate to="/abwesenheiten" replace />} />
             {isPriv(user) && <Route path="/genehmigungen" element={<ApprovalsPage />} />}
             {isPriv(user) && <Route path="/team" element={<TeamPage />} />}
+            {isPriv(user) && <Route path="/team/verwaltung" element={<UsersAdmin me={user} />} />}
             {isPriv(user) && <Route path="/team/:id" element={<EmployeePage />} />}
             {isPriv(user) && <Route path="/kontrolle" element={<ControlPage />} />}
-            {isPriv(user) && <Route path="/berichte" element={<ReportsPage me={user} />} />}
-            {isPriv(user) && <Route path="/einstellungen" element={<Navigate to="/einstellungen/mitarbeiter" replace />} />}
-            {isPriv(user) && <Route path="/einstellungen/:tab" element={<SettingsRoute me={user} />} />}
-            <Route path="/admin" element={<Navigate to="/einstellungen/mitarbeiter" replace />} />
+            {isPriv(user) && <Route path="/einstellungen/*" element={<AdminPage />} />}
+            <Route path="/einstellungen/mitarbeiter" element={<Navigate to="/team/verwaltung" replace />} />
+            <Route path="/admin" element={<Navigate to="/einstellungen" replace />} />
             <Route path="/konto" element={<AccountPage />} />
             <Route path="*" element={<Navigate to="/start" replace />} />
           </Routes>
@@ -169,13 +160,6 @@ export function App() {
       </div>
     </div>
   );
-}
-
-const tabs: Record<string, AdminTab> = { mitarbeiter: 'users', projekte: 'projects', feiertage: 'holidays', allgemein: 'settings', office365: 'm365' };
-function SettingsRoute({ me }: { me: Me }) {
-  const { tab } = useParams();
-  const t = tab ? tabs[tab] : undefined;
-  return t ? <AdminPage me={me} tab={t} /> : <Navigate to="/einstellungen/mitarbeiter" replace />;
 }
 
 /** Hell/Dunkel/System – wird pro Benutzer in der Datenbank gespeichert (nicht im Cookie) */

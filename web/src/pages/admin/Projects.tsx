@@ -29,7 +29,7 @@ export function Projects() {
     <>
       <Card title="Neues Projekt">
         <p className="muted" style={{ marginTop: 0 }}>Projekte sind optional. Bei jeder Zeit kann man ein Projekt wählen – Standard ist immer „Kein Projekt“.</p>
-        <p className="muted small" style={{ display: 'flex', gap: '0.5rem' }}><Info size={16} style={{ flex: 'none', marginTop: 2 }} /><span><strong>Archiviert</strong> = nicht mehr buchbar, bleibt aber bei alten Zeiten erhalten. <strong>Gelöscht</strong> = Projekt ist komplett weg; bereits gebuchte Zeiten bleiben, erscheinen in Berichten aber als „Name (gelöscht)“.</span></p>
+        <p className="muted small" style={{ display: 'flex', gap: '0.5rem' }}><Info size={16} style={{ flex: 'none', marginTop: 2 }} /><span><strong>Archiviert</strong> = nicht mehr buchbar, bleibt aber bei alten Zeiten erhalten. <strong>Gelöscht</strong> = Projekt ist komplett weg; bereits gebuchte Zeiten bleiben, erscheinen in Auswertungen aber als „Name (gelöscht)“.</span></p>
         <form className="row wrap" style={{ marginBottom: 0 }} onSubmit={(e) => { const f = formData(e); add.mutate(f.name!); e.currentTarget.reset(); }}>
           <input name="name" placeholder="Projektname" required maxLength={120} className="grow" />
           <button className="btn primary"><Plus size={16} /> Projekt anlegen</button>
@@ -62,7 +62,7 @@ export function Projects() {
         <ConfirmDialog title={`Projekt „${toDelete.name}“ löschen?`} confirmLabel="Endgültig löschen" pending={remove.isPending} error={remove.error} onConfirm={() => remove.mutate(toDelete.id)} onCancel={() => setToDelete(null)}>
           <p>Das Projekt wird <strong>endgültig gelöscht</strong>. Es ist danach nirgends mehr auswählbar und auch nicht archiviert.</p>
           {toDelete.entryCount
-            ? <p><strong>{toDelete.entryCount} bereits gebuchte {toDelete.entryCount === 1 ? 'Zeit bleibt' : 'Zeiten bleiben'} erhalten</strong> – die Stunden ändern sich nicht. In Berichten erscheinen sie weiter als <strong>„{toDelete.name} (gelöscht)“</strong>.</p>
+            ? <p><strong>{toDelete.entryCount} bereits gebuchte {toDelete.entryCount === 1 ? 'Zeit bleibt' : 'Zeiten bleiben'} erhalten</strong> – die Stunden ändern sich nicht. In Auswertungen erscheinen sie weiter als <strong>„{toDelete.name} (gelöscht)“</strong>.</p>
             : <p>Auf dieses Projekt wurde noch nichts gebucht.</p>}
           <p className="muted small">Wenn du es nur nicht mehr buchen möchtest, ist <strong>Archivieren</strong> die sanftere Wahl.</p>
         </ConfirmDialog>

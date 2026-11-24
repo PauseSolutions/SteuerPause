@@ -3,6 +3,7 @@ import { Pencil, Plus, Trash2, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { api, DEFAULT_WORKDAYS, hoursLabel, isPartTime, parseWorkdays, workdaysLabel, localISODate, roleLabel, type Balance, type Entitlement, type Me, type Role, type Schedule, type Settings, type User } from '../../api';
+import { TeamTabs } from '../Team';
 import { Card, DateField, Field, SaveBar, formData, post, useApiMutation } from '../../ui';
 
 import { initials, StateSelect, WorkdayChips, type StateInfo } from './shared';
@@ -18,6 +19,7 @@ export function Users({ me }: { me: Me }) {
 
   return (
     <>
+      <TeamTabs />
       <Card
         title={`Mitarbeiter (${users.data?.length ?? 0})`}
         actions={<button className="btn primary" onClick={() => setEditId('new')}><UserPlus size={16} /> Neuer Mitarbeiter</button>}

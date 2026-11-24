@@ -2,18 +2,24 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, CalendarPlus, ChevronLeft, ChevronRight, MapPin, Pencil, ShieldAlert, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
+import { UserCog, UsersRound } from 'lucide-react';
 import {
   absenceBadge, api, dateDE, hm, hoursLabel, isPartTime, workdaysLabel, hrs, issueLabel, localISODate, monthDE, netHours, roleLabel, signed, typeLabel,
   type Absence, type Balance, type ComplianceIssue, type Entitlement, type Entry, type IssueCode, type Overtime, type Schedule, type SickTodo, type TeamOverview, type User,
 } from '../api';
 import { ComplianceList } from '../components/ComplianceList';
-import { Card, ErrorMsg, post, useApiMutation } from '../ui';
+import { Card, ErrorMsg, post, SubNav, useApiMutation } from '../ui';
 import { YearPicker } from './Absences';
 
 const initials = (n: string) => n.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
 const num = (n: number) => n.toLocaleString('de-DE', { maximumFractionDigits: 1 });
 const range = (a: string, b: string) => (a === b ? dateDE(a) : `${dateDE(a)} – ${dateDE(b)}`);
 const time = (iso: string) => new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+
+/** Reiter der Teamleitung → Team: Übersicht und Verwaltung der Mitarbeiter */
+export function TeamTabs() {
+  return <SubNav label="Team" items={[{ to: '/team', label: 'Übersicht', icon: UsersRound, end: true }, { to: '/team/verwaltung', label: 'Mitarbeiter verwalten', icon: UserCog }]} />;
+}
 
 /* ====================== Team: Übersicht aller Mitarbeiter ====================== */
 export function TeamPage() {
@@ -24,6 +30,7 @@ export function TeamPage() {
 
   return (
     <>
+      <TeamTabs />
       <p className="muted" style={{ marginTop: 0 }}>Ein Klick auf einen Mitarbeiter öffnet die persönliche Seite mit allen Informationen: Stammdaten, Urlaub, Zeiten, Abwesenheiten und Überstunden.</p>
       <div className="team-grid">
         {list.map((u) => {
@@ -109,7 +116,7 @@ export function EmployeePage() {
           </div>
           <div className="row" style={{ marginLeft: 'auto', flexWrap: 'wrap' }}>
             <Link className="btn" to={`/abwesenheiten?for=${id}`}><CalendarPlus size={16} /> Abwesenheit eintragen</Link>
-            <Link className="btn" to={`/einstellungen/mitarbeiter?edit=${id}`}><Pencil size={16} /> Stammdaten bearbeiten</Link>
+            <Link className="btn" to={`/team/verwaltung?edit=${id}`}><Pencil size={16} /> Stammdaten bearbeiten</Link>
           </div>
         </div>
       </div>

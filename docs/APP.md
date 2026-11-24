@@ -9,7 +9,7 @@ Dieses Dokument beschreibt, **was die Web-App kann, wie sie aufgebaut ist und wi
 - **Zeiten erfassen** (Beginn/Ende + Pausen, optional Projekt) in einem Kalender mit Drag & Drop.
 - **Abwesenheiten:** Urlaub beantragen, Krankmeldung, Sonstiges – mit Genehmigung, Urlaubskonto, Feiertagen je Bundesland.
 - **Überstundenkonto** mit Sollzeit-Verlauf.
-- **Teamleitung:** Anträge bearbeiten, ärztliche Bescheinigungen (AU) bestätigen, Mitarbeiter-Seiten, Kontrolle (Überstunden, Resturlaub, Verstöße gegen das Arbeitszeitgesetz), Berichte, Sperren.
+- **Teamleitung:** Anträge bearbeiten, ärztliche Bescheinigungen (AU) bestätigen, Mitarbeiter-Seiten, Kontrolle (Überstunden, Resturlaub, Verstöße gegen das Arbeitszeitgesetz), Mitarbeiter verwalten, Einstellungen (Sperren u. a.).
 - **Keine Kunden, keine Stundensätze, keine Abrechnung** – Projekte sind optional.
 - Optional: Abgleich der Abwesenheiten mit einem gemeinsamen **Office-365-Kalender**.
 - Sprache: **Deutsch** (de-DE), Datumsformat `TT.MM.JJJJ`, Zeiten 24-Stunden, Zahlen mit Komma (`7,50`).
@@ -31,14 +31,9 @@ Mobil (< ca. 900 px): Seitenleiste wird zum **Hamburger-Menü von rechts** (Schu
 | | Zeiterfassung | `/zeit` | alle | Wochenkalender, Zeiten erfassen/ändern |
 | | Abwesenheiten | `/abwesenheiten` | alle | Urlaubskonto, Urlaub/Krank/Sonstiges eintragen, eigene Liste |
 | Teamleitung | Anträge | `/genehmigungen` | Chef | offene Anträge, AU ausstehend, Zurücknehmen genehmigter Abwesenheiten (Zähler-Badge im Menü) |
-| | Team | `/team` und `/team/:id` | Chef | alle Mitarbeiter, persönliche Mitarbeiterseite |
+| | Team | `/team`, `/team/verwaltung`, `/team/:id` | Chef | Reiter *Übersicht* (alle Mitarbeiter, persönliche Seite) und *Mitarbeiter verwalten* (Benutzer, Sollzeit, Arbeitstage, Urlaubsanspruch) |
 | | Kontrolle | `/kontrolle` | Chef | Überstunden, Resturlaub, Hinweise, Verstöße |
-| | Berichte | `/berichte` | Chef | Stundenauswertung, CSV, Überstundenkonto |
-| Administration | Mitarbeiter | `/einstellungen/mitarbeiter` | Chef | Benutzer, Sollzeit, Urlaubsanspruch |
-| | Projekte | `/einstellungen/projekte` | Chef | Projekte pflegen |
-| | Feiertage | `/einstellungen/feiertage` | Chef | Feiertage je Bundesland, betriebliche freie Tage |
-| | Allgemein & Sperren | `/einstellungen/allgemein` | Chef | Firma, Bundesland, Sperren, AU-Schwelle |
-| | Office 365 | `/einstellungen/office365` | Chef | Kalender-Anbindung |
+| Administration | Einstellungen | `/einstellungen/…` | Chef | genau ein Menüpunkt mit vier Reitern: *Allgemein & Sperren* (`/allgemein`: Firma, Bundesland, Sperren, AU-Schwelle), *Office 365* (`/office365`), *Feiertage* (`/feiertage`), *Projekte* (`/projekte`) |
 | Benutzer | Mein Konto | `/konto` | alle | Passwort ändern |
 | Rechtliches | Impressum, Datenschutz | `/impressum`, `/datenschutz` | öffentlich (ohne Login) | – |
 
@@ -58,11 +53,9 @@ Zweigeteilt: links dunkelroter Willkommensbereich mit Logo und drei Vorteilen, r
 - **Begrüßung** („Guten Morgen/Tag/Abend, Eva!“) mit „Heute 8:15 h erfasst · diese Woche 16:15 von 32 h“ und Button **Zeit erfassen**.
 - **Vier Kacheln:** *Heute* (Stunden), *Diese Woche · Soll* (Stunden + Fortschrittsbalken), *Überstundenkonto* (rot bei Minus, grün bei Plus), *Resturlaub <Jahr>* (Tage).
 - **Team: wer ist wann da?** – Monatstabelle, eine Zeile pro Kollege, eine Spalte pro Tag. Farben: Urlaub **grün**, beantragt **grün schraffiert**, krank/abwesend **rot** (Mitarbeiter sehen für Kollegen nur „abwesend“), Feiertag **gelb**, Wochenende grau, **freier Wochentag (Teilzeit) grau schraffiert**, heute roter Rahmen. Chef sieht zusätzlich ein rotes **„!“** bei „AU ausstehend“. Monat blättern mit Pfeilen.
-- **Diese Woche:** Balkendiagramm je Wochentag mit gestrichelter Linie = Tagessoll (Wochenstunden ÷ Arbeitstage; bei Monatskontingent ohne Linie). Freie Wochentage (Teilzeit) sind schraffiert und mit „frei“ beschriftet.
-- **Meine Anträge:** Chips *offen / genehmigt / abgelehnt / n krank gemeldet* und die aktuellen Anträge mit Status-Badge; bei Ablehnung die Begründung.
 - **Meine Zeiten prüfen:** Hinweise zu den letzten 30 Tagen nach Arbeitszeitgesetz (oder „Keine Auffälligkeiten“).
 - **Heute abwesend:** Wer heute fehlt (Badge „Urlaub“ grün / „Abwesend“ rot; Chef sieht „Krank“).
-- **Nur Chef:** *Zu erledigen* (AU ausstehend + offene Anträge, Link zu „Anträge“) und *Nächste Feiertage*.
+- **Teamkalender „wer ist wann da?“** (groß, mit Buchstaben U/K/A/F in den Feldern und einer Zeile „Anwesend“ mit der Personenzahl je Tag) sowie *Meine Zeiten prüfen* und *Heute abwesend*.
 
 ![Übersicht Mitarbeiter](screenshots/40-ma-uebersicht.png)
 **API:** `GET /time/entries` (Woche/Tag), `GET /reports/overtime`, `GET /absences/balance`, `GET /absences/team`, `GET /absences?year=`, `GET /compliance`, `GET /holidays`, Chef: `GET /absences?all=true&status=pending`, `GET /absences/sick-notes`.
@@ -126,12 +119,8 @@ Karten in dieser Reihenfolge: **AU ausstehend (n)** (je Person: Zeitraum, Kalend
 ![Kontrolle](screenshots/22-kontrolle.png)
 Vier Kennzahlen (Zeitverstöße 90 Tage, Mitarbeiter mit Auffälligkeiten, AU ausstehend, Mitarbeiter im Minus) · Tabelle **Mitarbeiter im Überblick** (Überstundenkonto, Monatssalden der letzten 6 Monate als farbige Chips, Resturlaub zum Jahresende, Hinweis-Badges; Name verlinkt zur Mitarbeiterseite) · Liste **Zeiteinträge prüfen – Arbeitszeitgesetz** mit Zeitraumwahl (30 Tage / 90 Tage / 12 Monate). **API:** `GET /overview/team`, `GET /compliance`.
 
-### 3.8 Berichte (Chef)  (`23-berichte.png`)
-![Berichte](screenshots/23-berichte.png)
-Filterleiste: **von/bis**, Gruppierung (**nach Projekt / Mitarbeiter / Tag**), Projektfilter (inkl. „Ohne Projekt“, „Gelöschte Projekte“), Mitarbeiterfilter, Button **CSV-Export**. Darunter Kennzahlen (Stunden, Anzahl Gruppen) und Tabelle mit Balken-Anteil; Projekte erscheinen als „Name (archiviert)“/„Name (gelöscht)“. Darunter das **Überstundenkonto** der gewählten Person (Kontostand, Anfangssaldo, Monatstabelle mit Soll/Ist/Saldo). **API:** `GET /reports/summary`, `GET /reports/csv`, `GET /reports/overtime`, `GET /projects`, `GET /users`.
-
-### 3.9 Administration (Chef)
-- **Mitarbeiter** (`24-admin-mitarbeiter.png`, `25-admin-mitarbeiter-bearbeiten.png`): Liste (Avatar, Name, E-Mail, Rolle, „inaktiv“, Bundesland, Sollzeit, **Bearbeiten**), **Neuer Mitarbeiter**. Das **Formular** speichert **alles auf einmal** (Stammdaten, Sollzeit-Verlauf, Urlaubsansprüche) mit einer Speicherleiste („Ungespeicherte Änderungen“ – *Verwerfen* / *Speichern*): Name, E-Mail, Rolle, **Bundesland** (erste Option „Wie die Firma (…)“), Eintrittsdatum, Anfangssaldo Überstunden, Passwort (min. 10), **Sollzeit** je Gültigkeitsdatum als „pro Woche“ oder „pro Monat“ (mehrere Zeilen = Verlauf) **mit Arbeitstagen Mo–So** (Chips; Standard Mo–Fr; mindestens ein Tag), **Urlaubstage je Jahr** inkl. Übertrag, „Aktiv“-Schalter (nicht bei sich selbst). **API:** `GET/POST/PATCH /users`, `GET /users/{id}/schedules`, `GET /users/{id}/entitlements`, `GET /states`.
+### 3.9 Einstellungen und Mitarbeiter-Verwaltung (Chef)
+- **Mitarbeiter verwalten** (unter *Team*, Reiter „Mitarbeiter verwalten“, `/team/verwaltung`; `24-admin-mitarbeiter.png`, `25-admin-mitarbeiter-bearbeiten.png`): Liste (Avatar, Name, E-Mail, Rolle, „inaktiv“, Bundesland, Sollzeit, **Bearbeiten**), **Neuer Mitarbeiter**. Das **Formular** speichert **alles auf einmal** (Stammdaten, Sollzeit-Verlauf, Urlaubsansprüche) mit einer Speicherleiste („Ungespeicherte Änderungen“ – *Verwerfen* / *Speichern*): Name, E-Mail, Rolle, **Bundesland** (erste Option „Wie die Firma (…)“), Eintrittsdatum, Anfangssaldo Überstunden, Passwort (min. 10), **Sollzeit** je Gültigkeitsdatum als „pro Woche“ oder „pro Monat“ (mehrere Zeilen = Verlauf) **mit Arbeitstagen Mo–So** (Chips; Standard Mo–Fr; mindestens ein Tag), **Urlaubstage je Jahr** inkl. Übertrag, „Aktiv“-Schalter (nicht bei sich selbst). **API:** `GET/POST/PATCH /users`, `GET /users/{id}/schedules`, `GET /users/{id}/entitlements`, `GET /states`.
 - **Projekte** (`26-admin-projekte.png`): Liste mit Umbenennen, Archivieren (Schalter), **Löschen** (Rückfrage: „n Zeiten bleiben erhalten als ‚Name (gelöscht)‘“), neues Projekt; ein Speichern für alle Änderungen. **API:** `GET/POST /projects`, `PUT /projects`, `DELETE /projects/{id}`.
 - **Feiertage** (`27-admin-feiertage.png`): Bundesland + Jahr wählen → gesetzliche Feiertage; **betriebliche freie Tage** hinzufügen/löschen. **API:** `GET /holidays`, `POST/DELETE /holidays/company`, `GET /states`.
 - **Allgemein & Sperren** (`28-admin-allgemein-sperren.png`): Firmenname, **Bundesland der Firma** (Standard für alle), **Zeiträume sperren** (Rückwirkungsgrenze „höchstens n Tage“, fest gesperrt bis Datum, „Chef darf trotzdem bearbeiten“), **Krankmeldung** (AU ab n Kalendertagen). Ein Speichern. **API:** `GET/PUT /settings`.
@@ -193,7 +182,7 @@ Manche Mitarbeiter arbeiten nur bestimmte Wochentage (Beispiel: nur **Di–Fr**)
 - **Soll/Überstunden:** `Wochenstunden ÷ Arbeitstage` je Arbeitstag; an freien Wochentagen kein Soll → **Arbeit dort = Plusstunden**. Beim Erfassen an einem freien Tag zeigt der Dialog einen Hinweis.
 - **Feiertage** auf einen freien Wochentag (z. B. Ostermontag bei Di–Fr) verbrauchen nichts und werden im Preview nicht aufgeführt.
 - **Krankheitsphasen** (AU-Berechnung) laufen über freie Wochentage hinweg zusammen (Fr krank, Mo frei, Di krank = eine Krankheit).
-- **Anzeige:** Im Teamkalender sind freie Wochentage **grau schraffiert** („arbeitet nicht (Teilzeit)“, keine Abwesenheit, nicht rot); in der Wochenansicht der Zeiterfassung ebenso hinterlegt; im Bereichs-Kalender der Abwesenheiten ausgegraut; auf der Übersicht zeigt „Diese Woche“ den freien Tag als „frei“ und das Tagessoll nach Arbeitstagen.
+- **Anzeige:** Im Teamkalender sind freie Wochentage **grau schraffiert** („arbeitet nicht (Teilzeit)“, keine Abwesenheit, nicht rot); in der Wochenansicht der Zeiterfassung ebenso hinterlegt; im Bereichs-Kalender der Abwesenheiten ausgegraut; im Teamkalender der Übersicht erscheinen sie ebenso als „arbeitet nicht“.
 - **API:** `workdays` in `POST/PATCH /users`, `GET/PUT /users/{id}/schedules…`, `GET /users` (aktuell), `GET /users/workdays` (alle, für Kalender), `GET /absences/preview` (`workdays`, `workdaysLabel`).
 
 ![Teilzeit anlegen](screenshots/60-teilzeit-neuer-mitarbeiter.png)
