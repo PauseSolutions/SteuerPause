@@ -65,4 +65,3 @@ table.cal td.cnt.low { color: var(--danger); font-weight: 800; }
 .subnav-item.active { background: var(--surface); color: var(--primary); box-shadow: 0 1px 4px rgb(0 0 0 / 0.14); }
 .subnav-item:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 @media (max-width: 640px) { .subnav { width: 100%; } .subnav-item { flex: 1 1 auto; justify-content: center; padding: 0.55rem 0.7rem; } }
-.team-card.inactive { opacity: 0.65; }

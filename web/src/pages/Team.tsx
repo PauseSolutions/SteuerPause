@@ -29,7 +29,7 @@ export function TeamPage({ me }: { me: Me }) {
     <>
       <div className="row wrap" style={{ marginBottom: '1rem', justifyContent: 'space-between' }}>
         <p className="muted" style={{ margin: 0 }}>Ein Klick auf einen Mitarbeiter öffnet die persönliche Seite mit allen Informationen: Überblick, Zeiten, Abwesenheiten, Überstunden und Stammdaten.</p>
-        <div className="row">
+        <div className="row" style={{ marginLeft: 'auto' }}>
           <Link className="btn" to="/team/archiv"><Archive size={16} /> Archivierte{archivedCount ? ` (${archivedCount})` : ''}</Link>
           <button type="button" className="btn primary" onClick={() => setCreating(true)}><UserPlus size={16} /> Neuer Mitarbeiter</button>
         </div>
@@ -40,7 +40,7 @@ export function TeamPage({ me }: { me: Me }) {
           const full = byId.get(u.id);
           const bad = u.sickNotesMissing + u.issueCount;
           return (
-            <Link key={u.id} to={`/team/${u.id}`} className={`team-card ${full && !full.active ? 'inactive' : ''}`}>
+            <Link key={u.id} to={`/team/${u.id}`} className="team-card">
               <div className="team-card-head">
                 <span className="avatar lg">{initials(u.name)}</span>
                 <div className="who">
