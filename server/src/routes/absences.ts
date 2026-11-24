@@ -27,6 +27,15 @@ const cols = {
   createdAt: absences.createdAt,
 };
 
+/** Anträge einer Person nacheinander prüfen und speichern (verhindert Überbuchung bei gleichzeitigem Absenden) */
+const locks = new Map<string, Promise<unknown>>();
+function withUserLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const run = (locks.get(key) ?? Promise.resolve()).catch(() => {}).then(fn);
+  locks.set(key, run);
+  void run.finally(() => { if (locks.get(key) === run) locks.delete(key); }).catch(() => {});
+  return run;
+}
+
 const yearOf = (d: string) => Number(d.slice(0, 4));
 
 export function absenceRoutes(db: Db) {
@@ -158,6 +167,7 @@ export function absenceRoutes(db: Db) {
         })
         .parse(req.body);
       const uid = body.userId ?? me.id;
+      return withUserLock(uid, async () => {
       // Bei „Sonstiges“ ist eine Begründung Pflicht (damit nachvollziehbar ist, warum jemand abwesend ist)
       body.note = body.note?.trim() || null;
       if (body.type === 'other' && (body.note?.length ?? 0) < 3) throw new HttpError(400, 'Für „Sonstiges“ ist eine Begründung erforderlich.');
@@ -196,6 +206,7 @@ export function absenceRoutes(db: Db) {
         .returning();
       queueAbsenceSync(db, a!.id); // Office-365-Kalender (nur wenn aktiviert; blockiert nicht)
       return reply.code(201).send(a);
+      });
     });
 
     app.post('/absences/:id/decision', { preHandler: requireRole('chef') }, async (req) => {

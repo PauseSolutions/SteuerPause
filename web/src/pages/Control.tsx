@@ -9,7 +9,7 @@ const signed = (n: number) => `${n > 0 ? '+' : ''}${n.toLocaleString('de-DE', { 
 const num = (n: number) => n.toLocaleString('de-DE', { maximumFractionDigits: 1 });
 const shortMonth = (ym: string) => monthDE(ym).split(' ')[0]!.slice(0, 3);
 
-/** Chef-Kontrolle: Überstunden, Resturlaub, fehlende Krankschreibungen und Zeitverstöße aller Mitarbeiter */
+/** Chef-Kontrolle: Überstunden, Resturlaub, ausstehende AUs und Zeitverstöße aller Mitarbeiter */
 export function ControlPage() {
   const q = useQuery({ queryKey: ['overview'], queryFn: () => api<TeamOverview>('/overview/team?months=6') });
   const [days, setDays] = useState(90);
@@ -24,7 +24,7 @@ export function ControlPage() {
       <div className="kpis">
         <div className="kpi"><div className="muted small">Zeitverstöße (90 Tage)</div><div className={`big ${total ? 'neg' : 'pos'}`}>{total}</div></div>
         <div className="kpi"><div className="muted small">Mitarbeiter mit Auffälligkeiten</div><div className={`big ${withIssues ? 'neg' : 'pos'}`}>{withIssues}</div></div>
-        <div className="kpi"><div className="muted small">Krankschreibung fehlt</div><div className={`big ${missing ? 'neg' : 'pos'}`}>{missing}</div></div>
+        <div className="kpi"><div className="muted small">AU ausstehend</div><div className={`big ${missing ? 'neg' : 'pos'}`}>{missing}</div></div>
         <div className="kpi"><div className="muted small">Mitarbeiter im Minus</div><div className={`big ${minus ? 'neg' : ''}`}>{minus}</div></div>
       </div>
 
@@ -64,7 +64,7 @@ export function ControlPage() {
                     </td>
                     <td>
                       <div className="row wrap" style={{ gap: '0.3rem' }}>
-                        {u.sickNotesMissing > 0 && <span className="badge rejected"><ShieldAlert size={12} /> Krankschreibung fehlt{u.sickNotesMissing > 1 ? ` (${u.sickNotesMissing})` : ''}</span>}
+                        {u.sickNotesMissing > 0 && <span className="badge rejected"><ShieldAlert size={12} /> AU ausstehend{u.sickNotesMissing > 1 ? ` (${u.sickNotesMissing})` : ''}</span>}
                         {(Object.entries(u.issuesByCode) as [IssueCode, number][]).map(([c, n]) => <span key={c} className="badge rejected"><TriangleAlert size={12} /> {issueLabel[c]} ({n})</span>)}
                         {u.sickNotesMissing === 0 && u.issueCount === 0 && <span className="badge approved">in Ordnung</span>}
                       </div>

@@ -44,22 +44,22 @@ export function ApprovalsPage() {
   return (
     <>
       {!!sick.data?.length && (
-        <Card title={`Krankschreibung ausstehend (${sick.data.length})`}>
-          <p className="muted" style={{ marginTop: 0 }}>Diese Krankmeldungen dauern länger als erlaubt ohne ärztliche Bescheinigung. Sobald die Krankschreibung vorliegt, bestätige den Eingang.</p>
+        <Card title={`AU ausstehend (${sick.data.length})`}>
+          <p className="muted" style={{ marginTop: 0 }}>Diese Mitarbeiter sind länger krank gemeldet, als es ohne ärztliche Bescheinigung (AU = Arbeitsunfähigkeitsbescheinigung) erlaubt ist. Sobald die AU vorliegt, bestätige den Eingang – dann steht dort „AU bestätigt“.</p>
           <div className="approvals">
             {sick.data.map((t) => (
               <div key={t.absenceId} className="approval sick">
                 <span className="avatar lg">{initials(t.userName)}</span>
                 <div>
-                  <strong>{t.userName}</strong> <span className="badge rejected"><Thermometer size={13} /> Krank</span>
+                  <strong>{t.userName}</strong> <span className="badge rejected"><Thermometer size={13} /> Krank gemeldet</span>
                   <div className="approval-meta">
                     <span><Calendar size={14} /> {dateDE(t.start)} – {dateDE(t.end)}</span>
                     <span><strong>{t.calendarDays} Kalendertage</strong></span>
-                    <span className="neg"><ShieldAlert size={14} /> Krankschreibung nötig ab dem {(t.afterDays ?? 0) + 1}. Tag</span>
+                    <span className="neg"><ShieldAlert size={14} /> AU nötig ab dem {(t.afterDays ?? 0) + 1}. Krankheitstag</span>
                   </div>
                 </div>
                 <div className="approval-actions">
-                  <button className="btn success" disabled={confirmNote.isPending} onClick={() => confirmNote.mutate(t.absenceId)}><ShieldCheck size={16} /> Krankschreibung liegt vor</button>
+                  <button className="btn success" disabled={confirmNote.isPending} onClick={() => confirmNote.mutate(t.absenceId)}><ShieldCheck size={16} /> AU bestätigen</button>
                 </div>
               </div>
             ))}

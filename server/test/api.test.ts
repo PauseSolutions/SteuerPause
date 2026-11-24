@@ -848,3 +848,14 @@ describe('Robustheit', () => {
     expect((await app.inject({ url: `/api/absences/balance?year=2028&userId=${id}`, headers: chef })).json().taken).toBe(3);
   });
 });
+
+describe('Gleichzeitige Anträge', () => {
+  it('zwei gleichzeitige Urlaubsanträge überbuchen das Kontingent nicht', async () => {
+    const chef = (await login('admin@t.de')).headers;
+    const u = (await app.inject({ method: 'POST', url: '/api/users', headers: chef, payload: { email: 'race@t.de', name: 'Race', role: 'ma', state: null, employmentStart: '2026-01-05', weeklyHours: 40, password: 'passwort-12345', vacationDays: 5 } })).json();
+    await app.inject({ method: 'PUT', url: `/api/users/${u.id}/entitlements/2029`, headers: chef, payload: { days: 3 } });
+    const mk = (s: string) => app.inject({ method: 'POST', url: '/api/absences', headers: chef, payload: { userId: u.id, type: 'vacation', startDate: s, endDate: s } });
+    const res = await Promise.all(['2029-05-14', '2029-05-15', '2029-05-16', '2029-05-17', '2029-05-18'].map(mk));
+    expect(res.filter((r) => r.statusCode === 201)).toHaveLength(3); // Kontingent 3
+  });
+});

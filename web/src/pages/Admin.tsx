@@ -389,12 +389,12 @@ function SettingsForm({ st }: { st: Settings }) {
         <div className="settings-block">
           <label className="switch">
             <input type="checkbox" checked={d.sickOn} onChange={(e) => upd({ sickOn: e.target.checked })} />
-            <span>Ärztliche Krankschreibung ab einer bestimmten Dauer verlangen<small>Mitarbeiter melden sich krank (rot für alle sichtbar). Dauert es länger, sieht der Chef, dass eine Krankschreibung nötig ist, und bestätigt den Eingang.</small></span>
+            <span>Ärztliche Bescheinigung (AU) ab einer bestimmten Dauer verlangen<small>Mitarbeiter melden sich selbst krank – das braucht keine Genehmigung. Dauert es länger, steht dort „AU ausstehend“, bis du den Eingang bestätigst („AU bestätigt“).</small></span>
           </label>
-          <Field label="Krankschreibung nötig, wenn länger als … Kalendertage">
+          <Field label="AU nötig, wenn länger als … Kalendertage">
             <input type="number" min={1} max={30} required={d.sickOn} value={d.sickDays} disabled={!d.sickOn} onChange={(e) => upd({ sickDays: e.target.value })} style={{ width: 120 }} />
           </Field>
-          <p className="muted small">Beispiel „3“: Ab dem 4. Krankheitstag ist eine Krankschreibung nötig. Zusammenhängende Meldungen (auch über Wochenenden/Feiertage hinweg) zählen als eine Krankheit.</p>
+          <p className="muted small">Beispiel „3“: Ab dem 4. Krankheitstag ist eine AU nötig. Zusammenhängende Meldungen (auch über Wochenenden/Feiertage hinweg) zählen als eine Krankheit.</p>
         </div>
       </Card>
 
@@ -461,7 +461,7 @@ function M365Form({ st, msg, setMsg }: { st: M365Status; msg: Msg; setMsg: (m: M
               <input type="checkbox" checked={d.enabled} onChange={(e) => upd({ enabled: e.target.checked })} />
               <span>Abwesenheiten automatisch in einen Office-365-Kalender schreiben<small>Als ganztägige Termine mit Status „Abwesend“, z. B. in einen Shared-Kalender. Änderungen und Stornos werden nachgeführt.</small></span>
             </label>
-            <p className="muted small" style={{ display: 'flex', gap: '0.5rem' }}><Info size={16} style={{ flex: 'none', marginTop: 2 }} /><span>Im Kalender stehen <strong>genehmigte</strong> Abwesenheiten (Krankmeldungen sofort). <strong>Urlaub</strong> heißt „Name – Urlaub“, <strong>Krank und Sonstiges</strong> heißen neutral „Name – abwesend“. Notizen und Begründungen werden nie übertragen.</span></p>
+            <p className="muted small" style={{ display: 'flex', gap: '0.5rem' }}><Info size={16} style={{ flex: 'none', marginTop: 2 }} /><span>Im Kalender stehen <strong>genehmigte</strong> Abwesenheiten (Krankmeldungen sofort, ohne Genehmigung). <strong>Urlaub</strong> heißt „Name – Urlaub“, <strong>Krank und Sonstiges</strong> heißen neutral „Name – abwesend“. Notizen und Begründungen werden nie übertragen.</span></p>
           </div>
           <div className="form two">
             <Field label="Verzeichnis-ID (Tenant)"><input value={d.tenantId} onChange={(e) => upd({ tenantId: e.target.value })} placeholder="00000000-0000-0000-0000-000000000000" autoComplete="off" spellCheck={false} /></Field>

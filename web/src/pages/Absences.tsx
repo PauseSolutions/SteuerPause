@@ -3,7 +3,7 @@ import { CalendarOff, ChevronLeft, ChevronRight, Info, Palmtree, Send, ShieldAle
 import { useEffect, useMemo, useState } from 'react';
 import { DayPicker } from 'react-day-picker';
 import { de } from 'react-day-picker/locale';
-import { api, dateDE, dateTimeDE, localISODate, statusLabel, typeLabel, type Absence, type AbsenceType, type Balance, type Holiday, type Me, type Settings, type User } from '../api';
+import { absenceBadge, api, dateDE, dateTimeDE, localISODate, typeLabel, type Absence, type AbsenceType, type Balance, type Holiday, type Me, type Settings, type User } from '../api';
 import { Card, DateField, ErrorMsg, isoToDE, post, useApiMutation } from '../ui';
 
 const dayNames = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
@@ -146,14 +146,14 @@ export function AbsencesPage({ me }: { me: Me }) {
             {crossYear && <div className="sum-note neg"><TriangleAlert size={16} /><span>Anträge dürfen nicht über den Jahreswechsel gehen – bitte in zwei Anträge teilen.</span></div>}
             {type === 'sick' && (
               <div className="sum-note"><Info size={16} /><span>
-                Krankmeldungen werden sofort eingetragen und sind für alle sichtbar.
-                {sickAfter !== null && <> Dauert die Krankheit <strong>länger als {sickAfter} {sickAfter === 1 ? 'Tag' : 'Tage'}</strong> (Kalendertage, auch zusammenhängende Meldungen), brauchst du eine ärztliche Krankschreibung. Der Chef bestätigt den Eingang.</>}
+                Eine Krankmeldung wird sofort eingetragen – du bist damit <strong>krank gemeldet</strong>. Sie muss nicht genehmigt werden; im Teamkalender sehen Kollegen nur „abwesend“.
+                {sickAfter !== null && <> Dauert die Krankheit <strong>länger als {sickAfter} {sickAfter === 1 ? 'Tag' : 'Tage'}</strong> (Kalendertage, auch zusammenhängende Meldungen), brauchst du eine ärztliche Bescheinigung (AU). Bis deine Vorgesetzten den Eingang bestätigen, steht dort <strong>„AU ausstehend“</strong>, danach <strong>„AU bestätigt“</strong>.</>}
               </span></div>
             )}
             {type === 'sick' && sickAfter !== null && preview.data && preview.data.calendarDays > sickAfter && (
-              <div className="sum-note neg"><ShieldAlert size={16} /><span><strong>Krankschreibung nötig:</strong> {preview.data.calendarDays} Kalendertage sind mehr als {sickAfter}. Bitte reiche sie beim Chef ein.</span></div>
+              <div className="sum-note neg"><ShieldAlert size={16} /><span><strong>AU nötig:</strong> {preview.data.calendarDays} Kalendertage sind mehr als {sickAfter}. Bitte reiche die ärztliche Bescheinigung (AU) bei deinen Vorgesetzten ein.</span></div>
             )}
-            {isChef && !own && <div className="sum-note"><Info size={16} /><span>Eintragungen durch den Chef gelten sofort als genehmigt.</span></div>}
+            {isChef && !own && type !== 'sick' && <div className="sum-note"><Info size={16} /><span>Eintragungen durch den Chef gelten sofort als genehmigt.</span></div>}
 
             <button className="btn primary lg" disabled={!canSubmit}>
               <Send size={17} /> {type === 'vacation' && own ? 'Urlaub beantragen' : type === 'sick' ? 'Krankmeldung eintragen' : own ? 'Beantragen' : 'Eintragen'}
@@ -181,22 +181,20 @@ export function AbsencesPage({ me }: { me: Me }) {
                   {a.decisionNote && <span className="req-sub"> · Antwort: {a.decisionNote}</span>}
                   {a.type === 'sick' && a.sickNote?.required && (
                     a.sickNote.confirmed
-                      ? <span className="req-sub ok"><ShieldCheck size={14} style={{ verticalAlign: -2 }} /> Krankschreibung liegt vor{a.sickNote.confirmedAt && ` (bestätigt am ${dateTimeDE(a.sickNote.confirmedAt)}${a.sickNote.confirmedByName ? ` von ${a.sickNote.confirmedByName}` : ''})`}</span>
-                      : <span className="req-sub neg"><ShieldAlert size={14} style={{ verticalAlign: -2 }} /> Krankschreibung erforderlich – {a.sickNote.calendarDays} Kalendertage ({dateDE(a.sickNote.periodStart)} – {dateDE(a.sickNote.periodEnd)}), bitte beim Chef abgeben</span>
+                      ? <span className="req-sub ok"><ShieldCheck size={14} style={{ verticalAlign: -2 }} /> AU bestätigt{a.sickNote.confirmedAt && ` (am ${dateTimeDE(a.sickNote.confirmedAt)}${a.sickNote.confirmedByName ? ` von ${a.sickNote.confirmedByName}` : ''})`}</span>
+                      : <span className="req-sub neg"><ShieldAlert size={14} style={{ verticalAlign: -2 }} /> AU ausstehend – {a.sickNote.calendarDays} Kalendertage ({dateDE(a.sickNote.periodStart)} – {dateDE(a.sickNote.periodEnd)}), ärztliche Bescheinigung bitte bei den Vorgesetzten abgeben</span>
                   )}
                 </div>
                 <div className="req-days">{a.days.toLocaleString('de-DE')}<small>{a.days === 1 ? 'Tag' : 'Tage'}</small></div>
                 <div className="req-actions row">
-                  {a.type === 'sick' && a.sickNote?.required
-                    ? <span className={`badge ${a.sickNote.confirmed ? 'approved' : 'rejected'}`}>{a.sickNote.confirmed ? 'AU liegt vor' : 'AU fehlt'}</span>
-                    : <span className={`badge ${a.status}`}>{statusLabel[a.status]}</span>}
+                  <span className={`badge ${absenceBadge(a).cls}`}>{absenceBadge(a).label}</span>
                   {isChef && a.type === 'sick' && a.sickNote?.required && (
                     a.sickNote.confirmed
-                      ? <button className="link" onClick={() => sickNote.mutate({ id: a.id, received: false })}>Zurücknehmen</button>
-                      : <button className="btn success sm" onClick={() => sickNote.mutate({ id: a.id, received: true })}><ShieldCheck size={14} /> Krankschreibung liegt vor</button>
+                      ? <button className="link" onClick={() => sickNote.mutate({ id: a.id, received: false })}>Bestätigung zurücknehmen</button>
+                      : <button className="btn success sm" onClick={() => sickNote.mutate({ id: a.id, received: true })}><ShieldCheck size={14} /> AU bestätigen</button>
                   )}
                   {isChef && (a.status === 'pending' || a.status === 'approved') && (
-                    <button className="link danger" onClick={() => confirm('Diese Abwesenheit wirklich stornieren?') && cancel.mutate(a.id)}>Stornieren</button>
+                    <button className="link danger" onClick={() => confirm(a.type === 'sick' ? 'Diese Krankmeldung wirklich zurücknehmen?' : 'Diese Abwesenheit wirklich stornieren?') && cancel.mutate(a.id)}>{a.type === 'sick' ? 'Krankmeldung zurücknehmen' : 'Stornieren'}</button>
                   )}
                 </div>
               </div>

@@ -55,6 +55,17 @@ export const toLocalInput = (d: Date) => `${localISODate(d)}T${String(d.getHours
 /** Sollzeit als Text: „40 Std./Woche“ oder „43,5 Std./Monat“ */
 export const hoursLabel = (u: { weeklyHours: number | null; monthlyHours: number | null }) => (u.monthlyHours != null ? `${u.monthlyHours.toLocaleString('de-DE')} Std./Monat` : `${(u.weeklyHours ?? 0).toLocaleString('de-DE')} Std./Woche`);
 export const typeLabel: Record<AbsenceType, string> = { vacation: 'Urlaub', sick: 'Krank', other: 'Sonstiges' };
+/**
+ * Anzeige-Status einer Abwesenheit. Krankmeldungen werden nie „genehmigt“, sondern sind „krank gemeldet“;
+ * ab der eingestellten Dauer gilt „AU ausstehend“ (AU = ärztliche Arbeitsunfähigkeitsbescheinigung), bis sie bestätigt wird.
+ */
+export function absenceBadge(a: Pick<Absence, 'type' | 'status' | 'sickNote'>): { cls: string; label: string } {
+  if (a.type === 'sick' && a.status === 'approved') {
+    if (a.sickNote?.required) return a.sickNote.confirmed ? { cls: 'approved', label: 'AU bestätigt' } : { cls: 'rejected', label: 'AU ausstehend' };
+    return { cls: 'rejected', label: 'Krank gemeldet' };
+  }
+  return { cls: a.status, label: statusLabel[a.status] };
+}
 export const statusLabel: Record<AbsenceStatus, string> = { pending: 'Offen', approved: 'Genehmigt', rejected: 'Abgelehnt', cancelled: 'Storniert' };
 export const roleLabel: Record<Role, string> = { chef: 'Chef', ma: 'MA' };
 export const monthDE = (ym: string) => new Date(ym + '-01T00:00:00').toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });

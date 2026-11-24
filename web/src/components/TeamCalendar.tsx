@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Users } from 'lucide-react';
 import { useState } from 'react';
-import { api, localISODate, statusLabel, typeLabel, type Absence, type Holiday, type Me, type User } from '../api';
+import { absenceBadge, api, localISODate, typeLabel, type Absence, type Holiday, type Me, type User } from '../api';
 import { Card } from '../ui';
 
 const dayNames = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
@@ -56,7 +56,7 @@ export function TeamCalendar({ me }: { me: Me }) {
                   const a = (team.data ?? []).find((x) => x.userId === u.id && x.startDate <= d && x.endDate >= d);
                   const wd = new Date(y, m, i + 1).getDay();
                   const needAU = !!a?.sickNote?.required && !a.sickNote.confirmed;
-                  const title = a ? `${a.type === 'other' && a.userId !== me.id && me.role !== 'chef' ? 'Abwesend' : typeLabel[a.type]} (${statusLabel[a.status]})${a.sickNote?.required ? (a.sickNote.confirmed ? ' – Krankschreibung liegt vor' : ' – Krankschreibung fehlt!') : ''}` : hol.get(d);
+                  const title = a ? `${a.type === 'other' && a.userId !== me.id && me.role !== 'chef' ? 'Abwesend' : typeLabel[a.type]} (${absenceBadge(a).label})` : hol.get(d);
                   return <td key={i} className={`${wd === 0 || wd === 6 ? 'we' : ''} ${hol.has(d) ? 'hol' : ''} ${d === today ? 'today' : ''} ${a ? `abs ${a.type} ${a.status}` : ''} ${needAU ? 'need' : ''}`} title={title}>{needAU ? '!' : ''}</td>;
                 })}
               </tr>
@@ -66,7 +66,7 @@ export function TeamCalendar({ me }: { me: Me }) {
         </table>
       </div>
       <p className="muted small">
-        <span className="legend abs vacation approved" /> Urlaub <span className="legend abs vacation pending" /> beantragt <span className="legend abs sick approved" /> {me.role === 'chef' ? 'krank / abwesend' : 'abwesend'} <span className="legend hol" /> Feiertag{me.role === 'chef' && <> · <strong className="neg">!</strong> Krankschreibung fehlt</>}
+        <span className="legend abs vacation approved" /> Urlaub <span className="legend abs vacation pending" /> beantragt <span className="legend abs sick approved" /> {me.role === 'chef' ? 'krank / abwesend' : 'abwesend'} <span className="legend hol" /> Feiertag{me.role === 'chef' && <> · <strong className="neg">!</strong> AU ausstehend</>}
       </p>
     </Card>
   );

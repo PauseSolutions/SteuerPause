@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, CalendarDays, CalendarOff, Clock, Palmtree, ShieldAlert, Thermometer, TrendingUp, UserCheck } from 'lucide-react';
 import { Link } from 'react-router';
-import { api, dateDE, hm, isPriv, localISODate, netHours, signed, statusLabel, typeLabel, type Absence, type Balance, type Entry, type Holiday, type Me, type Overtime, type SickTodo, type User } from '../api';
+import { absenceBadge, api, dateDE, hm, isPriv, localISODate, netHours, signed, statusLabel, typeLabel, type Absence, type Balance, type Entry, type Holiday, type Me, type Overtime, type SickTodo, type User } from '../api';
 import { TeamCalendar } from '../components/TeamCalendar';
 import { Logo } from '../Logo';
 import { ComplianceList } from '../components/ComplianceList';
@@ -55,7 +55,8 @@ export function DashboardPage({ me }: { me: Me }) {
     .filter((a) => a.status !== 'cancelled' && (a.status === 'pending' || a.endDate >= today))
     .sort((a, b) => (a.status === 'pending' ? 0 : 1) - (b.status === 'pending' ? 0 : 1) || a.startDate.localeCompare(b.startDate))
     .slice(0, 6);
-  const countOf = (st: string) => (mine.data ?? []).filter((a) => a.status === st && (st === 'pending' || a.endDate >= today)).length;
+  const countOf = (st: string) => (mine.data ?? []).filter((a) => a.type !== 'sick' && a.status === st && (st === 'pending' || a.endDate >= today)).length;
+  const sickCount = (mine.data ?? []).filter((a) => a.type === 'sick' && a.status === 'approved' && a.endDate >= today).length;
   const typeIcon = { vacation: Palmtree, sick: Thermometer, other: CalendarOff } as const;
   const nextHolidays = (holidays.data ?? []).filter((h) => h.date >= today).slice(0, 4);
 
@@ -120,6 +121,7 @@ export function DashboardPage({ me }: { me: Me }) {
             <span className="badge pending">{countOf('pending')} offen</span>
             <span className="badge approved">{countOf('approved')} genehmigt</span>
             <span className="badge rejected">{countOf('rejected')} abgelehnt</span>
+            {sickCount > 0 && <span className="badge rejected">{sickCount} krank gemeldet</span>}
           </div>
           {myRequests.length === 0 && <div className="empty"><CalendarOff size={30} /><span>Keine aktuellen Anträge.</span></div>}
           <ul className="list">
@@ -133,7 +135,7 @@ export function DashboardPage({ me }: { me: Me }) {
                     {a.status === 'rejected' && a.decisionNote && <span className="req-sub neg" style={{ display: 'block' }}>Begründung: {a.decisionNote}</span>}
                   </span>
                   <span className="spacer" />
-                  <span className={`badge ${a.status}`}>{statusLabel[a.status]}</span>
+                  <span className={`badge ${absenceBadge(a).cls}`}>{absenceBadge(a).label}</span>
                 </li>
               );
             })}
@@ -163,7 +165,7 @@ export function DashboardPage({ me }: { me: Me }) {
             {!pending.data?.length && !sick.data?.length && <div className="empty"><UserCheck size={30} /><span>Nichts offen.</span></div>}
             <ul className="list">
               {sick.data?.slice(0, 4).map((t) => (
-                <li key={t.absenceId}><span className="avatar sm">{initials(t.userName)}</span><strong>{t.userName}</strong><span className="badge rejected"><ShieldAlert size={12} /> Krankschreibung fehlt</span><span className="spacer" /><span className="muted small">{t.calendarDays} Tage</span></li>
+                <li key={t.absenceId}><span className="avatar sm">{initials(t.userName)}</span><strong>{t.userName}</strong><span className="badge rejected"><ShieldAlert size={12} /> AU ausstehend</span><span className="spacer" /><span className="muted small">{t.calendarDays} Tage</span></li>
               ))}
               {pending.data?.slice(0, 4).map((a) => (
                 <li key={a.id}><span className="avatar sm">{initials(a.userName)}</span><strong>{a.userName}</strong><span className="muted">{typeLabel[a.type]} · {a.days} Tage</span><span className="spacer" /><span className="muted small">{dateDE(a.startDate)}</span></li>

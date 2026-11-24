@@ -18,14 +18,14 @@ const titles: Record<string, [string, string]> = {
   '/start': ['Übersicht', 'Dein Tag auf einen Blick'],
   '/zeit': ['Zeiterfassung', ''],
   '/abwesenheiten': ['Abwesenheiten', 'Urlaub, Krankmeldung und sonstige Abwesenheit – Konto und Meldungen'],
-  '/genehmigungen': ['Anträge', 'Teamleitung: offene Anträge und fehlende Krankschreibungen'],
-  '/kontrolle': ['Kontrolle', 'Teamleitung: Überstunden, Resturlaub, fehlende Krankschreibungen und Zeitverstöße'],
+  '/genehmigungen': ['Anträge', 'Teamleitung: offene Anträge und ausstehende AUs'],
+  '/kontrolle': ['Kontrolle', 'Teamleitung: Überstunden, Resturlaub, ausstehende AUs und Zeitverstöße'],
   '/berichte': ['Berichte', 'Teamleitung: Stunden und Überstundenkonto'],
   '/einstellungen/mitarbeiter': ['Mitarbeiter', 'Benutzer, Rollen, Sollzeit und Urlaubsanspruch'],
   '/einstellungen/projekte': ['Projekte', 'Optionale Projekte für die Zeiterfassung'],
   '/einstellungen/feiertage': ['Feiertage', 'Gesetzliche Feiertage je Bundesland und betriebliche freie Tage'],
   '/einstellungen/office365': ['Office 365', 'Administration: Abwesenheiten in den Office-365-Kalender schreiben'],
-  '/einstellungen/allgemein': ['Allgemein & Sperren', 'Administration: Firma, Sperren und Krankmeldung'],
+  '/einstellungen/allgemein': ['Allgemein & Sperren', 'Administration: Firma, Sperren und Krankmeldung (AU)'],
   '/konto': ['Mein Konto', 'Passwort ändern'],
 };
 
