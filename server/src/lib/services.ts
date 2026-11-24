@@ -3,7 +3,7 @@ import type { Db } from '../db/index.js';
 import { absences, companyHolidays, users, vacationEntitlements } from '../db/schema.js';
 import { effectiveState, getSettings } from './settings.js';
 import { HttpError } from './http.js';
-import { workingDays } from './holidays.js';
+import { addDays, fmt, parseDate, workingDays } from './holidays.js';
 
 export async function companyOffDays(db: Db, from: string, to: string): Promise<Set<string>> {
   const rows = await db
@@ -22,7 +22,7 @@ export async function countAbsenceDays(db: Db, state: string, from: string, to: 
   return halfDay ? days * 0.5 : days;
 }
 
-export async function assertNoOverlap(db: Db, userId: string, from: string, to: string, ignoreId?: string) {
+export async function assertNoOverlap(db: Db, userId: string, from: string, to: string, ignoreId?: string, onlyTypes?: ('vacation' | 'sick' | 'other')[]) {
   const rows = await db
     .select({ id: absences.id })
     .from(absences)
@@ -33,6 +33,7 @@ export async function assertNoOverlap(db: Db, userId: string, from: string, to: 
         lte(absences.startDate, to),
         gte(absences.endDate, from),
         ignoreId ? ne(absences.id, ignoreId) : undefined,
+        onlyTypes ? inArray(absences.type, onlyTypes) : undefined,
       ),
     );
   if (rows.length) throw new HttpError(409, 'Im gewählten Zeitraum existiert bereits ein Antrag oder eine Abwesenheit');
@@ -107,4 +108,77 @@ export async function recalcAbsenceDays(db: Db) {
     const days = await countAbsenceDays(db, states.get(a.userId) ?? s.companyState, a.startDate, a.endDate, a.halfDay).catch(() => a.days);
     if (days !== a.days) await db.update(absences).set({ days }).where(eq(absences.id, a.id));
   }
+}
+
+export interface AbsenceAdjustment {
+  id: string;
+  type: 'vacation' | 'other';
+  from: string;
+  to: string;
+  action: 'cancelled' | 'shortened' | 'split';
+  /** gutgeschriebene Arbeitstage */
+  freedDays: number;
+}
+
+const dayBefore = (d: string) => fmt(addDays(parseDate(d), -1));
+const dayAfter = (d: string) => fmt(addDays(parseDate(d), 1));
+
+/** Offene/genehmigte Urlaubs- und sonstige Abwesenheitstage einer Person im Zeitraum (für den Hinweis im Formular) */
+export async function overlappingAbsenceDays(db: Db, userId: string, state: string, from: string, to: string) {
+  const rows = await db
+    .select()
+    .from(absences)
+    .where(and(eq(absences.userId, userId), inArray(absences.status, ['pending', 'approved']), ne(absences.type, 'sick'), lte(absences.startDate, to), gte(absences.endDate, from)));
+  let days = 0;
+  for (const a of rows) {
+    const s = a.startDate < from ? from : a.startDate;
+    const e = a.endDate > to ? to : a.endDate;
+    const off = await companyOffDays(db, s, e);
+    days += workingDays(s, e, state, off).length * (a.halfDay ? 0.5 : 1);
+  }
+  return days;
+}
+
+/**
+ * Wer sich krank meldet, während Urlaub (oder eine sonstige Abwesenheit) geplant ist, ist in diesen Tagen krank, nicht im Urlaub:
+ * Die Krankheitstage werden aus dem Urlaub herausgenommen und dem Konto gutgeschrieben. Der Urlaub wird dafür
+ *  - ganz storniert (wenn er komplett in der Krankheit liegt),
+ *  - vorne bzw. hinten gekürzt, oder
+ *  - in zwei Teile geteilt (Krankheit mittendrin; der zweite Teil behält Status und Entscheidung).
+ */
+export async function carveOutAbsences(db: Db, userId: string, state: string, from: string, to: string): Promise<{ adjustments: AbsenceAdjustment[]; touched: string[] }> {
+  const rows = await db
+    .select()
+    .from(absences)
+    .where(and(eq(absences.userId, userId), inArray(absences.status, ['pending', 'approved']), ne(absences.type, 'sick'), lte(absences.startDate, to), gte(absences.endDate, from)));
+  const adjustments: AbsenceAdjustment[] = [];
+  const touched: string[] = [];
+  for (const a of rows) {
+    const before = a.startDate < from;
+    const after = a.endDate > to;
+    const parts: { start: string; end: string }[] = [];
+    if (before) parts.push({ start: a.startDate, end: dayBefore(from) });
+    if (after) parts.push({ start: dayAfter(to), end: a.endDate });
+    // Teile ohne Arbeitstage (nur Wochenende/Feiertage) fallen weg
+    const kept: { start: string; end: string; days: number }[] = [];
+    for (const pt of parts) {
+      const days = await countAbsenceDays(db, state, pt.start, pt.end, false).catch(() => 0);
+      if (days > 0) kept.push({ ...pt, days });
+    }
+    const freedDays = a.days - kept.reduce((s, k) => s + k.days, 0);
+    const [first, second] = kept;
+    if (!first) {
+      await db.update(absences).set({ status: 'cancelled', decisionNote: 'Durch Krankmeldung ersetzt' }).where(eq(absences.id, a.id));
+    } else {
+      await db.update(absences).set({ startDate: first.start, endDate: first.end, days: first.days, halfDay: false }).where(eq(absences.id, a.id));
+      if (second) {
+        const { id: _id, ...copy } = a;
+        const [added] = await db.insert(absences).values({ ...copy, startDate: second.start, endDate: second.end, days: second.days, halfDay: false }).returning({ id: absences.id });
+        if (added) touched.push(added.id);
+      }
+    }
+    touched.push(a.id);
+    adjustments.push({ id: a.id, type: a.type as 'vacation' | 'other', from: a.startDate, to: a.endDate, action: !first ? 'cancelled' : second ? 'split' : 'shortened', freedDays });
+  }
+  return { adjustments, touched };
 }

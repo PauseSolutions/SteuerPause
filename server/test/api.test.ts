@@ -859,3 +859,36 @@ describe('Gleichzeitige Anträge', () => {
     expect(res.filter((r) => r.statusCode === 201)).toHaveLength(3); // Kontingent 3
   });
 });
+
+describe('Krank während Urlaub', () => {
+  it('Urlaub wird für die Krankheitstage zurückgenommen (geteilt, gekürzt, storniert) und gutgeschrieben', async () => {
+    const chef = (await login('admin@t.de')).headers;
+    const u = (await app.inject({ method: 'POST', url: '/api/users', headers: chef, payload: { email: 'sickvac@t.de', name: 'SV', role: 'ma', state: null, employmentStart: '2026-01-05', weeklyHours: 40, password: 'passwort-12345' } })).json();
+    await app.inject({ method: 'PUT', url: `/api/users/${u.id}/entitlements/2030`, headers: chef, payload: { days: 30 } });
+    const vac = (s: string, e: string) => app.inject({ method: 'POST', url: '/api/absences', headers: chef, payload: { userId: u.id, type: 'vacation', startDate: s, endDate: e } });
+    const sick = (s: string, e: string) => app.inject({ method: 'POST', url: '/api/absences', headers: chef, payload: { userId: u.id, type: 'sick', startDate: s, endDate: e } });
+    const list = async () => (await app.inject({ url: `/api/absences?year=2030&userId=${u.id}`, headers: chef })).json().filter((a: { type: string; status: string }) => a.type === 'vacation' && a.status === 'approved').map((a: { startDate: string; endDate: string; days: number }) => `${a.startDate}..${a.endDate}:${a.days}`).sort();
+    const taken = async () => (await app.inject({ url: `/api/absences/balance?year=2030&userId=${u.id}`, headers: chef })).json().taken;
+
+    expect((await vac('2030-06-03', '2030-06-07')).statusCode).toBe(201); // Mo–Fr, 5 Tage
+    expect(await taken()).toBe(5);
+    // Krank mittendrin (Mi) → zwei Teile, 1 Tag gutgeschrieben
+    const r = await sick('2030-06-05', '2030-06-05');
+    expect(r.statusCode).toBe(201);
+    expect(r.json().adjusted).toMatchObject([{ action: 'split', freedDays: 1 }]);
+    expect(await list()).toEqual(['2030-06-03..2030-06-04:2', '2030-06-06..2030-06-07:2']);
+    expect(await taken()).toBe(4);
+    // Krank am Anfang des zweiten Teils → gekürzt
+    const r2 = await sick('2030-06-06', '2030-06-06');
+    expect(r2.json().adjusted[0].action).toBe('shortened');
+    expect(await list()).toEqual(['2030-06-03..2030-06-04:2', '2030-06-07..2030-06-07:1']);
+    // Krank über den Rest → ganz storniert
+    const r3 = await sick('2030-06-07', '2030-06-10');
+    expect(r3.json().adjusted[0].action).toBe('cancelled');
+    expect(await taken()).toBe(2);
+    // Krank + Krank überschneidet sich weiterhin nicht
+    expect((await sick('2030-06-05', '2030-06-05')).statusCode).toBe(409);
+    // Vorschau weist auf den Urlaub hin
+    expect((await app.inject({ url: `/api/absences/preview?from=2030-06-03&to=2030-06-04&halfDay=false&userId=${u.id}`, headers: chef })).json().overlapDays).toBe(2);
+  });
+});

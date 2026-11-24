@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { DayPicker } from 'react-day-picker';
 import { de } from 'react-day-picker/locale';
 import { absenceBadge, api, dateDE, dateTimeDE, localISODate, typeLabel, type Absence, type AbsenceType, type Balance, type Holiday, type Me, type Settings, type User } from '../api';
-import { Card, DateField, ErrorMsg, isoToDE, post, useApiMutation } from '../ui';
+import { Card, DateField, ErrorMsg, isoToDE, post, useApiMutation, useToast } from '../ui';
 
 const dayNames = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 const typeIcon = { vacation: Palmtree, sick: Thermometer, other: CalendarOff } as const;
@@ -36,12 +36,23 @@ export function AbsencesPage({ me }: { me: Me }) {
   const mine = useQuery({ queryKey: ['absences', 'mine', year, forUser], queryFn: () => api<Absence[]>(`/absences?year=${year}${own ? '' : `&userId=${forUser}`}`) });
   const preview = useQuery({
     queryKey: ['preview', from, to, half, forUser],
-    queryFn: () => api<{ days: number; calendarDays: number; holidays: { date: string; name: string }[] }>(`/absences/preview?from=${from}&to=${to}&halfDay=${half}${own ? '' : `&userId=${forUser}`}`),
+    queryFn: () => api<{ days: number; calendarDays: number; overlapDays: number; holidays: { date: string; name: string }[] }>(`/absences/preview?from=${from}&to=${to}&halfDay=${half}${own ? '' : `&userId=${forUser}`}`),
     enabled: !!from && !!to && to >= from,
   });
 
   const keys = [['absences'], ['balance'], ['team'], ['pending'], ['preview'], ['sicknotes']];
-  const create = useApiMutation((v: object) => post('/absences', v), keys, () => setNote(''));
+  const toast = useToast();
+  /** Meldet nach einer Krankmeldung, was mit geplantem Urlaub passiert ist */
+  const announce = (r: unknown) => {
+    const adj = (r as { adjusted?: { type: AbsenceType; from: string; to: string; action: string; freedDays: number }[] })?.adjusted ?? [];
+    for (const x of adj) {
+      const what = x.type === 'vacation' ? 'Urlaub' : 'Abwesenheit';
+      const how = x.action === 'cancelled' ? 'wurde zurückgenommen' : x.action === 'split' ? 'wurde um die Krankheitstage gekürzt (in zwei Teile geteilt)' : 'wurde um die Krankheitstage gekürzt';
+      toast(`${what} ${dateDE(x.from)} – ${dateDE(x.to)} ${how}. ${x.freedDays.toLocaleString('de-DE')} ${x.freedDays === 1 ? 'Tag wird' : 'Tage werden'} gutgeschrieben.`);
+    }
+    return r;
+  };
+  const create = useApiMutation((v: object) => post('/absences', v).then(announce), keys, () => setNote(''));
   const cancel = useApiMutation((id: string) => post(`/absences/${id}/cancel`), keys);
   const sickNote = useApiMutation((v: { id: string; received: boolean }) => post(`/absences/${v.id}/sick-note`, { received: v.received }), keys);
 
@@ -149,6 +160,9 @@ export function AbsencesPage({ me }: { me: Me }) {
                 Eine Krankmeldung wird sofort eingetragen – du bist damit <strong>krank gemeldet</strong>. Sie muss nicht genehmigt werden; im Teamkalender sehen Kollegen nur „abwesend“.
                 {sickAfter !== null && <> Dauert die Krankheit <strong>länger als {sickAfter} {sickAfter === 1 ? 'Tag' : 'Tage'}</strong> (Kalendertage, auch zusammenhängende Meldungen), brauchst du eine ärztliche Bescheinigung (AU). Bis deine Vorgesetzten den Eingang bestätigen, steht dort <strong>„AU ausstehend“</strong>, danach <strong>„AU bestätigt“</strong>.</>}
               </span></div>
+            )}
+            {type === 'sick' && !!preview.data?.overlapDays && (
+              <div className="sum-note"><Info size={16} /><span><strong>Du hast in diesem Zeitraum Urlaub bzw. eine Abwesenheit ({preview.data.overlapDays.toLocaleString('de-DE')} {preview.data.overlapDays === 1 ? 'Tag' : 'Tage'}).</strong> Wer krank ist, hat in diesen Tagen keinen Urlaub: Sie werden aus dem Urlaub herausgenommen und dir wieder gutgeschrieben.</span></div>
             )}
             {type === 'sick' && sickAfter !== null && preview.data && preview.data.calendarDays > sickAfter && (
               <div className="sum-note neg"><ShieldAlert size={16} /><span><strong>AU nötig:</strong> {preview.data.calendarDays} Kalendertage sind mehr als {sickAfter}. Bitte reiche die ärztliche Bescheinigung (AU) bei deinen Vorgesetzten ein.</span></div>

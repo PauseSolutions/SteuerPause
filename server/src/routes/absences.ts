@@ -9,7 +9,7 @@ import { addDays, fmt, holidaysFor, isWeekend, parseDate } from '../lib/holidays
 import { queueAbsenceSync } from '../lib/m365.js';
 import { effectiveState, getSettings } from '../lib/settings.js';
 import { sickPeriods, sickNoteRequired, withSickInfo } from '../lib/sick.js';
-import { assertNoOverlap, countAbsenceDays, vacationBalance } from '../lib/services.js';
+import { assertNoOverlap, carveOutAbsences, countAbsenceDays, overlappingAbsenceDays, vacationBalance } from '../lib/services.js';
 
 const cols = {
   id: absences.id,
@@ -151,7 +151,8 @@ export function absenceRoutes(db: Db) {
       for (const c of company) if (c.date >= q.from && c.date <= q.to && !isWeekend(parseDate(c.date))) skipped.push({ date: c.date, name: c.name });
       skipped.sort((a, b) => a.date.localeCompare(b.date));
       const calendarDays = Math.round((end.getTime() - parseDate(q.from).getTime()) / 86_400_000) + 1;
-      return { days, calendarDays, holidays: skipped, endDate: fmt(end) };
+      const overlapDays = await overlappingAbsenceDays(db, q.userId ?? req.user!.id, state, q.from, q.to);
+      return { days, calendarDays, holidays: skipped, endDate: fmt(end), overlapDays };
     });
 
     app.post('/absences', async (req, reply) => {
@@ -179,7 +180,10 @@ export function absenceRoutes(db: Db) {
       if (!target) throw new HttpError(404, 'Benutzer nicht gefunden');
       const days = await countAbsenceDays(db, effectiveState(target.state, await getSettings(db)), body.startDate, body.endDate, body.halfDay);
       if (days === 0) throw new HttpError(400, 'Der Zeitraum enthält keine Arbeitstage');
-      await assertNoOverlap(db, uid, body.startDate, body.endDate);
+      // Krankheit darf sich mit geplantem Urlaub überschneiden (der Urlaub wird dann angepasst), nicht mit anderer Krankheit
+      await assertNoOverlap(db, uid, body.startDate, body.endDate, undefined, body.type === 'sick' ? ['sick'] : undefined);
+      const userState = effectiveState(target.state, await getSettings(db));
+      const carved = body.type === 'sick' ? await carveOutAbsences(db, uid, userState, body.startDate, body.endDate) : null;
 
       if (body.type === 'vacation') {
         const bal = await vacationBalance(db, uid, yearOf(body.startDate));
@@ -205,7 +209,8 @@ export function absenceRoutes(db: Db) {
         })
         .returning();
       queueAbsenceSync(db, a!.id); // Office-365-Kalender (nur wenn aktiviert; blockiert nicht)
-      return reply.code(201).send(a);
+      for (const id of carved?.touched ?? []) queueAbsenceSync(db, id);
+      return reply.code(201).send({ ...a, adjusted: carved?.adjustments ?? [] });
       });
     });
 
