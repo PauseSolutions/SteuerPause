@@ -48,6 +48,7 @@ export function TeamPage({ me }: { me: Me }) {
                   <span className="muted small">{full ? hoursLabel(full) : ''}{full && isPartTime(full.workdays) ? ` · ${workdaysLabel(full.workdays)}` : ''}</span>
                 </div>
                 {full && !full.active && <span className="badge cancelled">inaktiv</span>}
+                {u.employmentEnd && <span className={`badge ${u.employmentEnd < localISODate(new Date()) ? 'cancelled' : 'pending'}`} title={`Vertragsende ${dateDE(u.employmentEnd)}`}>{u.employmentEnd < localISODate(new Date()) ? 'Vertrag beendet' : `Vertrag endet ${u.employmentEnd.split('-').reverse().join('.')}`}</span>}
                 <span className={`badge ${u.role === 'chef' ? 'brand' : ''}`}>{roleLabel[u.role]}</span>
               </div>
               {full && hasNoSchedule(full) ? <div className="team-card-stats"><div><span className="muted small">Sollzeit</span><strong>keine</strong></div></div> : <div className="team-card-stats">
@@ -147,7 +148,7 @@ export function EmployeePage({ me }: { me: Me }) {
             <div className="muted small emp-meta">
               <span>{user.email}</span>
               <span><MapPin size={13} /> {stateName(user.effectiveState)}{user.state ? '' : ' (wie Firma)'}</span>
-              <span>seit {dateDE(user.employmentStart)}</span>
+              <span>seit {dateDE(user.employmentStart)}{user.employmentEnd && <> · <strong className={user.employmentEnd < localISODate(new Date()) ? 'neg' : ''}>{user.employmentEnd < localISODate(new Date()) ? 'Vertrag beendet am' : 'Vertrag endet am'} {dateDE(user.employmentEnd)}</strong></>}</span>
               <span>{hoursLabel(user)}{isPartTime(user.workdays) ? ` · ${workdaysLabel(user.workdays)}` : ''}</span>
             </div>
           </div>
@@ -160,7 +161,7 @@ export function EmployeePage({ me }: { me: Me }) {
 
       <div className="kpis">
         {!hasNoSchedule(user) && <div className="kpi"><div className="muted small">Überstundenkonto</div><div className={`big ${(overtime.data?.balanceHours ?? 0) < 0 ? 'neg' : 'pos'}`}>{overtime.data ? `${signed(overtime.data.balanceHours)} h` : '–'}</div></div>}
-        {!hasNoSchedule(user) && <div className="kpi"><div className="muted small">Resturlaub {year}</div><div className="big">{b ? num(b.remaining) : '–'} <small className="muted">von {b ? num(b.entitlement + b.carryover) : '–'}</small></div></div>}
+        {!hasNoSchedule(user) && <div className="kpi"><div className="muted small">Resturlaub {year}{b?.proratedFrom != null && ' (anteilig)'}</div><div className="big">{b ? num(b.remaining) : '–'} <small className="muted">von {b ? num(b.entitlement + b.carryover) : '–'}</small></div>{b?.proratedFrom != null && <div className="muted small">Austrittsjahr: {num(b.proratedFrom)} Tage anteilig</div>}</div>}
         <div className="kpi"><div className="muted small">Krank {year}</div><div className="big">{num(sickDays)} <small className="muted">Tage</small></div></div>
         <div className="kpi"><div className="muted small">AU ausstehend</div><div className={`big ${missing ? 'neg' : 'pos'}`}>{missing}</div></div>
         <div className="kpi"><div className="muted small">Zeithinweise (90 Tage)</div><div className={`big ${issueCount ? 'neg' : 'pos'}`}>{issueCount}</div></div>

@@ -1289,3 +1289,44 @@ describe('Eigene Reihenfolge im Teamkalender', () => {
     expect((await app.inject({ url: '/api/auth/team-order' })).statusCode).toBe(401);
   });
 });
+
+describe('Vertragsende (Kündigung/Austritt)', () => {
+  it('Überstunden enden mit dem Vertrag, Urlaub im Austrittsjahr anteilig, danach keiner; Abwesenheiten nach dem Ende gesperrt; Datum nur für Leitung sichtbar', async () => {
+    const chef = (await login('admin@t.de')).headers;
+    const emp = (await login('emp@t.de')).headers;
+    const u = (await app.inject({ method: 'POST', url: '/api/users', headers: chef, payload: { email: 'exit@t.de', name: 'Exit Person', role: 'ma', state: 'NW', employmentStart: '2025-01-06', weeklyHours: 40, password: 'passwort-12345', vacationDays: 30 } })).json();
+    await app.inject({ method: 'PUT', url: `/api/users/${u.id}/entitlements/2025`, headers: chef, payload: { days: 30 } });
+    const ot = async (through: string) => (await app.inject({ url: `/api/reports/overtime?userId=${u.id}&through=${through}`, headers: chef })).json();
+    const full = await ot('2025-12-31');
+    expect(full.months.at(-1).month).toBe('2025-12');
+
+    // Vertragsende 30.06.2025 (Monatsletzter) → 6 volle Monate = 15 von 30 Tagen
+    const r = await app.inject({ method: 'PATCH', url: `/api/users/${u.id}`, headers: chef, payload: { employmentEnd: '2025-06-30' } });
+    expect(r.json().employmentEnd).toBe('2025-06-30');
+    const after = await ot('2025-12-31');
+    expect(after.months.at(-1).month).toBe('2025-06'); // keine Monate nach dem Vertragsende
+    expect((await app.inject({ url: `/api/absences/balance?year=2025&userId=${u.id}`, headers: chef })).json()).toMatchObject({ entitlement: 15, proratedFrom: 30 });
+    expect((await app.inject({ url: `/api/absences/balance?year=2026&userId=${u.id}`, headers: chef })).json()).toMatchObject({ entitlement: 0, remaining: 0 }); // später kein Anspruch
+
+    // Ende mitten im Monat (15.03.): nur 2 volle Monate = 5 Tage
+    await app.inject({ method: 'PATCH', url: `/api/users/${u.id}`, headers: chef, payload: { employmentEnd: '2025-03-15' } });
+    expect((await app.inject({ url: `/api/absences/balance?year=2025&userId=${u.id}`, headers: chef })).json()).toMatchObject({ entitlement: 5 });
+
+    // Abwesenheit nach dem Ende: abgelehnt; vor dem Ende: möglich
+    const bad = await app.inject({ method: 'POST', url: '/api/absences', headers: chef, payload: { userId: u.id, type: 'vacation', startDate: '2025-03-12', endDate: '2025-03-18' } });
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json().code).toBe('after_contract_end');
+    expect((await app.inject({ method: 'POST', url: '/api/absences', headers: chef, payload: { userId: u.id, type: 'vacation', startDate: '2025-03-10', endDate: '2025-03-11' } })).statusCode).toBe(201);
+
+    // Plausibilität und Sichtbarkeit
+    expect((await app.inject({ method: 'PATCH', url: `/api/users/${u.id}`, headers: chef, payload: { employmentEnd: '2024-12-31' } })).statusCode).toBe(400);
+    const asEmp = ((await app.inject({ url: '/api/users', headers: emp })).json() as { id: string; employmentEnd?: string }[]).find((x) => x.id === u.id)!;
+    expect(asEmp.employmentEnd).toBeUndefined(); // Kolleginnen und Kollegen sehen das Vertragsende nicht
+    const ov = ((await app.inject({ url: '/api/overview/team', headers: chef })).json().users as { id: string; employmentEnd: string | null }[]).find((x) => x.id === u.id)!;
+    expect(ov.employmentEnd).toBe('2025-03-15');
+
+    // Vertragsende wieder entfernen = unbefristet
+    await app.inject({ method: 'PATCH', url: `/api/users/${u.id}`, headers: chef, payload: { employmentEnd: null } });
+    expect((await ot('2025-12-31')).months.at(-1).month).toBe('2025-12');
+  });
+});

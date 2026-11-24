@@ -267,6 +267,15 @@ Marke **Steuer-Pause**, Logo als Vektor (Wortmarke „STEUER PAUSE“ + rotes Ze
 
 **Reihenfolge im Teamkalender:** Jede Person kann die Zeilen auf der Übersicht selbst anordnen (Knopf „Reihenfolge“: ziehen oder Pfeile). Die Reihenfolge wird pro Person in der Datenbank gespeichert; „Alphabetisch“ setzt zurück.
 
+## Vertragsende (Kündigung/Austritt)
+
+In den Stammdaten (Team → Mitarbeiter → Reiter *Stammdaten*) gibt es das Feld **Vertragsende** (leer = unbefristet). Wirkung:
+- **Überstunden:** Das Konto läuft nur bis zum Vertragsende, danach gibt es kein Soll mehr; der Stand zum Vertragsende bleibt stehen.
+- **Urlaub:** Im Austrittsjahr wird der Anspruch **anteilig** gerechnet (1/12 je vollem Monat, auf halbe Tage aufgerundet; ein Monat zählt voll, wenn das Ende auf den Monatsletzten fällt). Für spätere Jahre gibt es keinen Anspruch. Die Restzahl zum Austritt (Urlaubsabgeltung) steht im Urlaubskonto.
+- **Abwesenheiten:** Anträge, die nach dem Vertragsende liegen, werden abgelehnt (`after_contract_end`).
+- **Anzeige:** In der Team-Übersicht steht an der Karte „Vertrag endet TT.MM.JJJJ“ bzw. „Vertrag beendet“, auf der Mitarbeiterseite im Kopf. Im Teamkalender ist die Person nach dem Ende ausgegraut („Vertrag beendet“) – nur für die Teamleitung. Kolleginnen und Kollegen sehen das Vertragsende nicht.
+- Das Konto bleibt aktiv, bis es manuell auf „inaktiv“ oder „archiviert“ gestellt wird.
+
 ## E-Mail-Benachrichtigungen und „Passwort vergessen“
 
 Der Versand läuft über Microsoft Graph (Anwendungsberechtigung `Mail.Send`) mit derselben App-Registrierung wie der Office-365-Kalender. Unter *Einstellungen → Benachrichtigungen* (Chef):

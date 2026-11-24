@@ -20,6 +20,7 @@ const publicCols = {
   role: users.role,
   state: users.state,
   employmentStart: users.employmentStart,
+  employmentEnd: users.employmentEnd,
   openingOvertimeHours: users.openingOvertimeHours,
   active: users.active,
   archived: users.archived,
@@ -32,6 +33,8 @@ const userBody = z.object({
   /** null = wie die Firma */
   state: z.enum(STATE_CODES as [string, ...string[]]).nullable(),
   employmentStart: dateStr,
+  /** Vertragsende; null = unbefristet */
+  employmentEnd: dateStr.nullable(),
   openingOvertimeHours: z.number().min(-10000).max(10000),
   active: z.boolean(),
   archived: z.boolean(),
@@ -68,7 +71,7 @@ export function userRoutes(db: Db) {
       const rows = await withHours(await db.select(publicCols).from(users).orderBy(users.name));
       // MA sehen von Kollegen nur Namen (für den Teamkalender)
       if (!isPrivileged(req.user!))
-        return rows.map((u) => (u.id === req.user!.id ? u : { id: u.id, name: u.name, active: u.active, archived: u.archived }));
+        return rows.map((u) => (u.id === req.user!.id ? u : { id: u.id, name: u.name, active: u.active, archived: u.archived })); // Vertragsende sehen nur Leitung und die Person selbst
       return rows;
     });
 
@@ -86,10 +89,11 @@ export function userRoutes(db: Db) {
 
     app.post('/users', { preHandler: requireRole('chef') }, async (req, reply) => {
       const { password, weeklyHours, monthlyHours, vacationDays, workdays, ...rest } = userBody
-        .partial({ active: true, archived: true, openingOvertimeHours: true })
+        .partial({ active: true, archived: true, openingOvertimeHours: true, employmentEnd: true })
         .extend({ password: z.string().min(10, 'Mindestens 10 Zeichen'), weeklyHours: weekly.nullish(), monthlyHours: monthly.nullish(), workdays: workdaysField.optional(), vacationDays: z.number().min(0).max(366).default(30) })
         .refine((b) => !(b.weeklyHours != null && b.monthlyHours != null), basisMsg)
         .parse(req.body);
+      if (rest.employmentEnd && rest.employmentEnd < rest.employmentStart) throw new HttpError(400, 'Das Vertragsende liegt vor dem Eintrittsdatum', 'validation');
       let created;
       try {
         [created] = await db.insert(users).values({ ...rest, passwordHash: await hashPassword(password) }).returning(publicCols);
@@ -128,6 +132,12 @@ export function userRoutes(db: Db) {
         throw new HttpError(400, 'Du kannst dir nicht selbst Rechte oder Zugang entziehen', 'self_demotion');
 
       // Archivierte können sich nicht anmelden: archivieren setzt automatisch auf inaktiv
+      if (rest.employmentEnd !== undefined || rest.employmentStart !== undefined) {
+        const [cur] = await db.select({ s: users.employmentStart, e: users.employmentEnd }).from(users).where(eq(users.id, id));
+        const start = rest.employmentStart ?? cur?.s;
+        const end = rest.employmentEnd !== undefined ? rest.employmentEnd : cur?.e;
+        if (start && end && end < start) throw new HttpError(400, 'Das Vertragsende liegt vor dem Eintrittsdatum', 'validation');
+      }
       const set = { ...rest, ...(rest.archived === true ? { active: false } : {}), ...(password ? { passwordHash: await hashPassword(password) } : {}) };
       if (rest.email) {
         const [clash] = await db.select({ id: users.id }).from(users).where(and(eq(users.email, rest.email), ne(users.id, id)));

@@ -32,9 +32,10 @@ export interface OvertimeMonth {
  * Feiertage des Bundeslandes, betriebliche freie Tage und alle Tage, an denen die Person laut Sollzeit nicht arbeitet, haben kein Soll;
  * wer trotzdem an einem solchen Tag arbeitet, sammelt dafür Plusstunden.
  */
-export async function computeOvertime(db: Db, userId: string, through: string) {
+export async function computeOvertime(db: Db, userId: string, throughRequested: string) {
   const [u] = await db.select().from(users).where(eq(users.id, userId));
   if (!u) throw new HttpError(404, 'Benutzer nicht gefunden');
+  const through = u.employmentEnd && u.employmentEnd < throughRequested ? u.employmentEnd : throughRequested; // nach Vertragsende: kein Soll mehr, Konto bleibt stehen
   const schedules = await db.select().from(workSchedules).where(eq(workSchedules.userId, userId));
   const start = u.employmentStart;
   const empty = { userId: u.id, userName: u.name, openingHours: u.openingOvertimeHours, through, months: [] as OvertimeMonth[], balanceHours: u.openingOvertimeHours };

@@ -204,6 +204,8 @@ export function absenceRoutes(db: Db) {
 
       const [target] = await db.select().from(users).where(eq(users.id, uid));
       if (!target) throw new HttpError(404, 'Benutzer nicht gefunden');
+      if (target.employmentEnd && body.endDate > target.employmentEnd)
+        throw new HttpError(400, `Der Zeitraum liegt nach dem Vertragsende (${target.employmentEnd.split('-').reverse().join('.')})`, 'after_contract_end');
       const days = await countAbsenceDays(db, effectiveState(target.state, await getSettings(db)), body.startDate, body.endDate, body.halfDay, await workdayLookupFor(db, uid));
       if (days === 0) throw new HttpError(400, 'Der Zeitraum enthält keine Arbeitstage', 'no_workdays');
       // Krankheit darf sich mit geplantem Urlaub überschneiden (der Urlaub wird dann angepasst), nicht mit anderer Krankheit

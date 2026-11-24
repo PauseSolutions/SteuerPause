@@ -20,7 +20,7 @@ export function TeamCalendar({ me }: { me: Me }) {
   const id = (d: number) => iso(y, m, d);
 
   const team = useQuery({ queryKey: ['team', y, m], queryFn: () => api<Absence[]>(`/absences/team?from=${id(1)}&to=${id(last)}`) });
-  const users = useQuery({ queryKey: ['users'], queryFn: () => api<Pick<User, 'id' | 'name' | 'archived'>[]>('/users') });
+  const users = useQuery({ queryKey: ['users'], queryFn: () => api<Pick<User, 'id' | 'name' | 'archived' | 'employmentEnd'>[]>('/users') });
   const wdQ = useQuery({ queryKey: ['workdays'], queryFn: () => api<UserWorkdays[]>('/users/workdays'), staleTime: 60_000 });
   const wdBy = new Map((wdQ.data ?? []).map((w) => [w.userId, w]));
   const holidays = useQuery({ queryKey: ['holidays', y, me.state], queryFn: () => api<Holiday[]>(`/holidays?year=${y}&state=${me.state}`) });
@@ -50,7 +50,7 @@ export function TeamCalendar({ me }: { me: Me }) {
     const wd = new Date(y, m, day).getDay();
     if (wd === 0 || wd === 6 || hol.has(d)) return null;
     return rows.filter((u) => {
-      const works = workdaysOn(wdBy.get(u.id), d).has(isoWeekday(new Date(y, m, day)));
+      const works = workdaysOn(wdBy.get(u.id), d).has(isoWeekday(new Date(y, m, day))) && !(u.employmentEnd && d > u.employmentEnd);
       const away = (team.data ?? []).some((x) => x.userId === u.id && x.status === 'approved' && x.startDate <= d && x.endDate >= d);
       return works && !away;
     }).length;
@@ -103,10 +103,11 @@ export function TeamCalendar({ me }: { me: Me }) {
                   const a = (team.data ?? []).find((x) => x.userId === u.id && x.startDate <= d && x.endDate >= d);
                   const wd = new Date(y, m, i + 1).getDay();
                   // Teilzeit: Wochentage, an denen die Person nicht arbeitet (Mo–Fr), sind „frei“ – keine Abwesenheit
-                  const off = wd !== 0 && wd !== 6 && !workdaysOn(wdBy.get(u.id), d).has(isoWeekday(new Date(y, m, i + 1)));
+                  const ended = !!u.employmentEnd && d > u.employmentEnd; // Vertrag beendet (nur für die Leitung sichtbar)
+                  const off = ended || (wd !== 0 && wd !== 6 && !workdaysOn(wdBy.get(u.id), d).has(isoWeekday(new Date(y, m, i + 1))));
                   const needAU = !off && !!a?.sickNote?.required && !a.sickNote.confirmed;
                   const never = workdaysOn(wdBy.get(u.id), d).size === 0; // arbeitet nie (Freelancer)
-                  const title = off ? (never ? 'nicht verfügbar' : 'arbeitet nicht (Teilzeit)') : a ? `${a.type === 'other' && a.userId !== me.id && me.role !== 'chef' ? 'Abwesend' : typeLabel[a.type]} (${absenceBadge(a).label})` : hol.get(d) ?? (halfDay.has(d) ? `${halfDay.get(d)} (halber Tag frei)` : undefined);
+                  const title = off ? (ended ? 'Vertrag beendet' : never ? 'nicht verfügbar' : 'arbeitet nicht (Teilzeit)') : a ? `${a.type === 'other' && a.userId !== me.id && me.role !== 'chef' ? 'Abwesend' : typeLabel[a.type]} (${absenceBadge(a).label})` : hol.get(d) ?? (halfDay.has(d) ? `${halfDay.get(d)} (halber Tag frei)` : undefined);
                   return <td key={i} className={`${wd === 0 || wd === 6 ? 'we' : ''} ${hol.has(d) ? 'hol' : halfDay.has(d) ? 'half' : ''} ${d === today ? 'today' : ''} ${off ? 'off' : a ? `abs ${a.type} ${a.status}` : ''} ${needAU ? 'need' : ''}`} title={title}>{needAU ? '!' : off ? '' : a ? typeLetter[a.type] : hol.has(d) ? 'F' : ''}</td>;
                 })}
               </tr>

@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { api, DEFAULT_WORKDAYS, parseWorkdays, localISODate, roleLabel, type Balance, type Entitlement, type Me, type Role, type Schedule, type Settings, type User } from '../../api';
+import { api, dateDE, DEFAULT_WORKDAYS, parseWorkdays, localISODate, roleLabel, type Balance, type Entitlement, type Me, type Role, type Schedule, type Settings, type User } from '../../api';
 import { Card, DateField, Field, SaveBar, formData, post, useApiMutation } from '../../ui';
 
 import { StateSelect, WorkdayChips, type StateInfo } from './shared';
@@ -52,6 +52,7 @@ export function UserForm({ me, user, schedules, entitlements, onClose }: { me: M
           save.mutate({
             name: f.name, email: f.email, role: f.role ?? user?.role ?? 'ma', state: f.state || null,
             employmentStart: f.employmentStart,
+            employmentEnd: f.employmentEnd || null,
             openingOvertimeHours: Number((f.openingOvertimeHours || '0').replace(',', '.')),
             ...(f.password ? { password: f.password } : {}),
             ...(user
@@ -74,6 +75,7 @@ export function UserForm({ me, user, schedules, entitlements, onClose }: { me: M
           </Field>
           <Field label="Bundesland (für Feiertage)"><StateSelect name="state" defaultValue={user?.state ?? ''} inheritLabel={`Wie die Firma (${companyStateName})`} /></Field>
           <Field label="Eintrittsdatum (Start Überstundenkonto)"><DateField name="employmentStart" required value={user?.employmentStart ?? localISODate(new Date())} /></Field>
+          <Field label="Vertragsende (leer = unbefristet)"><DateField name="employmentEnd" label="Vertragsende" value={user?.employmentEnd ?? ''} /></Field>
           <Field label="Anfangssaldo Überstunden (h)"><input name="openingOvertimeHours" type="text" inputMode="decimal" defaultValue={String(user?.openingOvertimeHours ?? 0).replace('.', ',')} /></Field>
           {!user && (
             <Field label="Sollzeit">
@@ -128,6 +130,7 @@ export function UserForm({ me, user, schedules, entitlements, onClose }: { me: M
                 ))}
               </div>
               <button type="button" className="btn sm" onClick={() => setRows((l) => [...l, { validFrom: '', kind: l.at(-1)?.kind ?? 'weekly', hours: l.at(-1)?.hours ?? '40', days: l.at(-1)?.days ?? DEFAULT_WORKDAYS }])}><Plus size={14} /> Zeitraum hinzufügen</button>
+              {user?.employmentEnd && <p className="note" style={{ margin: '0 0 0.7rem' }}>Vertragsende {dateDE(user.employmentEnd)}: Danach gibt es kein Soll mehr, das Überstundenkonto bleibt auf dem Stand zum Vertragsende. Im Austrittsjahr wird der Urlaubsanspruch anteilig gerechnet (1/12 je vollem Monat, auf halbe Tage aufgerundet); für spätere Jahre gibt es keinen Anspruch. Neue Abwesenheiten nach dem Vertragsende sind nicht möglich.</p>}
               <p className="muted small"><strong>Pro Woche</strong>: Soll = Wochenstunden ÷ Anzahl der Arbeitstage je Arbeitstag (Mo–Fr = ÷ 5, Di–Fr = ÷ 4). An freien Wochentagen gibt es kein Soll – wer dort arbeitet, bekommt Plusstunden. <strong>Pro Monat</strong> (Kontingent): Das Monatssoll gilt unabhängig von der Wochenverteilung und verteilt sich auf die Arbeitstage des Monats (Eintrittsmonat anteilig). Gilt ab dem jeweiligen Datum, jedes Datum nur einmal.</p>
             </div>
 

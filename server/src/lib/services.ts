@@ -84,7 +84,26 @@ async function vacationUsed(db: Db, userId: string, year: number) {
  * Anspruch = Anspruch des letzten gepflegten Jahres, Übertrag = Resturlaub des Vorjahres (kettenweise über mehrere Jahre).
  * Wer die Zeile später speichert, überschreibt die Automatik für dieses Jahr.
  */
-export async function resolveEntitlement(db: Db, userId: string, year: number): Promise<{ days: number; carryover: number; auto: boolean } | null> {
+/** Anteiliger Jahresurlaub im Austrittsjahr: 1/12 je vollem Beschäftigungsmonat, auf halbe Tage aufgerundet */
+export function prorateForExit(annualDays: number, end: string): number {
+  const [, m, d] = end.split('-').map(Number) as [number, number, number];
+  const lastDay = new Date(Date.UTC(Number(end.slice(0, 4)), m, 0)).getUTCDate();
+  const months = d >= lastDay ? m : m - 1; // Monat zählt voll, wenn das Vertragsende auf den Monatsletzten fällt
+  return Math.ceil(((annualDays * months) / 12) * 2) / 2;
+}
+
+export async function resolveEntitlement(db: Db, userId: string, year: number): Promise<{ days: number; carryover: number; auto: boolean; proratedFrom?: number } | null> {
+  const base = await resolveEntitlementRaw(db, userId, year);
+  if (!base) return null;
+  const [u] = await db.select({ end: users.employmentEnd }).from(users).where(eq(users.id, userId));
+  if (!u?.end) return base;
+  const endYear = Number(u.end.slice(0, 4));
+  if (year > endYear) return null; // nach dem Vertragsende gibt es keinen Urlaubsanspruch mehr
+  if (year === endYear) return { ...base, days: prorateForExit(base.days, u.end), proratedFrom: base.days };
+  return base;
+}
+
+async function resolveEntitlementRaw(db: Db, userId: string, year: number): Promise<{ days: number; carryover: number; auto: boolean } | null> {
   const all = await db.select().from(vacationEntitlements).where(eq(vacationEntitlements.userId, userId));
   const own = all.find((e) => e.year === year);
   if (own) return { days: own.days, carryover: own.carryover, auto: false };
@@ -113,6 +132,7 @@ export async function vacationBalance(db: Db, userId: string, year: number) {
     taken,
     pending,
     remaining: entitlement + carryover - taken - pending,
+    ...(ent?.proratedFrom != null ? { proratedFrom: ent.proratedFrom } : {}), // Austrittsjahr: anteilig aus diesem Jahresanspruch
   };
 }
 

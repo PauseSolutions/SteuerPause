@@ -136,3 +136,17 @@ test('Übersicht: Reihenfolge der Kollegen ändern, bleibt nach dem Neuladen erh
   await page.getByRole('button', { name: 'Alphabetisch' }).click();
   await expect.poll(async () => (await names())[0]).toContain(first.split(' ')[0]!);
 });
+
+test('Vertragsende in den Stammdaten setzen → Team zeigt „Vertrag endet“', async ({ page }) => {
+  await login(page, ADMIN.email, ADMIN.password);
+  await createUser(page.request, 'Ende Gelaende');
+  await page.getByRole('link', { name: 'Team', exact: true }).click();
+  await page.getByRole('link', { name: /Ende Gelaende/ }).click();
+  await page.getByRole('tab', { name: 'Stammdaten' }).click();
+  const end = new Date(new Date().getFullYear() + 1, 5, 30);
+  await page.getByLabel('Vertragsende', { exact: true }).fill(`30.06.${end.getFullYear()}`);
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByText(`Vertrag endet am`)).toBeVisible();
+  await page.getByRole('link', { name: 'Alle Mitarbeiter' }).click();
+  await expect(page.getByRole('link', { name: /Ende Gelaende/ }).getByText(/Vertrag endet 30\.06\./)).toBeVisible();
+});

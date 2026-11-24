@@ -20,7 +20,7 @@ export const meSchema = z.object({ id: z.string(), name: z.string(), email: z.st
 /** state = eigenes Bundesland (null = wie die Firma), effectiveState = das tatsächlich geltende */
 export const userSchema = z.object({
   id: z.string(), name: z.string(), email: z.string(), role: roleSchema, theme: themeSchema.optional(),
-  state: z.string().nullable(), effectiveState: z.string(), employmentStart: z.string(), openingOvertimeHours: z.number(),
+  state: z.string().nullable(), effectiveState: z.string(), employmentStart: z.string(), employmentEnd: z.string().nullable().optional(), openingOvertimeHours: z.number(),
   weeklyHours: z.number().nullable(), monthlyHours: z.number().nullable(), workdays: z.string(), workdaysLabel: z.string(), active: z.boolean(), archived: z.boolean().optional(),
 });
 
@@ -55,14 +55,14 @@ export const absenceSchema = z.object({
   decidedAt: z.string().nullable().optional(), createdAt: z.string().optional(), sickNote: sickNoteSchema.nullable().optional(),
 });
 export const sickTodoSchema = z.object({ absenceId: z.string(), userId: z.string(), userName: z.string(), start: z.string(), end: z.string(), calendarDays: z.number(), afterDays: z.number().nullable() });
-export const balanceSchema = z.object({ year: z.number(), entitlement: z.number(), carryover: z.number(), taken: z.number(), pending: z.number(), remaining: z.number() });
+export const balanceSchema = z.object({ year: z.number(), entitlement: z.number(), carryover: z.number(), taken: z.number(), pending: z.number(), remaining: z.number(), proratedFrom: z.number().optional() });
 export const holidaySchema = z.object({ date: z.string(), name: z.string(), kind: z.enum(['statutory', 'company']), id: z.string().optional(), half: z.boolean().optional() });
 export const groupSchema = z.object({ key: z.string(), label: z.string(), hours: z.number() });
 export const stateInfoSchema = z.object({ code: z.string(), name: z.string() });
 
 export const complianceIssueSchema = z.object({ userId: z.string(), userName: z.string(), date: z.string(), code: issueCodeSchema, message: z.string(), workHours: z.number() });
 export const teamOverviewUserSchema = z.object({
-  id: z.string(), name: z.string(), role: roleSchema,
+  id: z.string(), name: z.string(), role: roleSchema, employmentEnd: z.string().nullable().optional(),
   overtime: z.object({ balanceHours: z.number(), months: z.array(z.object({ month: z.string(), balanceHours: z.number(), cumulativeHours: z.number() })) }),
   vacation: balanceSchema, sickNotesMissing: z.number(), issueCount: z.number(), issuesByCode: z.record(z.string(), z.number()),
 });
