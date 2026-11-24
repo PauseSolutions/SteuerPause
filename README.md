@@ -95,7 +95,7 @@ Der Container enthält Frontend und Server (ein Prozess, Port 3000). Beim Start 
 Neue Ressource *Dockerfile*, Base Directory `/`, Port `3000`; eine PostgreSQL-Datenbank in Coolify anlegen und deren interne URL als `DATABASE_URL` setzen; dazu `SECRETS_KEY`, `ADMIN_PASSWORD`.
 
 **Wichtig**
-- Die Daten liegen in der PostgreSQL (Volume `pgdata`). Aktiviere in Coolify die automatischen **Backups** der Datenbank.
+- Die Daten liegen in der PostgreSQL (Volume `dbdata`). Aktiviere in Coolify die automatischen **Backups** der Datenbank.
 - Ohne `DATABASE_URL` läuft eine eingebettete Datenbank unter `/data/pglite` – dann ein Volume auf `/data` legen (nur für kleine Tests empfohlen).
 - Das Login-Cookie ist in Produktion „secure“: die App muss über **HTTPS** erreichbar sein (Coolify erledigt das mit der Domain).
 - `SECRETS_KEY` nach dem ersten Start nicht mehr ändern, sonst lässt sich das gespeicherte Office-365-Secret nicht mehr entschlüsseln.
