@@ -185,7 +185,9 @@ export function absenceRoutes(db: Db) {
       const userState = effectiveState(target.state, await getSettings(db));
       const carved = body.type === 'sick' ? await carveOutAbsences(db, uid, userState, body.startDate, body.endDate) : null;
 
-      if (body.type === 'vacation') {
+      // Trägt der Chef für Mitarbeiter ein (z. B. Nachträge für die Vergangenheit), gilt das Kontingent nur als Hinweis, nicht als Sperre
+      const byChefForOther = uid !== me.id && isPrivileged(me);
+      if (body.type === 'vacation' && !byChefForOther) {
         const bal = await vacationBalance(db, uid, yearOf(body.startDate));
         if (days > bal.remaining)
           throw new HttpError(400, `Nicht genug Resturlaub (${bal.remaining} Tage übrig, ${days} beantragt)`);

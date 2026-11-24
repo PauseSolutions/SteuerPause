@@ -852,9 +852,10 @@ describe('Robustheit', () => {
 describe('Gleichzeitige Anträge', () => {
   it('zwei gleichzeitige Urlaubsanträge überbuchen das Kontingent nicht', async () => {
     const chef = (await login('admin@t.de')).headers;
-    const u = (await app.inject({ method: 'POST', url: '/api/users', headers: chef, payload: { email: 'race@t.de', name: 'Race', role: 'ma', state: null, employmentStart: '2026-01-05', weeklyHours: 40, password: 'passwort-12345', vacationDays: 5 } })).json();
-    await app.inject({ method: 'PUT', url: `/api/users/${u.id}/entitlements/2029`, headers: chef, payload: { days: 3 } });
-    const mk = (s: string) => app.inject({ method: 'POST', url: '/api/absences', headers: chef, payload: { userId: u.id, type: 'vacation', startDate: s, endDate: s } });
+    const ma = (await login('emp@t.de')).headers;
+    const meId = (await app.inject({ url: '/api/auth/me', headers: ma })).json().id;
+    await app.inject({ method: 'PUT', url: `/api/users/${meId}/entitlements/2029`, headers: chef, payload: { days: 3 } });
+    const mk = (s: string) => app.inject({ method: 'POST', url: '/api/absences', headers: ma, payload: { type: 'vacation', startDate: s, endDate: s } });
     const res = await Promise.all(['2029-05-14', '2029-05-15', '2029-05-16', '2029-05-17', '2029-05-18'].map(mk));
     expect(res.filter((r) => r.statusCode === 201)).toHaveLength(3); // Kontingent 3
   });
@@ -890,5 +891,21 @@ describe('Krank während Urlaub', () => {
     expect((await sick('2030-06-05', '2030-06-05')).statusCode).toBe(409);
     // Vorschau weist auf den Urlaub hin
     expect((await app.inject({ url: `/api/absences/preview?from=2030-06-03&to=2030-06-04&halfDay=false&userId=${u.id}`, headers: chef })).json().overlapDays).toBe(2);
+  });
+});
+
+describe('Chef trägt für Mitarbeiter ein (Nachträge)', () => {
+  it('Urlaub in der Vergangenheit ohne Anspruch: wird eingetragen, genehmigt und mindert das Konto; Mitarbeiter bleiben begrenzt', async () => {
+    const chef = (await login('admin@t.de')).headers;
+    const ma = (await login('emp@t.de')).headers;
+    const meId = (await app.inject({ url: '/api/auth/me', headers: ma })).json().id;
+    const r = await app.inject({ method: 'POST', url: '/api/absences', headers: chef, payload: { userId: meId, type: 'vacation', startDate: '2024-08-05', endDate: '2024-08-09' } });
+    expect(r.statusCode).toBe(201);
+    expect(r.json().status).toBe('approved');
+    const bal = (await app.inject({ url: `/api/absences/balance?year=2024&userId=${meId}`, headers: chef })).json();
+    expect(bal.taken).toBe(5);
+    expect(bal.remaining).toBe(-5); // kein Anspruch hinterlegt → Minus als Hinweis
+    // der Mitarbeiter selbst darf ohne Kontingent nicht
+    expect((await app.inject({ method: 'POST', url: '/api/absences', headers: ma, payload: { type: 'vacation', startDate: '2024-09-02', endDate: '2024-09-02' } })).statusCode).toBe(400);
   });
 });

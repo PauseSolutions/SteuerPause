@@ -52,17 +52,20 @@ export function AbsencesPage({ me }: { me: Me }) {
     }
     return r;
   };
-  const create = useApiMutation((v: object) => post('/absences', v).then(announce), keys, () => setNote(''));
+  const create = useApiMutation((v: object) => post('/absences', v).then(announce), keys, () => { setNote(''); const y = Number(from.slice(0, 4)); if (y) setYear(y); }); // Liste und Konto springen zum Jahr des neuen Eintrags
   const cancel = useApiMutation((id: string) => post(`/absences/${id}/cancel`), keys);
   const sickNote = useApiMutation((v: { id: string; received: boolean }) => post(`/absences/${v.id}/sick-note`, { received: v.received }), keys);
 
   const days = preview.data?.days ?? 0;
   const remainingAfter = (balanceReq.data?.remaining ?? 0) - (type === 'vacation' ? days : 0);
   const crossYear = from.slice(0, 4) !== to.slice(0, 4);
+  const byChef = isChef && !own; // Chef trägt für einen Mitarbeiter ein (auch rückwirkend)
   const tooMany = type === 'vacation' && remainingAfter < 0;
+  const blockedByBalance = tooMany && !byChef; // Chef-Einträge dürfen das Kontingent überschreiten (Hinweis statt Sperre)
+  const inPast = !!to && to < localISODate(new Date());
   const invalidRange = !from || !to || to < from;
   const needReason = type === 'other'; // „Sonstiges“: Begründung ist Pflicht
-  const canSubmit = !invalidRange && !crossYear && days > 0 && !tooMany && !create.isPending && (!needReason || note.trim().length >= 3);
+  const canSubmit = !invalidRange && !crossYear && days > 0 && !blockedByBalance && !create.isPending && (!needReason || note.trim().length >= 3);
 
   const b = balance.data;
   const total = b ? b.entitlement + b.carryover : 0;
@@ -89,7 +92,7 @@ export function AbsencesPage({ me }: { me: Me }) {
             <div className="big">{b ? b.remaining : '–'} <small>von {total} Tagen verbleibend</small></div>
             {!!b?.carryover && <span className="chip">inkl. {b.carryover} Tage Resturlaub aus dem Vorjahr</span>}
           </div>
-          {b && total === 0 && <div className="sum-note neg"><TriangleAlert size={16} /><span>Für {year} ist noch kein Urlaubsanspruch hinterlegt. Bitte den Chef informieren.</span></div>}
+          {b && total === 0 && <div className="sum-note neg"><TriangleAlert size={16} /><span>Für {year} ist noch kein Urlaubsanspruch hinterlegt. {isChef ? 'Unter Administration → Mitarbeiter eintragen.' : 'Bitte deine Vorgesetzten informieren.'}</span></div>}
           <div className="bar" role="img" aria-label="Urlaubsverbrauch">
             <i className="taken" style={{ width: pct(b?.taken ?? 0) }} />
             <i className="pending" style={{ width: pct(b?.pending ?? 0) }} />
@@ -103,7 +106,16 @@ export function AbsencesPage({ me }: { me: Me }) {
       </Card>
 
       {/* ---- Antrag ---- */}
-      <Card title={isChef && !own ? `Abwesenheit eintragen für ${target?.name ?? ''}` : 'Neue Abwesenheit'}>
+      <Card
+        title={isChef && !own ? `Abwesenheit eintragen für ${target?.name ?? ''}` : 'Neue Abwesenheit'}
+        actions={isChef && users.data ? (
+          <label className="row" style={{ gap: '0.5rem', fontWeight: 600 }}>Eintragen für
+            <select value={forUser} onChange={(e) => setForUser(e.target.value)} aria-label="Eintragen für Mitarbeiter">
+              {users.data.filter((u) => u.active).map((u) => <option key={u.id} value={u.id}>{u.id === me.id ? `${u.name} (ich)` : u.name}</option>)}
+            </select>
+          </label>
+        ) : undefined}
+      >
         <div className="request">
           <div className="form">
             <div className="type-chips" role="radiogroup" aria-label="Art der Abwesenheit">
@@ -153,7 +165,9 @@ export function AbsencesPage({ me }: { me: Me }) {
             {type === 'vacation' && !invalidRange && !crossYear && days > 0 && (
               <div className="sum-note"><Palmtree size={16} /><span>Resturlaub danach: <strong className={tooMany ? 'neg' : ''}>{remainingAfter.toLocaleString('de-DE')} Tage</strong></span></div>
             )}
-            {tooMany && <div className="sum-note neg"><TriangleAlert size={16} /><span>Nicht genug Resturlaub für diesen Zeitraum.</span></div>}
+            {tooMany && !byChef && <div className="sum-note neg"><TriangleAlert size={16} /><span>Nicht genug Resturlaub für diesen Zeitraum.</span></div>}
+            {tooMany && byChef && <div className="sum-note neg"><TriangleAlert size={16} /><span>Das Kontingent von {target?.name} wird damit um {Math.abs(remainingAfter).toLocaleString('de-DE')} {Math.abs(remainingAfter) === 1 ? 'Tag' : 'Tage'} überschritten (Rest {balanceReq.data?.remaining ?? 0}). Du kannst trotzdem eintragen – ggf. den Urlaubsanspruch unter Administration → Mitarbeiter anpassen.</span></div>}
+            {byChef && inPast && <div className="sum-note"><Info size={16} /><span><strong>Nachtrag für die Vergangenheit:</strong> Wird sofort als genehmigt eingetragen und mindert das Urlaubskonto im Jahr {from.slice(0, 4)}.</span></div>}
             {crossYear && <div className="sum-note neg"><TriangleAlert size={16} /><span>Anträge dürfen nicht über den Jahreswechsel gehen – bitte in zwei Anträge teilen.</span></div>}
             {type === 'sick' && (
               <div className="sum-note"><Info size={16} /><span>
