@@ -24,6 +24,16 @@ export function ApprovalsPage() {
       return [...a, ...r].filter((x) => x.type !== 'sick').sort((x, y) => (y.decidedAt ?? '').localeCompare(x.decidedAt ?? '')).slice(0, 8);
     },
   });
+  // Genehmigte, noch nicht vorbei: der Chef kann sie zurücknehmen (z. B. auf Bitte des Mitarbeiters)
+  const upcoming = useQuery({
+    queryKey: ['upcoming-approved'],
+    queryFn: async () => {
+      const today = new Date().toISOString().slice(0, 10);
+      const list = await api<Absence[]>('/absences?all=true&status=approved');
+      return list.filter((x) => x.type !== 'sick' && x.endDate >= today).sort((x, y) => x.startDate.localeCompare(y.startDate));
+    },
+  });
+  const cancel = useApiMutation((id: string) => post(`/absences/${id}/cancel`), [['upcoming-approved'], ['decided'], ['pending'], ['absences'], ['balance'], ['team']]);
   const decide = useApiMutation(
     (v: { id: string; approve: boolean; note?: string }) => post(`/absences/${v.id}/decision`, { approve: v.approve, note: v.note || null }),
     [['pending'], ['decided'], ['absences'], ['balance'], ['team']],
@@ -93,6 +103,24 @@ export function ApprovalsPage() {
         </div>
         <ErrorMsg error={decide.error} />
       </Card>
+
+      {!!upcoming.data?.length && (
+        <Card title="Genehmigt – bevorstehend">
+          <p className="muted" style={{ marginTop: 0 }}>Genehmigte Abwesenheiten kannst du zurücknehmen, zum Beispiel wenn der Mitarbeiter darum bittet. Die Tage werden dem Konto wieder gutgeschrieben.</p>
+          <ul className="list">
+            {upcoming.data.map((a) => (
+              <li key={a.id}>
+                <span className="avatar sm">{initials(a.userName)}</span>
+                <strong>{a.userName}</strong>
+                <span className="muted">{typeLabel[a.type]} · {a.startDate === a.endDate ? dateDE(a.startDate) : `${dateDE(a.startDate)} – ${dateDE(a.endDate)}`} · {a.days} {a.days === 1 ? 'Tag' : 'Tage'}</span>
+                <span className="spacer" />
+                <button className="btn ghost-danger" disabled={cancel.isPending} onClick={() => confirm(`${typeLabel[a.type]} von ${a.userName} wirklich zurücknehmen?`) && cancel.mutate(a.id)}><X size={16} /> Zurücknehmen</button>
+              </li>
+            ))}
+          </ul>
+          <ErrorMsg error={cancel.error} />
+        </Card>
+      )}
 
       {!!done.data?.length && (
         <Card title="Zuletzt entschieden">
