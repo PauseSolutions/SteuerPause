@@ -96,6 +96,7 @@ export function AbsencesPage({ me }: { me: Me }) {
             <div className="big">{b ? b.remaining : '–'} <small>von {total} Tagen verbleibend</small></div>
             {!!b?.carryover && <span className="chip">inkl. {b.carryover} Tage Resturlaub aus dem Vorjahr</span>}
           </div>
+          {b?.proratedFrom != null && <p className="muted small" style={{ margin: '0 0 0.6rem' }}>Vertragsende in diesem Jahr: von {b.proratedFrom} Tagen Jahresanspruch stehen anteilig {b.entitlement} Tage zu.</p>}
           {b && total === 0 && <div className="sum-note neg"><TriangleAlert size={16} /><span>Für {year} ist noch kein Urlaubsanspruch hinterlegt. {isChef ? 'Unter Administration → Mitarbeiter eintragen.' : 'Bitte deine Vorgesetzten informieren.'}</span></div>}
           <div className="bar" role="img" aria-label="Urlaubsverbrauch">
             <i className="taken" style={{ width: pct(b?.taken ?? 0) }} />

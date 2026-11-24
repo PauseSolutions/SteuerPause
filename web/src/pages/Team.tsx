@@ -161,7 +161,7 @@ export function EmployeePage({ me }: { me: Me }) {
 
       <div className="kpis">
         {!hasNoSchedule(user) && <div className="kpi"><div className="muted small">Überstundenkonto</div><div className={`big ${(overtime.data?.balanceHours ?? 0) < 0 ? 'neg' : 'pos'}`}>{overtime.data ? `${signed(overtime.data.balanceHours)} h` : '–'}</div></div>}
-        {!hasNoSchedule(user) && <div className="kpi"><div className="muted small">Resturlaub {year}{b?.proratedFrom != null && ' (anteilig)'}</div><div className="big">{b ? num(b.remaining) : '–'} <small className="muted">von {b ? num(b.entitlement + b.carryover) : '–'}</small></div>{b?.proratedFrom != null && <div className="muted small">Austrittsjahr: {num(b.proratedFrom)} Tage anteilig</div>}</div>}
+        {!hasNoSchedule(user) && <div className="kpi"><div className="muted small">Resturlaub {year}{b?.proratedFrom != null && ' (anteilig)'}</div><div className="big">{b ? num(b.remaining) : '–'} <small className="muted">von {b ? num(b.entitlement + b.carryover) : '–'}</small></div>{b?.proratedFrom != null && <div className="muted small">Austrittsjahr: von {num(b.proratedFrom)} Tagen Jahresanspruch stehen anteilig {num(b.entitlement)} Tage zu{b.carryover ? ` (+ ${num(b.carryover)} Übertrag)` : ''}</div>}</div>}
         <div className="kpi"><div className="muted small">Krank {year}</div><div className="big">{num(sickDays)} <small className="muted">Tage</small></div></div>
         <div className="kpi"><div className="muted small">AU ausstehend</div><div className={`big ${missing ? 'neg' : 'pos'}`}>{missing}</div></div>
         <div className="kpi"><div className="muted small">Zeithinweise (90 Tage)</div><div className={`big ${issueCount ? 'neg' : 'pos'}`}>{issueCount}</div></div>
