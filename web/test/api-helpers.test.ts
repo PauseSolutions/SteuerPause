@@ -4,7 +4,8 @@ import { absenceBadge, dateDE, hm, hoursLabel, hrs, isPartTime, localISODate, pa
 describe('Arbeitstage (Teilzeit)', () => {
   it('parst und beschriftet', () => {
     expect([...parseWorkdays('2345')]).toEqual([2, 3, 4, 5]);
-    expect([...parseWorkdays('')]).toEqual([1, 2, 3, 4, 5]);
+    expect([...parseWorkdays('')]).toEqual([]); // leer = arbeitet nie
+    expect([...parseWorkdays(null)]).toEqual([1, 2, 3, 4, 5]);
     expect(workdaysLabel('12345')).toBe('Mo–Fr');
     expect(workdaysLabel('2345')).toBe('Di–Fr');
     expect(workdaysLabel('135')).toBe('Mo, Mi, Fr');

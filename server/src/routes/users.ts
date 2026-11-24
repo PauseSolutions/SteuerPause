@@ -42,7 +42,7 @@ const monthly = z.number().min(0).max(300);
 const oneBasis = <T extends { weeklyHours?: number | null; monthlyHours?: number | null }>(x: T) => (x.weeklyHours == null) !== (x.monthlyHours == null);
 const basisMsg = 'Bitte entweder Wochenstunden oder Monatsstunden angeben (nicht beides).';
 /** Arbeitstage als Ziffern 1 (Mo) … 7 (So), z. B. '2345' = Di–Fr; Standard Mo–Fr */
-const workdaysField = z.string().regex(/^[1-7]{1,7}$/, 'Arbeitstage: Ziffern 1 (Mo) bis 7 (So), z. B. 2345').transform(normalizeWorkdays);
+const workdaysField = z.string().regex(/^[1-7]{0,7}$/, 'Arbeitstage: Ziffern 1 (Mo) bis 7 (So), z. B. 2345; leer = arbeitet nie').transform(normalizeWorkdays);
 const scheduleItem = z.object({ validFrom: dateStr, weeklyHours: weekly.nullish(), monthlyHours: monthly.nullish(), workdays: workdaysField.optional() }).refine(oneBasis, basisMsg);
 
 export function userRoutes(db: Db) {
@@ -172,7 +172,7 @@ export function userRoutes(db: Db) {
       const [row] = await db
         .insert(workSchedules)
         .values({ userId: id, validFrom, weeklyHours, monthlyHours, workdays: b.workdays ?? '12345' })
-        .onConflictDoUpdate({ target: [workSchedules.userId, workSchedules.validFrom], set: { weeklyHours, monthlyHours, ...(b.workdays ? { workdays: b.workdays } : {}) } })
+        .onConflictDoUpdate({ target: [workSchedules.userId, workSchedules.validFrom], set: { weeklyHours, monthlyHours, ...(b.workdays !== undefined ? { workdays: b.workdays } : {}) } })
         .returning();
       await recalcAbsenceDays(db);
       return row;

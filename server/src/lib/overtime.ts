@@ -84,7 +84,11 @@ export async function computeOvertime(db: Db, userId: string, through: string) {
     const perDay = sch?.monthlyHours != null ? sch.monthlyHours / (monthWorkdays.get(day.slice(0, 7)) || 1) : (sch?.weeklyHours ?? 0) / Math.max(1, wd(day).size);
     m.targetHours += perDay * Math.max(0, (halfDays.has(day) ? 0.5 : 1) - abs);
   }
-  for (const e of entries) get(localDate(e.startedAt, config.timezone).slice(0, 7)).actualHours += hoursBetween(e.startedAt, e.endedAt!);
+  for (const e of entries) {
+    const day = localDate(e.startedAt, config.timezone);
+    if (wd(day).size === 0) continue; // „arbeitet nie“ (z. B. Freelancer): kein Überstundenkonto, erfasste Zeit erzeugt keine Plusstunden
+    get(day.slice(0, 7)).actualHours += hoursBetween(e.startedAt, e.endedAt!);
+  }
 
   let running = u.openingOvertimeHours;
   const list = [...months.values()]

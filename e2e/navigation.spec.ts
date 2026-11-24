@@ -82,6 +82,7 @@ test('Einstellungen → Benachrichtigungen: zwei Schalter, Passwort-vergessen fe
 test('Passwort vergessen: Link auf der Anmeldeseite, neutrale Antwort', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('link', { name: 'Passwort vergessen?' }).click();
+  await expect(page.getByRole('heading', { name: 'Passwort vergessen?' })).toBeVisible(); // erst warten, bis die neue Seite da ist
   await page.getByLabel('E-Mail').fill('niemand@example.com');
   await page.getByRole('button', { name: 'Link anfordern' }).click();
   await expect(page.getByText(/Wenn es ein Konto mit dieser Adresse gibt/)).toBeVisible();

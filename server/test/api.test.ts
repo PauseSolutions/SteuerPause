@@ -1248,3 +1248,28 @@ describe('Betrieblich halbe Tage (24.12., 31.12.)', () => {
     expect(await target()).toBe(21 * 8);
   });
 });
+
+describe('Person ohne Sollzeit (arbeitet nie, z. B. Freelancer)', () => {
+  it('kein Soll, keine Plusstunden aus erfasster Zeit, kein Urlaub buchbar; Wechsel in/aus der Sollzeit möglich', async () => {
+    const chef = (await login('admin@t.de')).headers;
+    const u = (await app.inject({ method: 'POST', url: '/api/users', headers: chef, payload: { email: 'free@t.de', name: 'Free Lancer', role: 'ma', state: null, employmentStart: '2026-10-05', weeklyHours: 0, workdays: '', vacationDays: 0, password: 'passwort-12345' } })).json();
+    expect(u).toMatchObject({ workdays: '', workdaysLabel: 'keine', weeklyHours: 0 });
+    // erfasste Zeit erzeugt keine Plusstunden
+    await app.inject({ method: 'POST', url: '/api/time/entries', headers: chef, payload: { userId: u.id, startedAt: '2026-10-12T07:00:00Z', endedAt: '2026-10-12T11:00:00Z' } });
+    const ot = (await app.inject({ url: `/api/reports/overtime?userId=${u.id}&through=2026-11-20`, headers: chef })).json();
+    expect(ot.balanceHours).toBe(0);
+    expect(ot.months.every((m: { targetHours: number }) => m.targetHours === 0)).toBe(true);
+    // Urlaub ist nicht buchbar: keine Arbeitstage
+    const v = await app.inject({ method: 'POST', url: '/api/absences', headers: chef, payload: { userId: u.id, type: 'vacation', startDate: '2026-11-02', endDate: '2026-11-06' } });
+    expect(v.statusCode).toBe(400);
+    expect(v.json().code).toBe('no_workdays');
+    // /users/workdays liefert den leeren Wochentage-Satz (Kalender: alle Tage „arbeitet nicht“)
+    const wd = (await app.inject({ url: '/api/users/workdays', headers: chef })).json().find((w: { userId: string }) => w.userId === u.id);
+    expect(wd.schedule[0].workdays).toBe('');
+    // später Anstellung ab 02.11.: normale Sollzeit
+    await app.inject({ method: 'PUT', url: `/api/users/${u.id}/schedules/2026-11-02`, headers: chef, payload: { weeklyHours: 40, workdays: '12345' } });
+    const ok = await app.inject({ method: 'POST', url: '/api/absences', headers: chef, payload: { userId: u.id, type: 'vacation', startDate: '2026-11-09', endDate: '2026-11-10' } });
+    expect(ok.statusCode).toBe(201);
+    expect(ok.json().days).toBe(2);
+  });
+});

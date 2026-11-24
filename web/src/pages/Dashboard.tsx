@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { CalendarDays, Clock, Palmtree, TrendingUp, UserCheck } from 'lucide-react';
 import { Link } from 'react-router';
-import { api, dateDE, hm, isPriv, localISODate, netHours, signed, typeLabel, type Absence, type Balance, type Entry, type Me, type Overtime, type User } from '../api';
+import { api, hasNoSchedule, dateDE, hm, isPriv, localISODate, netHours, signed, typeLabel, type Absence, type Balance, type Entry, type Me, type Overtime, type User } from '../api';
 import { TeamCalendar } from '../components/TeamCalendar';
 import { Logo } from '../Logo';
 import { ComplianceList } from '../components/ComplianceList';
@@ -40,6 +40,7 @@ export function DashboardPage({ me }: { me: Me }) {
   });
   const weekH = perDay.reduce((s, d) => s + d.hours, 0);
   const todayH = perDay.find((d) => d.id === today)?.hours ?? 0;
+  const noSoll = hasNoSchedule(myHours ?? {}); // arbeitet nie / keine Anstellung: kein Soll, kein Überstundenkonto, kein Urlaub
   const monthlyQuota = myHours?.monthlyHours ?? null; // Monatskontingent statt Wochenstunden
   const target = myHours?.weeklyHours ?? 40;
   const monthH = (month.data ?? []).reduce((s, e) => s + netHours(e), 0);
@@ -51,7 +52,7 @@ export function DashboardPage({ me }: { me: Me }) {
           <Logo variant="mark" className="watermark" />
           <div className="grow">
             <h2 style={{ fontSize: '1.4rem' }}>{greeting()}, {me.name.split(' ')[0]}!</h2>
-            <p className="muted" style={{ margin: '0.2rem 0 0' }}>{monthlyQuota != null ? <>Heute {hm(todayH)} h erfasst · diesen Monat {hm(monthH)} von {monthlyQuota.toLocaleString('de-DE')} h.</> : <>Heute {hm(todayH)} h erfasst · diese Woche {hm(weekH)} von {target} h.</>}</p>
+            <p className="muted" style={{ margin: '0.2rem 0 0' }}>{noSoll ? <>Heute {hm(todayH)} h erfasst · diese Woche {hm(weekH)} h.</> : monthlyQuota != null ? <>Heute {hm(todayH)} h erfasst · diesen Monat {hm(monthH)} von {monthlyQuota.toLocaleString('de-DE')} h.</> : <>Heute {hm(todayH)} h erfasst · diese Woche {hm(weekH)} von {target} h.</>}</p>
           </div>
           <Link className="btn primary" to="/zeit"><Clock size={17} /> Zeit erfassen</Link>
         </div>
@@ -69,6 +70,7 @@ export function DashboardPage({ me }: { me: Me }) {
           <span className="big">{hm(monthlyQuota != null ? monthH : weekH)} h</span>
           <div className="progress"><i style={{ width: `${pct}%` }} /></div>
         </div>
+        {!noSoll && <>
         <div className="card stat">
           <span className="ico amber"><TrendingUp size={19} /></span>
           <span className="muted">Überstundenkonto</span>
@@ -79,6 +81,7 @@ export function DashboardPage({ me }: { me: Me }) {
           <span className="muted">Resturlaub {now.getFullYear()}</span>
           <span className="big">{balance.data?.remaining ?? '–'} <span className="muted" style={{ fontSize: '1rem', fontWeight: 500 }}>Tage</span></span>
         </div>
+        </>}
       </div>
 
       <TeamCalendar me={me} />

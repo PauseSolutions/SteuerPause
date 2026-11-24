@@ -157,6 +157,7 @@ Eingabe: Beginn `s`, Ende `e` (Minuten seit 0:00), Pausen `[(at, min)]`.
 Zusätzlich meldet `GET /compliance` die Ruhezeit (< 11 h zwischen Tagesende und Beginn am Folgetag).
 
 ### 4.3 Abwesenheiten
+- **Keine Sollzeit** (arbeitet nie, z. B. Freelancer): Sollzeit-Art „keine Sollzeit“ (API: `workdays: ""`, `weeklyHours: 0`) – kein Soll, kein Überstundenkonto (erfasste Zeit erzeugt keine Plusstunden), kein Urlaub/keine Krankmeldung buchbar (`no_workdays`), im Teamkalender alle Tage „arbeitet nicht“; Überstunden- und Urlaubskacheln werden ausgeblendet. Ab einem Datum kann wieder eine normale Sollzeit gelten.
 - **Arbeitstage** = die **Arbeitstage der Person** (Standard Mo–Fr; bei **Teilzeit** z. B. nur Di–Fr, siehe 4.5a) minus gesetzliche Feiertage des (wirksamen) Bundeslandes minus ganze betriebliche freie Tage; **betrieblich halbe Tage** (24.12./31.12.) zählen 0,5. Halber Tag = 0,5 (nur eintägig). Beispiel: Wer nur Di–Fr arbeitet, verbraucht für drei Urlaubswochen 12 statt 15 Tage.
 - **Urlaub:** Mitarbeiter → `pending`; muss genehmigt werden; Kontingent wird geprüft (Anspruch + Übertrag − genommen − beantragt). Chef-Eintrag für andere → sofort `approved`, Kontingent nur Warnung (Nachträge, auch für Vorjahre, auch bei fehlendem Anspruch → Konto kann negativ werden).
 - **Sonstiges:** Begründung Pflicht. **Krank:** sofort wirksam, keine Genehmigung.

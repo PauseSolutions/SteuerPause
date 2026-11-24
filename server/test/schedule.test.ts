@@ -5,9 +5,9 @@ import { normalizeWorkdays, parseWorkdays, scheduleOn, workdayLookup, workdaysLa
 describe('Arbeitstage (Teilzeit)', () => {
   it('parst und normalisiert', () => {
     expect([...parseWorkdays('2345')]).toEqual([2, 3, 4, 5]);
-    expect([...parseWorkdays('')]).toEqual([1, 2, 3, 4, 5]); // leer = Mo–Fr
+    expect([...parseWorkdays('')]).toEqual([]); // leer = arbeitet nie (Freelancer)
     expect([...parseWorkdays(null)]).toEqual([1, 2, 3, 4, 5]);
-    expect([...parseWorkdays('9x')]).toEqual([1, 2, 3, 4, 5]); // ungültig = Mo–Fr
+    expect([...parseWorkdays('9x')]).toEqual([]); // nur gültige Ziffern 1–7 zählen
     expect(normalizeWorkdays('5432')).toBe('2345');
     expect(normalizeWorkdays('11335')).toBe('135');
   });

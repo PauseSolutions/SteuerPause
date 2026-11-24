@@ -3,7 +3,7 @@ import { ArrowLeft, Archive, ArchiveRestore, CalendarPlus, Trash2, UserPlus, Che
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import {
-  absenceBadge, api, dateDE, hm, hoursLabel, isPartTime, workdaysLabel, hrs, issueLabel, localISODate, monthDE, netHours, roleLabel, signed, typeLabel,
+  absenceBadge, api, hasNoSchedule, dateDE, hm, hoursLabel, isPartTime, workdaysLabel, hrs, issueLabel, localISODate, monthDE, netHours, roleLabel, signed, typeLabel,
   type Absence, type Balance, type Me, type ComplianceIssue, type Entitlement, type Entry, type IssueCode, type Overtime, type Schedule, type SickTodo, type TeamOverview, type User,
 } from '../api';
 import { ComplianceList } from '../components/ComplianceList';
@@ -50,10 +50,10 @@ export function TeamPage({ me }: { me: Me }) {
                 {full && !full.active && <span className="badge cancelled">inaktiv</span>}
                 <span className={`badge ${u.role === 'chef' ? 'brand' : ''}`}>{roleLabel[u.role]}</span>
               </div>
-              <div className="team-card-stats">
+              {full && hasNoSchedule(full) ? <div className="team-card-stats"><div><span className="muted small">Sollzeit</span><strong>keine</strong></div></div> : <div className="team-card-stats">
                 <div><span className="muted small">Überstunden</span><strong className={u.overtime.balanceHours < 0 ? 'neg' : 'pos'}>{signed(u.overtime.balanceHours)} h</strong></div>
                 <div><span className="muted small">Resturlaub {u.vacation.year}</span><strong>{num(u.vacation.remaining)} Tage</strong></div>
-              </div>
+              </div>}
               <div className="row wrap" style={{ gap: '0.3rem', minHeight: '1.6rem' }}>
                 {u.sickNotesMissing > 0 && <span className="badge rejected"><ShieldAlert size={12} /> AU ausstehend</span>}
                 {u.issueCount > 0 && <span className="badge rejected"><TriangleAlert size={12} /> {u.issueCount} Zeithinweis{u.issueCount === 1 ? '' : 'e'}</span>}
@@ -159,8 +159,8 @@ export function EmployeePage({ me }: { me: Me }) {
       </div>
 
       <div className="kpis">
-        <div className="kpi"><div className="muted small">Überstundenkonto</div><div className={`big ${(overtime.data?.balanceHours ?? 0) < 0 ? 'neg' : 'pos'}`}>{overtime.data ? `${signed(overtime.data.balanceHours)} h` : '–'}</div></div>
-        <div className="kpi"><div className="muted small">Resturlaub {year}</div><div className="big">{b ? num(b.remaining) : '–'} <small className="muted">von {b ? num(b.entitlement + b.carryover) : '–'}</small></div></div>
+        {!hasNoSchedule(user) && <div className="kpi"><div className="muted small">Überstundenkonto</div><div className={`big ${(overtime.data?.balanceHours ?? 0) < 0 ? 'neg' : 'pos'}`}>{overtime.data ? `${signed(overtime.data.balanceHours)} h` : '–'}</div></div>}
+        {!hasNoSchedule(user) && <div className="kpi"><div className="muted small">Resturlaub {year}</div><div className="big">{b ? num(b.remaining) : '–'} <small className="muted">von {b ? num(b.entitlement + b.carryover) : '–'}</small></div></div>}
         <div className="kpi"><div className="muted small">Krank {year}</div><div className="big">{num(sickDays)} <small className="muted">Tage</small></div></div>
         <div className="kpi"><div className="muted small">AU ausstehend</div><div className={`big ${missing ? 'neg' : 'pos'}`}>{missing}</div></div>
         <div className="kpi"><div className="muted small">Zeithinweise (90 Tage)</div><div className={`big ${issueCount ? 'neg' : 'pos'}`}>{issueCount}</div></div>

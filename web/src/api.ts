@@ -29,7 +29,7 @@ export const timeDE = (iso: string) => new Date(iso).toLocaleTimeString('de-DE',
 export const localISODate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const toLocalInput = (d: Date) => `${localISODate(d)}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 /** Sollzeit als Text: „40 Std./Woche“ oder „43,5 Std./Monat“ */
-export const hoursLabel = (u: { weeklyHours: number | null; monthlyHours: number | null }) => (u.monthlyHours != null ? `${u.monthlyHours.toLocaleString('de-DE')} Std./Monat` : `${(u.weeklyHours ?? 0).toLocaleString('de-DE')} Std./Woche`);
+export const hoursLabel = (u: { weeklyHours: number | null; monthlyHours: number | null; workdays?: string }) => (u.workdays === '' ? 'keine Sollzeit' : u.monthlyHours != null ? `${u.monthlyHours.toLocaleString('de-DE')} Std./Monat` : `${(u.weeklyHours ?? 0).toLocaleString('de-DE')} Std./Woche`);
 export const typeLabel: Record<AbsenceType, string> = { vacation: 'Urlaub', sick: 'Krank', other: 'Sonstiges' };
 /**
  * Anzeige-Status einer Abwesenheit. Krankmeldungen werden nie „genehmigt“, sondern sind „krank gemeldet“;
@@ -67,10 +67,13 @@ export const issueLabel: Record<IssueCode, string> = {
 export const WEEKDAY_SHORT = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 export const WEEKDAY_LONG = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
 export const DEFAULT_WORKDAYS = '12345';
-export const parseWorkdays = (s?: string | null) => { const set = new Set((s ?? '').split('').map(Number).filter((n) => n >= 1 && n <= 7)); return set.size ? set : new Set([1, 2, 3, 4, 5]); };
+/** nicht gesetzt = Mo–Fr; leerer Text '' = arbeitet nie (keine Arbeitstage, z. B. Freelancer) */
+export const parseWorkdays = (s?: string | null) => (s == null ? new Set([1, 2, 3, 4, 5]) : new Set(s.split('').map(Number).filter((n) => n >= 1 && n <= 7)));
+export const hasNoSchedule = (u: { workdays?: string | null }) => u.workdays === '';
 /** '2345' → „Di–Fr“, '135' → „Mo, Mi, Fr“ */
 export function workdaysLabel(s?: string | null): string {
   const d = [...parseWorkdays(s)].sort((a, b) => a - b);
+  if (d.length === 0) return 'keine';
   const contiguous = d.every((x, i) => i === 0 || x === d[i - 1]! + 1);
   return d.length > 2 && contiguous ? `${WEEKDAY_SHORT[d[0]! - 1]}–${WEEKDAY_SHORT[d.at(-1)! - 1]}` : d.map((x) => WEEKDAY_SHORT[x - 1]).join(', ');
 }

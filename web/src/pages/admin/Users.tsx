@@ -14,7 +14,7 @@ export function UserEditor({ me, user, onClose }: { me: Me; user: User; onClose:
   return <UserForm me={me} user={user} schedules={scheds.data} entitlements={ents.data} onClose={onClose} />;
 }
 
-interface SchedRow { validFrom: string; kind: 'weekly' | 'monthly'; hours: string; days: string }
+interface SchedRow { validFrom: string; kind: 'weekly' | 'monthly' | 'none'; hours: string; days: string }
 
 interface EntRow { year: number; days: string; carryover: string; auto?: boolean }
 
@@ -24,8 +24,9 @@ export function UserForm({ me, user, schedules, entitlements, onClose }: { me: M
   const settingsQ = useQuery({ queryKey: ['settings'], queryFn: () => api<Settings>('/settings') });
   const statesQ = useQuery({ queryKey: ['states'], queryFn: () => api<StateInfo[]>('/states'), staleTime: Infinity });
   const companyStateName = statesQ.data?.find((s) => s.code === settingsQ.data?.companyState)?.name ?? '…';
-  const [rows, setRows] = useState<SchedRow[]>(() => (schedules ?? []).map((s) => ({ validFrom: s.validFrom, kind: s.monthlyHours != null ? 'monthly' : 'weekly', hours: String(s.monthlyHours ?? s.weeklyHours ?? 40), days: s.workdays ?? DEFAULT_WORKDAYS })));
+  const [rows, setRows] = useState<SchedRow[]>(() => (schedules ?? []).map((s) => ({ validFrom: s.validFrom, kind: s.workdays === '' ? 'none' : s.monthlyHours != null ? 'monthly' : 'weekly', hours: String(s.workdays === '' ? 40 : (s.monthlyHours ?? s.weeklyHours ?? 40)), days: s.workdays === '' ? DEFAULT_WORKDAYS : (s.workdays ?? DEFAULT_WORKDAYS) })));
   const [newDays, setNewDays] = useState(DEFAULT_WORKDAYS); // Arbeitstage beim Anlegen
+  const [newKind, setNewKind] = useState('weekly'); // Sollzeit-Art beim Anlegen
   const [ent, setEnt] = useState<EntRow[]>(() => {
     const list = (entitlements ?? []).map((e) => ({ year: e.year, days: String(e.days), carryover: String(e.carryover), auto: e.auto }));
     return user && !list.some((e) => e.year === thisYear) ? [...list, { year: thisYear, days: '30', carryover: '0' }].sort((a, b) => a.year - b.year) : list;
@@ -56,10 +57,10 @@ export function UserForm({ me, user, schedules, entitlements, onClose }: { me: M
             ...(user
               ? {
                   active: self ? true : f.active === 'on', // das eigene Konto bleibt immer aktiv
-                  schedules: [...rows].sort((a, b) => a.validFrom.localeCompare(b.validFrom)).map((r) => ({ validFrom: r.validFrom, workdays: r.days, ...(r.kind === 'monthly' ? { monthlyHours: Number(r.hours.replace(',', '.')) } : { weeklyHours: Number(r.hours.replace(',', '.')) }) })),
+                  schedules: [...rows].sort((a, b) => a.validFrom.localeCompare(b.validFrom)).map((r) => r.kind === 'none' ? { validFrom: r.validFrom, weeklyHours: 0, workdays: '' } : ({ validFrom: r.validFrom, workdays: r.days, ...(r.kind === 'monthly' ? { monthlyHours: Number(r.hours.replace(',', '.')) } : { weeklyHours: Number(r.hours.replace(',', '.')) }) })),
                   entitlements: ent.filter((r) => !r.auto).map((r) => ({ year: r.year, days: Number(r.days.replace(',', '.')), carryover: Number(r.carryover.replace(',', '.')) })),
                 }
-              : { workdays: newDays, ...(f.hoursKind === 'monthly' ? { monthlyHours: Number(f.hours) } : { weeklyHours: Number(f.hours) }), vacationDays: Number(f.vacationDays) }),
+              : f.hoursKind === 'none' ? { workdays: '', weeklyHours: 0, vacationDays: 0 } : { workdays: newDays, ...(f.hoursKind === 'monthly' ? { monthlyHours: Number(f.hours) } : { weeklyHours: Number(f.hours) }), vacationDays: Number(f.vacationDays) }),
           });
         }}
       >
@@ -77,13 +78,13 @@ export function UserForm({ me, user, schedules, entitlements, onClose }: { me: M
           {!user && (
             <Field label="Sollzeit">
               <div className="row" style={{ margin: 0 }}>
-                <select name="hoursKind" defaultValue="weekly" style={{ flex: 1 }}><option value="weekly">pro Woche</option><option value="monthly">pro Monat (Kontingent)</option></select>
-                <input name="hours" type="number" step="0.5" min="0" max="300" required defaultValue={40} style={{ width: 100 }} aria-label="Sollstunden" />
+                <select name="hoursKind" value={newKind} onChange={(e) => setNewKind(e.target.value)} style={{ flex: 1 }}><option value="weekly">pro Woche</option><option value="monthly">pro Monat (Kontingent)</option><option value="none">keine Sollzeit (arbeitet nie / Freelancer)</option></select>
+                {newKind !== 'none' && <input name="hours" type="number" step="0.5" min="0" max="300" required defaultValue={40} style={{ width: 100 }} aria-label="Sollstunden" />}
               </div>
             </Field>
           )}
-          {!user && <div className="field" style={{ gridColumn: '1 / -1' }} role="group" aria-labelledby="wd-label">{/* kein <label>: sonst würde jeder Tag-Knopf den ganzen Text als Namen bekommen */}<span id="wd-label">Arbeitstage</span><WorkdayChips value={newDays} onChange={setNewDays} /><small className="muted">Bei Teilzeit nur die Tage wählen, an denen die Person arbeitet (z. B. Di–Fr). Urlaub zählt nur an diesen Tagen, die Wochenstunden verteilen sich auf diese Tage.</small></div>}
-          {!user && <Field label="Urlaubstage pro Jahr"><input name="vacationDays" type="number" step="0.5" min="0" max="366" required defaultValue={30} /></Field>}
+          {!user && newKind !== 'none' && <div className="field" style={{ gridColumn: '1 / -1' }} role="group" aria-labelledby="wd-label">{/* kein <label>: sonst würde jeder Tag-Knopf den ganzen Text als Namen bekommen */}<span id="wd-label">Arbeitstage</span><WorkdayChips value={newDays} onChange={setNewDays} /><small className="muted">Bei Teilzeit nur die Tage wählen, an denen die Person arbeitet (z. B. Di–Fr). Urlaub zählt nur an diesen Tagen, die Wochenstunden verteilen sich auf diese Tage.</small></div>}
+          {!user && newKind !== 'none' && <Field label="Urlaubstage pro Jahr"><input name="vacationDays" type="number" step="0.5" min="0" max="366" required defaultValue={30} /></Field>}
           <Field label={user ? 'Neues Passwort (leer = unverändert)' : 'Passwort (min. 10 Zeichen)'}>
             <input name="password" type="password" minLength={10} required={!user} autoComplete="new-password" />
           </Field>
@@ -104,9 +105,10 @@ export function UserForm({ me, user, schedules, entitlements, onClose }: { me: M
                   <div key={i} className="row">
                     <span className="lbl">{i === 0 ? 'ab Eintritt' : 'gültig ab'}</span>
                     <DateField required value={r.validFrom} onChange={(v) => setRow(i, { validFrom: v })} label="Gültig ab" />
-                    <select value={r.kind} onChange={(e) => setRow(i, { kind: e.target.value as SchedRow['kind'] })} aria-label="Sollzeit pro Woche oder Monat"><option value="weekly">pro Woche</option><option value="monthly">pro Monat</option></select>
+                    <select value={r.kind} onChange={(e) => setRow(i, { kind: e.target.value as SchedRow['kind'] })} aria-label="Sollzeit pro Woche oder Monat"><option value="weekly">pro Woche</option><option value="monthly">pro Monat</option><option value="none">keine Sollzeit</option></select>
+                    {r.kind === 'none' ? <span className="muted">arbeitet nie / keine Anstellung: kein Soll, kein Überstundenkonto, kein Urlaub</span> : <>
                     <input type="number" step="0.5" min="0" max="300" required value={r.hours} onChange={(e) => setRow(i, { hours: e.target.value })} style={{ width: 100 }} aria-label="Sollstunden" /> <span className="muted">Std./{r.kind === 'monthly' ? 'Monat' : 'Woche'}</span>
-                    <span className="lbl" style={{ marginLeft: '0.4rem' }}>Arbeitstage</span><WorkdayChips value={r.days} onChange={(v) => setRow(i, { days: v })} />
+                    <span className="lbl" style={{ marginLeft: '0.4rem' }}>Arbeitstage</span><WorkdayChips value={r.days} onChange={(v) => setRow(i, { days: v })} /></>}
                     <button type="button" className="icon-btn" title="Zeile entfernen" aria-label="Zeile entfernen" disabled={rows.length <= 1} onClick={() => setRows((l) => l.filter((_, j) => j !== i))}><Trash2 size={17} /></button>
                   </div>
                 ))}
