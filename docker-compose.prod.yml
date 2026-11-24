@@ -1,5 +1,5 @@
 # Produktion (z. B. Coolify → "Docker Compose"): App + PostgreSQL in einem Stack.
-# Pflicht-Variablen (in Coolify unter "Environment Variables"):
+# Pflicht-Variablen (in Coolify unter "Environment Variables"; die App prüft SECRETS_KEY und ADMIN_PASSWORD beim Start):
 #   POSTGRES_PASSWORD   – nur Buchstaben/Ziffern (kommt in eine URL), z. B.  openssl rand -hex 24
 #   SECRETS_KEY         – verschlüsselt das Office-365-Secret, z. B.  openssl rand -base64 48
 #   ADMIN_PASSWORD      – Start-Passwort des ersten Admins (danach in der App ändern)
@@ -12,10 +12,10 @@ services:
     restart: unless-stopped
     environment:
       NODE_ENV: production
-      DATABASE_URL: postgres://zeit:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt}@db:5432/zeit
-      SECRETS_KEY: ${SECRETS_KEY:?SECRETS_KEY fehlt}
+      DATABASE_URL: postgres://zeit:${POSTGRES_PASSWORD}@db:5432/zeit
+      SECRETS_KEY: ${SECRETS_KEY}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD fehlt}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       ADMIN_STATE: ${ADMIN_STATE:-NW}
       APP_TIMEZONE: ${APP_TIMEZONE:-Europe/Berlin}
     expose:
@@ -29,7 +29,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: zeit
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: zeit
     volumes:
       - pgdata:/var/lib/postgresql/data

@@ -16,6 +16,10 @@ if (n > 0) {
 } else {
   const email = process.env.ADMIN_EMAIL ?? 'admin@example.com';
   const password = process.env.ADMIN_PASSWORD ?? 'admin-change-me-now';
+  if (config.isProd && (!process.env.ADMIN_PASSWORD || process.env.ADMIN_PASSWORD.length < 10)) {
+    console.error('ADMIN_PASSWORD fehlt oder ist zu kurz (mindestens 10 Zeichen). Bitte als Umgebungsvariable setzen.');
+    process.exit(1);
+  }
   const [admin] = await db
     .insert(users)
     .values({ email, name: 'Administrator', role: 'chef', employmentStart: today, passwordHash: await hashPassword(password) })
