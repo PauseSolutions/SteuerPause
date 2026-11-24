@@ -45,7 +45,7 @@ export function integrationRoutes(db: Db) {
       const secretEnc = body.clientSecret?.trim() ? encryptSecret(body.clientSecret.trim()) : (existing?.clientSecretEnc ?? null);
       if (body.enabled) {
         const missing = [!body.tenantId && 'Verzeichnis-ID (Tenant)', !body.clientId && 'Anwendungs-ID (Client)', !secretEnc && 'Client-Secret', !body.mailbox && 'Postfach'].filter(Boolean);
-        if (missing.length) throw new HttpError(400, `Zum Aktivieren fehlt: ${missing.join(', ')}`);
+        if (missing.length) throw new HttpError(400, `Zum Aktivieren fehlt: ${missing.join(', ')}`, 'm365_incomplete');
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.mailbox)) throw new HttpError(400, 'Das Postfach muss eine E-Mail-Adresse sein.');
       }
       const values = { enabled: body.enabled, tenantId: body.tenantId || null, clientId: body.clientId || null, mailbox: body.mailbox || null, clientSecretEnc: secretEnc };
@@ -65,7 +65,7 @@ export function integrationRoutes(db: Db) {
 
     app.post('/integrations/m365/sync', async () => {
       const result = await syncAll(db);
-      if (!result) throw new HttpError(400, 'Die Anbindung ist nicht aktiviert oder unvollständig.');
+      if (!result) throw new HttpError(400, 'Die Anbindung ist nicht aktiviert oder unvollständig.', 'm365_incomplete');
       return { ...result, status: await view() };
     });
   };

@@ -7,7 +7,7 @@ import { requireRole } from '../lib/auth.js';
 import { STATE_CODES } from '../lib/holidays.js';
 import { dateStr } from '../lib/http.js';
 import { recalcAbsenceDays } from '../lib/services.js';
-import { effectiveLock, getSettings } from '../lib/settings.js';
+import { effectiveLock, getSettings, invalidateSettings } from '../lib/settings.js';
 
 export function settingsRoutes(db: Db) {
   const view = (s: Awaited<ReturnType<typeof getSettings>>) => ({ ...s, effectiveLockedUntil: effectiveLock(s) });
@@ -32,6 +32,7 @@ export function settingsRoutes(db: Db) {
         .parse(req.body);
       await getSettings(db);
       const [s] = await db.update(settings).set(body).where(eq(settings.id, 1)).returning();
+      invalidateSettings(db);
       if (body.companyState !== undefined) await recalcAbsenceDays(db);
       return view(s!);
     });

@@ -1,3 +1,8 @@
+import {
+  absencePreviewSchema, absenceSchema, apiErrorSchema, balanceSchema, complianceIssueSchema, entitlementSchema, entrySchema, groupSchema, holidaySchema, meSchema, overtimeSchema, projectSchema,
+  scheduleSchema, sessionInfoSchema, settingsSchema, sickTodoSchema, stateInfoSchema, teamOverviewSchema, userSchema, userWorkdaysSchema,
+} from '@pause-zeit/shared';
+import { z } from 'zod';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { createDb, type DbHandle } from '../src/db/index.js';
@@ -1038,5 +1043,83 @@ describe('Teilzeit: individuelle Arbeitstage (z. B. nur Di–Fr)', () => {
     await abs({ type: 'sick', startDate: '2031-06-17', endDate: '2031-06-17' });
     const todo = (await app.inject({ url: '/api/absences/sick-notes', headers: chef })).json() as { userId: string; start: string; end: string; calendarDays: number }[];
     expect(todo.find((t) => t.userId === u.id && t.start === '2031-06-13')).toMatchObject({ end: '2031-06-17', calendarDays: 5 });
+  });
+});
+
+describe('Maschinenlesbare Fehlercodes', () => {
+  it('jede Fehlerantwort hat error (Text) und code; spezifische Codes für die wichtigen Fälle', async () => {
+    const chef = (await login('admin@t.de')).headers;
+    const ma = (await login('emp@t.de')).headers;
+    const code = async (res: Promise<{ statusCode: number; json: () => { error: string; code: string } }>) => { const r = await res; const j = r.json(); expect(typeof j.error).toBe('string'); return `${r.statusCode}:${j.code}`; };
+    const call = (method: 'GET' | 'POST' | 'PUT' | 'PATCH', url: string, headers: object | undefined, payload?: object) => app.inject({ method, url, headers: headers as { cookie: string }, payload });
+
+    expect(await code(call('GET', '/api/users', undefined))).toBe('401:unauthorized');
+    expect(await code(call('GET', '/api/overview/team', ma))).toBe('403:forbidden');
+    expect(await code(call('PATCH', '/api/projects/00000000-0000-4000-8000-000000000000', chef, { name: 'x' }))).toBe('404:not_found');
+    expect(await code(call('POST', '/api/absences', ma, { startDate: 'kaputt', endDate: 'kaputt' }))).toBe('400:validation');
+    expect(await code(call('POST', '/api/auth/token', undefined, { email: 'emp@t.de', password: 'falsch' }))).toBe('401:invalid_credentials');
+    expect(await code(call('POST', '/api/time/entries', ma, { startedAt: '2031-09-01T06:00:00Z', endedAt: '2031-09-01T14:00:00Z' }))).toBe('422:break_required');
+    expect(await code(call('POST', '/api/absences', ma, { type: 'other', startDate: '2031-09-02', endDate: '2031-09-02' }))).toBe('400:reason_required');
+    expect(await code(call('POST', '/api/absences', ma, { type: 'vacation', startDate: '2031-10-01', endDate: '2032-01-05' }))).toBe('400:year_boundary');
+    expect(await code(call('POST', '/api/users', chef, { email: 'emp@t.de', name: 'x', role: 'ma', state: null, employmentStart: '2026-01-05', password: 'passwort-12345' }))).toBe('409:email_taken');
+    expect(await code(call('POST', '/api/projects', chef, { name: '' }))).toBe('400:validation');
+    // Zeitüberschneidung
+    expect((await call('POST', '/api/time/entries', ma, { startedAt: '2031-09-03T08:00:00Z', endedAt: '2031-09-03T10:00:00Z' })).statusCode).toBe(201);
+    expect(await code(call('POST', '/api/time/entries', ma, { startedAt: '2031-09-03T09:00:00Z', endedAt: '2031-09-03T11:00:00Z' }))).toBe('409:time_overlap');
+    // Sperre
+    await call('PUT', '/api/settings', chef, { pastDaysLimit: 0 });
+    const old = new Date(Date.now() - 20 * 86_400_000);
+    expect(await code(call('POST', '/api/time/entries', ma, { startedAt: new Date(old.setHours(9, 0, 0, 0)).toISOString(), endedAt: new Date(old.setHours(10, 0, 0, 0)).toISOString() }))).toBe('423:period_locked');
+    await call('PUT', '/api/settings', chef, { pastDaysLimit: null });
+  });
+
+  it('Einstellungen werden zwischengespeichert, aber nach jeder Änderung sofort neu gelesen', async () => {
+    const chef = (await login('admin@t.de')).headers;
+    const get = async () => (await app.inject({ url: '/api/settings', headers: chef })).json();
+    const before = await get();
+    expect((await app.inject({ method: 'PUT', url: '/api/settings', headers: chef, payload: { companyName: 'Cache-Test GmbH' } })).statusCode).toBe(200);
+    expect((await get()).companyName).toBe('Cache-Test GmbH');
+    await app.inject({ method: 'PUT', url: '/api/settings', headers: chef, payload: { companyName: before.companyName } });
+    expect((await get()).companyName).toBe(before.companyName);
+  });
+});
+
+describe('API-Vertrag: echte Antworten entsprechen den gemeinsamen Typen (@pause-zeit/shared)', () => {
+  it('prüft die wichtigsten Antworten gegen die Zod-Schemas der Oberfläche', async () => {
+    const chef = (await login('admin@t.de')).headers;
+    const get = async (url: string) => { const r = await app.inject({ url, headers: chef }); expect(r.statusCode, url).toBe(200); return r.json(); };
+    const list = <T extends z.ZodType>(schema: T, data: unknown, what: string) => { const arr = data as unknown[]; expect(Array.isArray(arr), what).toBe(true); expect(arr.length, `${what}: Beispieldaten fehlen`).toBeGreaterThan(0); arr.forEach((x) => schema.parse(x)); };
+
+    meSchema.parse(await get('/api/auth/me'));
+    const users = await get('/api/users');
+    list(userSchema, users, 'users');
+    const uid = users.find((u: { email: string }) => u.email === 'tz3@t.de').id; // Person mit Sollzeit, Zeiten und Urlaub aus den vorherigen Tests
+    list(scheduleSchema, await get(`/api/users/${uid}/schedules`), 'schedules');
+    list(userWorkdaysSchema, await get('/api/users/workdays'), 'workdays');
+    settingsSchema.parse(await get('/api/settings'));
+    list(projectSchema, await get('/api/projects'), 'projects');
+    list(entrySchema, await get('/api/time/entries?from=2026-01-01T00:00:00Z&to=2032-01-01T00:00:00Z&userId=' + uid), 'entries');
+    list(absenceSchema, await get('/api/absences?all=true'), 'absences');
+    list(sickTodoSchema, await get('/api/absences/sick-notes'), 'sick-notes');
+    list(absenceSchema.pick({ id: true, userId: true, userName: true, startDate: true, endDate: true, halfDay: true, status: true, type: true }), await get('/api/absences/team?from=2026-01-01&to=2031-12-31'), 'team');
+    balanceSchema.parse(await get(`/api/absences/balance?year=2027&userId=${uid}`));
+    absencePreviewSchema.parse(await get(`/api/absences/preview?from=2027-03-01&to=2027-03-05&halfDay=false&userId=${uid}`));
+    overtimeSchema.parse(await get(`/api/reports/overtime?userId=${uid}`));
+    z.object({ groups: z.array(groupSchema), totals: z.object({ hours: z.number() }) }).parse(await get('/api/reports/summary?from=2026-01-01&to=2031-12-31&groupBy=project'));
+    z.object({ from: z.string(), to: z.string(), issues: z.array(complianceIssueSchema) }).parse(await get('/api/compliance?from=2026-01-01&to=2031-12-31'));
+    teamOverviewSchema.parse(await get('/api/overview/team'));
+    list(holidaySchema, await get('/api/holidays?year=2027'), 'holidays');
+    list(stateInfoSchema, await get('/api/states'), 'states');
+    list(sessionInfoSchema, await get('/api/auth/sessions'), 'sessions');
+    list(entitlementSchema, await get(`/api/users/${uid}/entitlements`), 'entitlements');
+  });
+
+  it('Fehlerantworten haben immer { error, code }', async () => {
+    for (const r of [
+      await app.inject({ url: '/api/users' }),
+      await app.inject({ url: '/api/overview/team', headers: (await login('emp@t.de')).headers }),
+      await app.inject({ method: 'POST', url: '/api/auth/token', payload: { email: 'x@t.de', password: 'y' } }),
+      await app.inject({ method: 'POST', url: '/api/absences', headers: (await login('emp@t.de')).headers, payload: {} }),
+    ]) apiErrorSchema.parse(r.json());
   });
 });

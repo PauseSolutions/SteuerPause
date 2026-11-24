@@ -8,7 +8,7 @@ import { ZodError } from 'zod';
 import { config } from './config.js';
 import type { Db } from './db/index.js';
 import { tokenFromRequest, userFromToken } from './lib/auth.js';
-import { HttpError } from './lib/http.js';
+import { defaultCode, HttpError } from './lib/http.js';
 import { absenceRoutes } from './routes/absences.js';
 import { authRoutes } from './routes/auth.js';
 import { holidayRoutes } from './routes/holidays.js';
@@ -35,12 +35,12 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}) {
   app.setErrorHandler((err: Error & { statusCode?: number }, req, reply) => {
     if (err instanceof ZodError) {
       const first = err.issues[0];
-      return reply.code(400).send({ error: `${first?.path.join('.') || 'Eingabe'}: ${first?.message ?? 'ungültig'}` });
+      return reply.code(400).send({ error: `${first?.path.join('.') || 'Eingabe'}: ${first?.message ?? 'ungültig'}`, code: 'validation' });
     }
-    if (err instanceof HttpError) return reply.code(err.status).send({ error: err.message });
-    if (err.statusCode && err.statusCode < 500) return reply.code(err.statusCode).send({ error: err.message });
+    if (err instanceof HttpError) return reply.code(err.status).send({ error: err.message, code: err.code });
+    if (err.statusCode && err.statusCode < 500) return reply.code(err.statusCode).send({ error: err.message, code: defaultCode(err.statusCode) });
     req.log.error(err);
-    return reply.code(500).send({ error: 'Interner Fehler' });
+    return reply.code(500).send({ error: 'Interner Fehler', code: 'internal' });
   });
 
   await app.register(

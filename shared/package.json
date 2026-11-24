@@ -1,0 +1,12 @@
+{
+  "name": "@pause-zeit/shared",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Gemeinsame API-Typen (Zod-Schemas): eine Quelle für Oberfläche und Server-Tests",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": { "typecheck": "tsc --noEmit" },
+  "dependencies": { "zod": "^4.6.7" },
+  "devDependencies": { "typescript": "^7.0.2" }
+}

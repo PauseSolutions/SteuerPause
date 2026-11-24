@@ -114,7 +114,7 @@ export function absenceRoutes(db: Db) {
       const [a] = await db.select().from(absences).where(eq(absences.id, id));
       if (!a || a.type !== 'sick') throw new HttpError(404, 'Krankmeldung nicht gefunden');
       const period = (await sickPeriods(db, [a.userId])).find((p) => p.ids.includes(id));
-      if (!period) throw new HttpError(409, 'Die Krankmeldung ist nicht mehr aktiv');
+      if (!period) throw new HttpError(409, 'Die Krankmeldung ist nicht mehr aktiv', 'sick_note_inactive');
       await db
         .update(absences)
         .set(received ? { sickNoteConfirmedAt: new Date(), sickNoteConfirmedBy: req.user!.id } : { sickNoteConfirmedAt: null, sickNoteConfirmedBy: null })
@@ -176,15 +176,15 @@ export function absenceRoutes(db: Db) {
       return withUserLock(uid, async () => {
       // Bei „Sonstiges“ ist eine Begründung Pflicht (damit nachvollziehbar ist, warum jemand abwesend ist)
       body.note = body.note?.trim() || null;
-      if (body.type === 'other' && (body.note?.length ?? 0) < 3) throw new HttpError(400, 'Für „Sonstiges“ ist eine Begründung erforderlich.');
+      if (body.type === 'other' && (body.note?.length ?? 0) < 3) throw new HttpError(400, 'Für „Sonstiges“ ist eine Begründung erforderlich.', 'reason_required');
       if (uid !== me.id && !isPrivileged(me)) throw new HttpError(403, 'Keine Berechtigung');
       if (yearOf(body.startDate) !== yearOf(body.endDate))
-        throw new HttpError(400, 'Anträge dürfen nicht über den Jahreswechsel gehen – bitte in zwei Anträge teilen');
+        throw new HttpError(400, 'Anträge dürfen nicht über den Jahreswechsel gehen – bitte in zwei Anträge teilen', 'year_boundary');
 
       const [target] = await db.select().from(users).where(eq(users.id, uid));
       if (!target) throw new HttpError(404, 'Benutzer nicht gefunden');
       const days = await countAbsenceDays(db, effectiveState(target.state, await getSettings(db)), body.startDate, body.endDate, body.halfDay, await workdayLookupFor(db, uid));
-      if (days === 0) throw new HttpError(400, 'Der Zeitraum enthält keine Arbeitstage');
+      if (days === 0) throw new HttpError(400, 'Der Zeitraum enthält keine Arbeitstage', 'no_workdays');
       // Krankheit darf sich mit geplantem Urlaub überschneiden (der Urlaub wird dann angepasst), nicht mit anderer Krankheit
       await assertNoOverlap(db, uid, body.startDate, body.endDate, undefined, body.type === 'sick' ? ['sick'] : undefined);
       const userState = effectiveState(target.state, await getSettings(db));
@@ -195,7 +195,7 @@ export function absenceRoutes(db: Db) {
       if (body.type === 'vacation' && !byChefForOther) {
         const bal = await vacationBalance(db, uid, yearOf(body.startDate));
         if (days > bal.remaining)
-          throw new HttpError(400, `Nicht genug Resturlaub (${bal.remaining} Tage übrig, ${days} beantragt)`);
+          throw new HttpError(400, `Nicht genug Resturlaub (${bal.remaining} Tage übrig, ${days} beantragt)`, 'insufficient_vacation');
       }
 
       // Krankmeldungen und Einträge durch die Leitung brauchen keine Genehmigung
@@ -226,7 +226,7 @@ export function absenceRoutes(db: Db) {
       const body = z.object({ approve: z.boolean(), note: z.string().max(500).nullish() }).parse(req.body);
       const [a] = await db.select().from(absences).where(eq(absences.id, id));
       if (!a) throw new HttpError(404, 'Antrag nicht gefunden');
-      if (a.status !== 'pending') throw new HttpError(409, 'Der Antrag wurde bereits entschieden');
+      if (a.status !== 'pending') throw new HttpError(409, 'Der Antrag wurde bereits entschieden', 'already_decided');
       const [u] = await db
         .update(absences)
         .set({
@@ -247,8 +247,8 @@ export function absenceRoutes(db: Db) {
       const [a] = await db.select().from(absences).where(eq(absences.id, id));
       if (!a) throw new HttpError(404, 'Antrag nicht gefunden');
       const me = req.user!;
-      if (!isPrivileged(me)) throw new HttpError(403, 'Anträge kann nur der Chef stornieren');
-      if (a.status === 'cancelled' || a.status === 'rejected') throw new HttpError(409, 'Bereits storniert oder abgelehnt');
+      if (!isPrivileged(me)) throw new HttpError(403, 'Anträge kann nur der Chef stornieren', 'cancel_forbidden');
+      if (a.status === 'cancelled' || a.status === 'rejected') throw new HttpError(409, 'Bereits storniert oder abgelehnt', 'already_cancelled');
       const [u] = await db.update(absences).set({ status: 'cancelled' }).where(eq(absences.id, id)).returning();
       queueAbsenceSync(db, id);
       return u;

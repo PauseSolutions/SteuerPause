@@ -8,11 +8,20 @@ import { HttpError } from './http.js';
 
 export type Settings = typeof settings.$inferSelect;
 
+/** Die Einstellungen werden bei fast jeder Anfrage gebraucht, ändern sich aber selten: pro Datenbank im Speicher gehalten */
+const cache = new WeakMap<Db, Settings>();
+
 export async function getSettings(db: Db): Promise<Settings> {
+  const hit = cache.get(db);
+  if (hit) return hit;
   await db.insert(settings).values({ id: 1 }).onConflictDoNothing();
   const [s] = await db.select().from(settings);
+  cache.set(db, s!);
   return s!;
 }
+
+/** Nach jeder Änderung der Einstellungen aufrufen */
+export const invalidateSettings = (db: Db) => cache.delete(db);
 
 /** Bundesland für die Feiertage: eigenes, sonst das der Firma */
 export const effectiveState = (userState: string | null, s: Pick<Settings, 'companyState'>) => userState ?? s.companyState;
@@ -44,5 +53,5 @@ export async function assertUnlocked(db: Db, actor: AuthUser, ...dates: string[]
   const lock = effectiveLock(s);
   for (const d of dates)
     if (isLocked(s, actor, d))
-      throw new HttpError(423, `Der Zeitraum bis ${lock!.split('-').reverse().join('.')} ist gesperrt (Eintrag vom ${d.split('-').reverse().join('.')})`);
+      throw new HttpError(423, `Der Zeitraum bis ${lock!.split('-').reverse().join('.')} ist gesperrt (Eintrag vom ${d.split('-').reverse().join('.')})`, 'period_locked');
 }

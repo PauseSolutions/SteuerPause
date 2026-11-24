@@ -44,7 +44,7 @@ export async function assertNoOverlap(db: Db, userId: string, from: string, to: 
         onlyTypes ? inArray(absences.type, onlyTypes) : undefined,
       ),
     );
-  if (rows.length) throw new HttpError(409, 'Im gewählten Zeitraum existiert bereits ein Antrag oder eine Abwesenheit');
+  if (rows.length) throw new HttpError(409, 'Im gewählten Zeitraum existiert bereits ein Antrag oder eine Abwesenheit', 'absence_overlap');
 }
 
 export async function vacationBalance(db: Db, userId: string, year: number) {

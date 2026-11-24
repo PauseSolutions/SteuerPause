@@ -56,11 +56,11 @@ function splitAroundBreak(start: Date, end: Date, p: z.infer<typeof pause>): { s
   const parts: { startedAt: Date; endedAt: Date }[] = [];
   let from = start;
   for (const [i, br] of sorted.entries()) {
-    if (!br.at) throw new HttpError(400, 'Bitte angeben, wann die Pause beginnt');
+    if (!br.at) throw new HttpError(400, 'Bitte angeben, wann die Pause beginnt', 'invalid_break');
     const label = sorted.length > 1 ? `Die ${i + 1}. Pause` : 'Die Pause';
     const brEnd = new Date(br.at.getTime() + br.minutes * 60_000);
-    if (br.at <= from) throw new HttpError(400, `${label} muss nach dem Beginn bzw. der vorherigen Pause starten`);
-    if (brEnd >= end) throw new HttpError(400, `${label} muss vor dem Ende enden`);
+    if (br.at <= from) throw new HttpError(400, `${label} muss nach dem Beginn bzw. der vorherigen Pause starten`, 'invalid_break');
+    if (brEnd >= end) throw new HttpError(400, `${label} muss vor dem Ende enden`, 'invalid_break');
     parts.push({ startedAt: from, endedAt: br.at });
     from = brEnd;
   }
@@ -113,7 +113,7 @@ export function timeRoutes(db: Db) {
           ),
         )
         .limit(1);
-      if (clash) throw new HttpError(409, `Überschneidung: In diesem Zeitraum gibt es schon eine Zeit (${fmt(clash.startedAt)} – ${fmt(clash.endedAt!)}). Zeiten dürfen nicht doppelt gebucht werden.`);
+      if (clash) throw new HttpError(409, `Überschneidung: In diesem Zeitraum gibt es schon eine Zeit (${fmt(clash.startedAt)} – ${fmt(clash.endedAt!)}). Zeiten dürfen nicht doppelt gebucht werden.`, 'time_overlap');
     }
   }
 
@@ -124,7 +124,7 @@ export function timeRoutes(db: Db) {
   async function checkBreaks(userId: string, parts: { startedAt: Date; endedAt: Date }[], ignoreId?: string) {
     const spans = await spansOnDays(db, userId, parts.map((p) => ({ start: p.startedAt, end: p.endedAt })), ignoreId);
     const msg = blockingMessage(spans);
-    if (msg) throw new HttpError(422, msg);
+    if (msg) throw new HttpError(422, msg, 'break_required');
     return spans;
   }
   const warningsFor = (spans: Parameters<typeof dayIssues>[0]) => dayIssues(spans).map((i) => i.message);
@@ -134,7 +134,7 @@ export function timeRoutes(db: Db) {
     if (!projectId) return null;
     const [p] = await db.select({ active: projects.active }).from(projects).where(eq(projects.id, projectId));
     if (!p) throw new HttpError(404, 'Projekt nicht gefunden');
-    if (!p.active && projectId !== current) throw new HttpError(400, 'Das Projekt ist archiviert');
+    if (!p.active && projectId !== current) throw new HttpError(400, 'Das Projekt ist archiviert', 'project_archived');
     return projectId;
   }
 

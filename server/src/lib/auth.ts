@@ -90,8 +90,8 @@ declare module 'fastify' {
 export const requireRole =
   (...roles: Role[]) =>
   async (req: FastifyRequest, reply: FastifyReply) => {
-    if (!req.user) return reply.code(401).send({ error: 'Nicht angemeldet' });
-    if (roles.length && !roles.includes(req.user.role)) return reply.code(403).send({ error: 'Keine Berechtigung' });
+    if (!req.user) return reply.code(401).send({ error: 'Nicht angemeldet', code: 'unauthorized' });
+    if (roles.length && !roles.includes(req.user.role)) return reply.code(403).send({ error: 'Keine Berechtigung', code: 'forbidden' });
   };
 
 export const isPrivileged = (u: AuthUser) => u.role === 'chef';

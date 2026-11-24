@@ -8,7 +8,7 @@ import { HttpError, uuid } from '../lib/http.js';
 
 /** Projekte sind optional und haben nur einen Namen – es gibt keine Kunden und keine Stundensätze */
 export function projectRoutes(db: Db) {
-  const dupe = () => new HttpError(409, 'Ein Projekt mit diesem Namen existiert bereits');
+  const dupe = () => new HttpError(409, 'Ein Projekt mit diesem Namen existiert bereits', 'name_taken');
 
   return async (app: FastifyInstance) => {
     app.addHook('preHandler', requireRole());

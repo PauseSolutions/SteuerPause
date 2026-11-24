@@ -92,7 +92,7 @@ export function userRoutes(db: Db) {
       try {
         [created] = await db.insert(users).values({ ...rest, passwordHash: await hashPassword(password) }).returning(publicCols);
       } catch (e) {
-        if (/unique|duplicate/i.test(String((e as Error).message) + String((e as { cause?: Error }).cause?.message))) throw new HttpError(409, 'Diese E-Mail-Adresse ist bereits vergeben');
+        if (/unique|duplicate/i.test(String((e as Error).message) + String((e as { cause?: Error }).cause?.message))) throw new HttpError(409, 'Diese E-Mail-Adresse ist bereits vergeben', 'email_taken');
         throw e;
       }
       await db.insert(workSchedules).values({ userId: created!.id, validFrom: rest.employmentStart, workdays: workdays ?? '12345', ...(monthlyHours != null ? { weeklyHours: null, monthlyHours } : { weeklyHours: weeklyHours ?? 40, monthlyHours: null }) });
@@ -123,12 +123,12 @@ export function userRoutes(db: Db) {
         })
         .parse(req.body);
       if (id === req.user!.id && (rest.active === false || (rest.role && rest.role !== 'chef')))
-        throw new HttpError(400, 'Du kannst dir nicht selbst Rechte oder Zugang entziehen');
+        throw new HttpError(400, 'Du kannst dir nicht selbst Rechte oder Zugang entziehen', 'self_demotion');
 
       const set = { ...rest, ...(password ? { passwordHash: await hashPassword(password) } : {}) };
       if (rest.email) {
         const [clash] = await db.select({ id: users.id }).from(users).where(and(eq(users.email, rest.email), ne(users.id, id)));
-        if (clash) throw new HttpError(409, 'Diese E-Mail-Adresse ist bereits vergeben');
+        if (clash) throw new HttpError(409, 'Diese E-Mail-Adresse ist bereits vergeben', 'email_taken');
       }
       const u = await db.transaction(async (tx) => {
         const [row] = Object.keys(set).length
@@ -178,7 +178,7 @@ export function userRoutes(db: Db) {
     app.delete('/users/:id/schedules/:validFrom', { preHandler: requireRole('chef') }, async (req) => {
       const { id, validFrom } = z.object({ id: uuid, validFrom: dateStr }).parse(req.params);
       const rows = await db.select().from(workSchedules).where(eq(workSchedules.userId, id));
-      if (rows.length <= 1) throw new HttpError(400, 'Mindestens ein Sollzeit-Eintrag muss bestehen bleiben');
+      if (rows.length <= 1) throw new HttpError(400, 'Mindestens ein Sollzeit-Eintrag muss bestehen bleiben', 'last_schedule');
       await db.delete(workSchedules).where(and(eq(workSchedules.userId, id), eq(workSchedules.validFrom, validFrom)));
       await recalcAbsenceDays(db);
       return { ok: true };

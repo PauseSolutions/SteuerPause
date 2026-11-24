@@ -1,9 +1,25 @@
 import { z } from 'zod';
 
+/**
+ * Maschinenlesbare Fehlercodes: Jede Fehlerantwort hat `{ error: "Text", code: "…" }`.
+ * Apps zeigen `error` an und können anhand von `code` gezielt reagieren (ohne Texte zu vergleichen).
+ */
+export type ErrorCode =
+  | 'validation' | 'unauthorized' | 'forbidden' | 'not_found' | 'conflict' | 'unprocessable' | 'period_locked' | 'rate_limited' | 'internal' | 'bad_request'
+  | 'invalid_credentials' | 'too_many_attempts' | 'wrong_password'
+  | 'time_overlap' | 'break_required' | 'invalid_break' | 'project_archived'
+  | 'absence_overlap' | 'insufficient_vacation' | 'no_workdays' | 'reason_required' | 'year_boundary' | 'already_decided' | 'already_cancelled' | 'cancel_forbidden' | 'sick_note_inactive'
+  | 'email_taken' | 'name_taken' | 'self_demotion' | 'last_schedule' | 'm365_incomplete';
+
+/** Standardcode je HTTP-Status, wenn keiner angegeben ist */
+export const defaultCode = (status: number): ErrorCode =>
+  ({ 400: 'bad_request', 401: 'unauthorized', 403: 'forbidden', 404: 'not_found', 409: 'conflict', 422: 'unprocessable', 423: 'period_locked', 429: 'rate_limited' } as Record<number, ErrorCode>)[status] ?? 'internal';
+
 export class HttpError extends Error {
   constructor(
     public status: number,
     message: string,
+    public code: ErrorCode = defaultCode(status),
   ) {
     super(message);
   }
