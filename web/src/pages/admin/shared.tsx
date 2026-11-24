@@ -15,7 +15,7 @@ export function StateSelect({ name, defaultValue, value, onChange, inheritLabel 
   );
 }
 
-/** Arbeitstage wählen (Mo–So); mindestens ein Tag bleibt gewählt */
+/** Arbeitstage wählen (Mo–So). Sind alle Tage abgewählt, arbeitet die Person nie (Freelancer): überall „nicht verfügbar“ */
 export function WorkdayChips({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const on = parseWorkdays(value);
   return (
@@ -23,7 +23,7 @@ export function WorkdayChips({ value, onChange }: { value: string; onChange: (v:
       {WEEKDAY_SHORT.map((n, i) => {
         const d = i + 1;
         return (
-          <button key={d} type="button" className={on.has(d) ? 'on' : ''} aria-pressed={on.has(d)} onClick={() => { const next = new Set(on); if (next.has(d)) { if (next.size > 1) next.delete(d); } else next.add(d); onChange([...next].sort().join('')); }}>{n}</button>
+          <button key={d} type="button" className={on.has(d) ? 'on' : ''} aria-pressed={on.has(d)} onClick={() => { const next = new Set(on); if (next.has(d)) next.delete(d); else next.add(d); onChange([...next].sort().join('')); }}>{n}</button>
         );
       })}
     </div>

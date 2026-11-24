@@ -97,3 +97,22 @@ test('Feiertage: 24.12. und 31.12. als halbe Tage eintragen', async ({ page }) =
   await expect(page.getByText('betrieblich · halber Tag').first()).toBeVisible();
   await expect(page.getByRole('button', { name: /als halbe Tage eintragen/ })).toHaveCount(0);
 });
+
+test('Freelancer: alle Arbeitstage abwählen → in der Übersicht „nicht verfügbar“', async ({ page }) => {
+  await login(page, ADMIN.email, ADMIN.password);
+  await page.getByRole('link', { name: 'Team', exact: true }).click();
+  await page.getByRole('button', { name: 'Neuer Mitarbeiter' }).click();
+  await page.getByLabel('Name', { exact: true }).fill('Frieda Freelance');
+  await page.getByLabel('E-Mail', { exact: true }).fill(`frieda-${Date.now()}@example.com`);
+  await page.getByLabel(/^Passwort/).fill('passwort-12345');
+  const chips = page.getByRole('group', { name: 'Arbeitstage' });
+  for (const d of ['Mo', 'Di', 'Mi', 'Do', 'Fr']) await chips.getByRole('button', { name: d }).click();
+  await expect(chips.getByRole('button', { name: 'Mo' })).toHaveAttribute('aria-pressed', 'false');
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByRole('link', { name: /Frieda Freelance/ })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Übersicht', exact: true }).click();
+  const row = page.locator('table.cal tbody tr', { hasText: 'Frieda Freelance' });
+  await expect(row.getByText('nicht verfügbar')).toBeVisible();
+  await expect(row.locator('td.off').first()).toBeVisible();
+});

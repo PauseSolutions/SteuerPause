@@ -36,7 +36,7 @@ export function UserForm({ me, user, schedules, entitlements, onClose }: { me: M
 
   const save = useApiMutation(
     (body: Record<string, unknown>) => (user ? api(`/users/${user.id}`, { method: 'PATCH', body }) : post('/users', body)),
-    [['users'], ['schedules'], ['entitlements'], ['balance'], ['overtime'], ['holidays'], ['team'], ['workdays'], ['absences'], ['preview'], ['pending']],
+    [['users'], ['schedules'], ['entitlements'], ['balance'], ['overtime'], ['holidays'], ['team'], ['workdays'], ['absences'], ['preview'], ['pending'], ['overview']],
     onClose,
   );
   const setRow = (i: number, patch: Partial<SchedRow>) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
@@ -57,10 +57,10 @@ export function UserForm({ me, user, schedules, entitlements, onClose }: { me: M
             ...(user
               ? {
                   active: self ? true : f.active === 'on', // das eigene Konto bleibt immer aktiv
-                  schedules: [...rows].sort((a, b) => a.validFrom.localeCompare(b.validFrom)).map((r) => r.kind === 'none' ? { validFrom: r.validFrom, weeklyHours: 0, workdays: '' } : ({ validFrom: r.validFrom, workdays: r.days, ...(r.kind === 'monthly' ? { monthlyHours: Number(r.hours.replace(',', '.')) } : { weeklyHours: Number(r.hours.replace(',', '.')) }) })),
+                  schedules: [...rows].sort((a, b) => a.validFrom.localeCompare(b.validFrom)).map((r) => r.kind === 'none' || r.days === '' ? { validFrom: r.validFrom, weeklyHours: 0, workdays: '' } : ({ validFrom: r.validFrom, workdays: r.days, ...(r.kind === 'monthly' ? { monthlyHours: Number(r.hours.replace(',', '.')) } : { weeklyHours: Number(r.hours.replace(',', '.')) }) })),
                   entitlements: ent.filter((r) => !r.auto).map((r) => ({ year: r.year, days: Number(r.days.replace(',', '.')), carryover: Number(r.carryover.replace(',', '.')) })),
                 }
-              : f.hoursKind === 'none' ? { workdays: '', weeklyHours: 0, vacationDays: 0 } : { workdays: newDays, ...(f.hoursKind === 'monthly' ? { monthlyHours: Number(f.hours) } : { weeklyHours: Number(f.hours) }), vacationDays: Number(f.vacationDays) }),
+              : f.hoursKind === 'none' || newDays === '' ? { workdays: '', weeklyHours: 0, vacationDays: 0 } : { workdays: newDays, ...(f.hoursKind === 'monthly' ? { monthlyHours: Number(f.hours) } : { weeklyHours: Number(f.hours) }), vacationDays: Number(f.vacationDays) }),
           });
         }}
       >
@@ -83,7 +83,7 @@ export function UserForm({ me, user, schedules, entitlements, onClose }: { me: M
               </div>
             </Field>
           )}
-          {!user && newKind !== 'none' && <div className="field" style={{ gridColumn: '1 / -1' }} role="group" aria-labelledby="wd-label">{/* kein <label>: sonst würde jeder Tag-Knopf den ganzen Text als Namen bekommen */}<span id="wd-label">Arbeitstage</span><WorkdayChips value={newDays} onChange={setNewDays} /><small className="muted">Bei Teilzeit nur die Tage wählen, an denen die Person arbeitet (z. B. Di–Fr). Urlaub zählt nur an diesen Tagen, die Wochenstunden verteilen sich auf diese Tage.</small></div>}
+          {!user && newKind !== 'none' && <div className="field" style={{ gridColumn: '1 / -1' }} role="group" aria-labelledby="wd-label">{/* kein <label>: sonst würde jeder Tag-Knopf den ganzen Text als Namen bekommen */}<span id="wd-label">Arbeitstage</span><WorkdayChips value={newDays} onChange={setNewDays} /><small className="muted">Bei Teilzeit nur die Tage wählen, an denen die Person arbeitet (z. B. Di–Fr). Urlaub zählt nur an diesen Tagen, die Wochenstunden verteilen sich auf diese Tage. <strong>Kein Tag gewählt</strong> = arbeitet nie (z. B. Freelancer): alle Tage ausgegraut, überall „nicht verfügbar“.</small></div>}
           {!user && newKind !== 'none' && <Field label="Urlaubstage pro Jahr"><input name="vacationDays" type="number" step="0.5" min="0" max="366" required defaultValue={30} /></Field>}
           <Field label={user ? 'Neues Passwort (leer = unverändert)' : 'Passwort (min. 10 Zeichen)'}>
             <input name="password" type="password" minLength={10} required={!user} autoComplete="new-password" />
@@ -108,7 +108,7 @@ export function UserForm({ me, user, schedules, entitlements, onClose }: { me: M
                     <select value={r.kind} onChange={(e) => setRow(i, { kind: e.target.value as SchedRow['kind'] })} aria-label="Sollzeit pro Woche oder Monat"><option value="weekly">pro Woche</option><option value="monthly">pro Monat</option><option value="none">keine Sollzeit</option></select>
                     {r.kind === 'none' ? <span className="muted">arbeitet nie / keine Anstellung: kein Soll, kein Überstundenkonto, kein Urlaub</span> : <>
                     <input type="number" step="0.5" min="0" max="300" required value={r.hours} onChange={(e) => setRow(i, { hours: e.target.value })} style={{ width: 100 }} aria-label="Sollstunden" /> <span className="muted">Std./{r.kind === 'monthly' ? 'Monat' : 'Woche'}</span>
-                    <span className="lbl" style={{ marginLeft: '0.4rem' }}>Arbeitstage</span><WorkdayChips value={r.days} onChange={(v) => setRow(i, { days: v })} /></>}
+                    <span className="lbl" style={{ marginLeft: '0.4rem' }}>Arbeitstage</span><WorkdayChips value={r.days} onChange={(v) => setRow(i, { days: v })} />{r.days === '' && <span className="muted small">Kein Tag gewählt: arbeitet nie, überall „nicht verfügbar“</span>}</>}
                     <button type="button" className="icon-btn" title="Zeile entfernen" aria-label="Zeile entfernen" disabled={rows.length <= 1} onClick={() => setRows((l) => l.filter((_, j) => j !== i))}><Trash2 size={17} /></button>
                   </div>
                 ))}

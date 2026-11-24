@@ -18,9 +18,10 @@ describe('WorkdayChips (Arbeitstage wählen)', () => {
     expect(screen.getByRole('status').textContent).toBe('23456');
   });
 
-  it('mindestens ein Tag bleibt gewählt', () => {
+  it('alle Tage lassen sich abwählen (arbeitet nie, z. B. Freelancer)', () => {
     render(<Harness initial="2" />);
     fireEvent.click(screen.getByRole('button', { name: 'Di' }));
-    expect(screen.getByRole('status').textContent).toBe('2');
+    expect(screen.getByRole('status').textContent).toBe('');
+    expect(screen.getByRole('button', { name: 'Di' }).getAttribute('aria-pressed')).toBe('false');
   });
 });
