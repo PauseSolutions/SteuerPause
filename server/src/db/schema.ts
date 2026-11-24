@@ -169,3 +169,28 @@ export const companyHolidays = pgTable('company_holidays', {
   date: date('date', { mode: 'string' }).notNull().unique(),
   name: text('name').notNull(),
 });
+
+/** Anbindung an einen Office-365-Kalender (Microsoft Graph). Genau eine Zeile (id = 1). */
+export const m365Integration = pgTable('m365_integration', {
+  id: integer('id').primaryKey().default(1),
+  enabled: boolean('enabled').notNull().default(false),
+  tenantId: text('tenant_id'),
+  clientId: text('client_id'),
+  /** verschlüsselt (AES-256-GCM) – wird nie an den Browser ausgeliefert */
+  clientSecretEnc: text('client_secret_enc'),
+  /** Postfach, dessen Kalender beschrieben wird (z. B. der Shared Mailbox) */
+  mailbox: text('mailbox'),
+  lastSyncAt: timestamp('last_sync_at', { withTimezone: true }),
+  lastError: text('last_error'),
+});
+
+/** Zuordnung Abwesenheit → Termin im Office-365-Kalender */
+export const calendarEvents = pgTable('calendar_events', {
+  absenceId: uuid('absence_id')
+    .primaryKey()
+    .references(() => absences.id, { onDelete: 'cascade' }),
+  eventId: text('event_id').notNull(),
+  /** Hash des zuletzt geschriebenen Inhalts – unveränderte Termine werden nicht erneut gesendet */
+  payloadHash: text('payload_hash').notNull(),
+  syncedAt: timestamp('synced_at', { withTimezone: true }).notNull().defaultNow(),
+});

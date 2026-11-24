@@ -8,6 +8,7 @@ import { hashPassword, isPrivileged, requireRole } from '../lib/auth.js';
 import { localDate } from '../lib/dates.js';
 import { STATE_CODES } from '../lib/holidays.js';
 import { dateStr, HttpError, uuid } from '../lib/http.js';
+import { queueUserSync } from '../lib/m365.js';
 import { scheduleOn } from '../lib/schedule.js';
 
 const publicCols = {
@@ -117,6 +118,7 @@ export function userRoutes(db: Db) {
             .onConflictDoUpdate({ target: [vacationEntitlements.userId, vacationEntitlements.year], set: { days: e.days, carryover: e.carryover } });
         return row;
       });
+      if (rest.name) queueUserSync(db, id); // Termine im Office-365-Kalender tragen den Namen
       return (await withHours([u]))[0];
     });
 

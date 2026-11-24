@@ -32,9 +32,9 @@ export const ErrorMsg = ({ error }: { error: unknown }) =>
   error ? <p className="error" role="alert">{(error as Error).message}</p> : null;
 
 /** Mutation, die nach Erfolg die genannten Query-Keys neu lädt */
-export function useApiMutation<V = void>(fn: (v: V) => Promise<unknown>, invalidate: QueryKey[], onDone?: () => void) {
+export function useApiMutation<V = void, R = unknown>(fn: (v: V) => Promise<R>, invalidate: QueryKey[], onDone?: () => void) {
   const qc = useQueryClient();
-  return useMutation({
+  return useMutation<R, Error, V>({
     mutationFn: fn,
     onSuccess: async () => {
       await Promise.all(invalidate.map((queryKey) => qc.invalidateQueries({ queryKey })));

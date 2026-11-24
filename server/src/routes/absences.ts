@@ -6,6 +6,7 @@ import { absences, companyHolidays, users } from '../db/schema.js';
 import { isPrivileged, requireRole } from '../lib/auth.js';
 import { dateStr, HttpError, queryBool, uuid } from '../lib/http.js';
 import { addDays, fmt, holidaysFor, isWeekend, parseDate } from '../lib/holidays.js';
+import { queueAbsenceSync } from '../lib/m365.js';
 import { getSettings } from '../lib/settings.js';
 import { sickPeriods, sickNoteRequired, withSickInfo } from '../lib/sick.js';
 import { assertNoOverlap, countAbsenceDays, vacationBalance } from '../lib/services.js';
@@ -191,6 +192,7 @@ export function absenceRoutes(db: Db) {
           decidedAt: auto ? new Date() : null,
         })
         .returning();
+      queueAbsenceSync(db, a!.id); // Office-365-Kalender (nur wenn aktiviert; blockiert nicht)
       return reply.code(201).send(a);
     });
 
@@ -210,6 +212,7 @@ export function absenceRoutes(db: Db) {
         })
         .where(eq(absences.id, id))
         .returning();
+      queueAbsenceSync(db, id);
       return u;
     });
 
@@ -225,6 +228,7 @@ export function absenceRoutes(db: Db) {
       if (a.status === 'approved' && !isPrivileged(me) && a.startDate <= today)
         throw new HttpError(403, 'Bereits begonnener Urlaub kann nur von der Leitung storniert werden');
       const [u] = await db.update(absences).set({ status: 'cancelled' }).where(eq(absences.id, id)).returning();
+      queueAbsenceSync(db, id);
       return u;
     });
   };

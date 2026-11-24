@@ -57,6 +57,13 @@
       "when": 1795520703639,
       "tag": "0007_tricky_maestro",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795521008198,
+      "tag": "0008_acoustic_spot",
+      "breakpoints": true
     }
   ]
 }

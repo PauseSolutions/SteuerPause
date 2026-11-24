@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BarChart3, CalendarDays, CalendarOff, CircleCheckBig, Clock, FolderKanban, KeyRound, LayoutDashboard, LogOut, Menu, Monitor, Moon, Palmtree, Settings, Sun, Users, X } from 'lucide-react';
+import { BarChart3, CalendarDays, CalendarOff, CircleCheckBig, Clock, FolderKanban, KeyRound, LayoutDashboard, LogOut, Cloud, Menu, Monitor, Moon, Palmtree, Settings, Sun, Users, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation, useParams } from 'react-router';
 import { api, ApiError, isPriv, roleLabel, type Absence, type Me, type Settings as AppSettings, type SickTodo, type Theme } from './api';
@@ -22,6 +22,7 @@ const titles: Record<string, [string, string]> = {
   '/einstellungen/mitarbeiter': ['Mitarbeiter', 'Benutzer, Rollen, Sollzeit und Urlaubsanspruch'],
   '/einstellungen/projekte': ['Projekte', 'Optionale Projekte für die Zeiterfassung'],
   '/einstellungen/feiertage': ['Feiertage', 'Gesetzliche Feiertage je Bundesland und betriebliche freie Tage'],
+  '/einstellungen/office365': ['Office 365', 'Administration: Abwesenheiten in den Office-365-Kalender schreiben'],
   '/einstellungen/allgemein': ['Allgemein & Sperren', 'Administration: Firma, Sperren und Krankmeldung'],
   '/konto': ['Mein Konto', 'Passwort ändern'],
 };
@@ -87,6 +88,7 @@ export function App() {
         { to: '/einstellungen/projekte', label: 'Projekte', icon: FolderKanban },
         { to: '/einstellungen/feiertage', label: 'Feiertage', icon: CalendarDays },
         { to: '/einstellungen/allgemein', label: 'Allgemein & Sperren', icon: Settings },
+        { to: '/einstellungen/office365', label: 'Office 365', icon: Cloud },
       ]
     : [];
   const link = (n: NavItem) => (
@@ -148,7 +150,7 @@ export function App() {
   );
 }
 
-const tabs: Record<string, AdminTab> = { mitarbeiter: 'users', projekte: 'projects', feiertage: 'holidays', allgemein: 'settings' };
+const tabs: Record<string, AdminTab> = { mitarbeiter: 'users', projekte: 'projects', feiertage: 'holidays', allgemein: 'settings', office365: 'm365' };
 function SettingsRoute({ me }: { me: Me }) {
   const { tab } = useParams();
   const t = tab ? tabs[tab] : undefined;

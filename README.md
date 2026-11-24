@@ -17,6 +17,7 @@ Eigenständige Web-App für die Steuer-Pause als Alternative zu Clockodo (ohne A
 - **Keine Doppelbuchung**: Zeiten einer Person dürfen sich nicht überschneiden (anschließend ist erlaubt) – serverseitig geprüft, im Kalender schon beim Ziehen verhindert
 - **Sollzeit pro Woche oder pro Monat** (Monatskontingent), je mit Gültigkeitsbeginn; das Überstundenkonto rechnet beides korrekt (Eintrittsmonat anteilig, Abwesenheit mindert das Soll)
 - **Projekte**: aktiv · archiviert (nicht mehr buchbar, in Berichten „Name (archiviert)“) · **gelöscht** (komplett weg; alte Zeiten bleiben und erscheinen als „Name (gelöscht)“)
+- **Office-365-Kalender** (Administration → Office 365): Genehmigte Abwesenheiten werden als **ganztägige Termine („Abwesend“)** in einen Shared-Kalender geschrieben (Microsoft Graph, App-Anmeldung). Urlaub = „Name – Urlaub“, Krank/Sonstiges neutral „Name – abwesend“ (keine Notizen/Begründungen); Krank sofort, Änderungen/Stornos werden nachgeführt, bei Ausfällen wiederholt, stündlicher + manueller Abgleich. Client-Secret verschlüsselt in der DB (`SECRETS_KEY`). Einrichtungsanleitung steht auf der Seite
 - **Ein Speichern**: Pro Seite/Formular genau ein „Speichern“ (Mitarbeiter inkl. Sollzeit-Verlauf und Urlaubsansprüchen, Projekte, Einstellungen) – serverseitig atomar (ganz oder gar nicht)
 - **Hell/Dunkel/Automatisch**: Umschalter in der Kopfzeile, **pro Benutzer in der Datenbank** gespeichert (nicht im Cookie)
 - **Deutsche Formate**: Datum `TT.MM.JJJJ` und 24-Stunden-Uhrzeit in allen Feldern – unabhängig von Browser-/Systemsprache

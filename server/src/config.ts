@@ -6,6 +6,13 @@ export const config = {
   pgliteDir: process.env.PGLITE_DIR ?? './data/pglite',
   timezone: process.env.APP_TIMEZONE ?? 'Europe/Berlin',
   isProd: process.env.NODE_ENV === 'production',
+  /** Schlüssel zum Verschlüsseln gespeicherter Zugangsdaten (z. B. Microsoft-Client-Secret). In Produktion Pflicht. */
+  secretsKey: process.env.SECRETS_KEY ?? '',
+  /** Microsoft Graph / Anmeldung – überschreibbar (Tests nutzen einen simulierten Server) */
+  graphBase: process.env.GRAPH_BASE_URL ?? 'https://graph.microsoft.com/v1.0',
+  loginBase: process.env.LOGIN_BASE_URL ?? 'https://login.microsoftonline.com',
+  /** Wartezeit zwischen Wiederholungen eines fehlgeschlagenen Kalender-Abgleichs */
+  syncRetryMs: Number(process.env.SYNC_RETRY_MS ?? 3000),
   sessionDays: 14,
   webDist: process.env.WEB_DIST ?? new URL('../../web/dist', import.meta.url).pathname,
 };
