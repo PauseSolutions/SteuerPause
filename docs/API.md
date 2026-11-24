@@ -193,7 +193,7 @@ Validierungsfehler (`400`) haben das Format `"feld: Meldung"`, z. B. `"startDate
 - `DELETE /projects/{id}` – Projekt löschen (Chef)
 - `GET /states` – Bundesländer
 - `GET /holidays` – Feiertage
-- `POST /holidays/company` – Betrieblichen freien Tag anlegen (Chef)
+- `POST /holidays/company` – Betrieblichen freien Tag anlegen (Chef): `{ date, name, half? }`; `half: true` = nur ein **halber Tag** frei (z. B. 24.12./31.12.): Soll 50 %, Urlaub an diesem Tag zählt 0,5 Tage; `GET /holidays` liefert `half`, `GET /absences/preview` zusätzlich `halfDays`
 - `DELETE /holidays/company/{id}` – Betrieblichen freien Tag löschen (Chef)
 - `GET /settings` – Einstellungen lesen
 - `PUT /settings` – Einstellungen speichern (Chef)

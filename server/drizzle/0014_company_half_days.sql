@@ -1,0 +1,1 @@
+ALTER TABLE "company_holidays" ADD COLUMN "half" boolean DEFAULT false NOT NULL;

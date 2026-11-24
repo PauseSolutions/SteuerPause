@@ -86,3 +86,13 @@ test('Passwort vergessen: Link auf der Anmeldeseite, neutrale Antwort', async ({
   await page.getByRole('button', { name: 'Link anfordern' }).click();
   await expect(page.getByText(/Wenn es ein Konto mit dieser Adresse gibt/)).toBeVisible();
 });
+
+test('Feiertage: 24.12. und 31.12. als halbe Tage eintragen', async ({ page }) => {
+  await login(page, ADMIN.email, ADMIN.password);
+  await page.goto('/einstellungen/feiertage');
+  const quick = page.getByRole('button', { name: /als halbe Tage eintragen/ });
+  await expect(quick).toBeVisible();
+  await quick.click();
+  await expect(page.getByText('betrieblich · halber Tag').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: /als halbe Tage eintragen/ })).toHaveCount(0);
+});

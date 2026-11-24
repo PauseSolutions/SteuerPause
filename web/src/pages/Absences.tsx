@@ -40,7 +40,7 @@ export function AbsencesPage({ me }: { me: Me }) {
   const mine = useQuery({ queryKey: ['absences', 'mine', year, forUser], queryFn: () => api<Absence[]>(`/absences?year=${year}${own ? '' : `&userId=${forUser}`}`) });
   const preview = useQuery({
     queryKey: ['preview', from, to, half, forUser],
-    queryFn: () => api<{ days: number; calendarDays: number; overlapDays: number; workdays: string; workdaysLabel: string; holidays: { date: string; name: string }[] }>(`/absences/preview?from=${from}&to=${to}&halfDay=${half}${own ? '' : `&userId=${forUser}`}`),
+    queryFn: () => api<{ days: number; calendarDays: number; overlapDays: number; workdays: string; workdaysLabel: string; holidays: { date: string; name: string }[]; halfDays?: { date: string; name: string }[] }>(`/absences/preview?from=${from}&to=${to}&halfDay=${half}${own ? '' : `&userId=${forUser}`}`),
     enabled: !!from && !!to && to >= from,
   });
 
@@ -166,6 +166,9 @@ export function AbsencesPage({ me }: { me: Me }) {
                 Wochenenden{offDow.length > 0 && <>, freie Tage ({offDow.map((d) => WEEKDAY_LONG[d - 1]).join(', ')})</>}{preview.data.holidays.length > 0 && <> und Feiertage ({preview.data.holidays.map((h) => `${h.name}, ${isoToDE(h.date).slice(0, 6)}`).join('; ')})</>} zählen nicht mit.
               </span></div>
             )}
+            {!!preview.data?.halfDays?.length && !crossYear && (
+              <div className="sum-note"><Info size={16} /><span>{preview.data.halfDays.map((h) => `${h.name}, ${isoToDE(h.date).slice(0, 6)}`).join('; ')} {preview.data.halfDays.length === 1 ? 'ist' : 'sind'} betrieblich nur ein halber Tag frei und {preview.data.halfDays.length === 1 ? 'zählt' : 'zählen'} daher 0,5 Tage.</span></div>
+            )}
             {type === 'vacation' && !invalidRange && !crossYear && days > 0 && (
               <div className="sum-note"><Palmtree size={16} /><span>Resturlaub danach: <strong className={tooMany ? 'neg' : ''}>{remainingAfter.toLocaleString('de-DE')} Tage</strong></span></div>
             )}
@@ -273,7 +276,8 @@ function RangeCalendar({ from, to, onPick, state, userId, offDow = [] }: { from:
     queryKey: ['absences', 'mine-range', years.join(), userId],
     queryFn: async () => (await Promise.all(years.map((y) => api<Absence[]>(`/absences?year=${y}${userId ? `&userId=${userId}` : ''}`)))).flat(),
   });
-  const holDates = useMemo(() => (holidays.data ?? []).map((h) => dateOf(h.date)), [holidays.data]);
+  const holDates = useMemo(() => (holidays.data ?? []).filter((h) => !h.half).map((h) => dateOf(h.date)), [holidays.data]);
+  const halfDates = useMemo(() => (holidays.data ?? []).filter((h) => h.half).map((h) => dateOf(h.date)), [holidays.data]);
   const datesOf = (status: 'approved' | 'pending') => (mine.data ?? []).filter((a) => a.status === status).flatMap((a) => eachDay(a.startDate, a.endDate));
   // eslint-disable-next-line react-hooks/exhaustive-deps -- datesOf liest nur mine.data
   const mineDates = useMemo(() => datesOf('approved'), [mine.data]);
@@ -287,8 +291,8 @@ function RangeCalendar({ from, to, onPick, state, userId, offDow = [] }: { from:
         month={month} onMonthChange={setMonth}
         selected={from ? { from: dateOf(from), to: dateOf(to || from) } : undefined}
         onSelect={(r) => { if (r?.from) onPick(iso(r.from.getFullYear(), r.from.getMonth(), r.from.getDate()), iso((r.to ?? r.from).getFullYear(), (r.to ?? r.from).getMonth(), (r.to ?? r.from).getDate())); }}
-        modifiers={{ holiday: holDates, mine: mineDates, pending: pendingDates, weekend: { dayOfWeek: [0, 6, ...offDow] } }}
-        modifiersClassNames={{ holiday: 'day-hol', mine: 'day-mine', pending: 'day-pending day-mine', weekend: 'day-we' }}
+        modifiers={{ holiday: holDates, halfday: halfDates, mine: mineDates, pending: pendingDates, weekend: { dayOfWeek: [0, 6, ...offDow] } }}
+        modifiersClassNames={{ holiday: 'day-hol', halfday: 'day-half', mine: 'day-mine', pending: 'day-pending day-mine', weekend: 'day-we' }}
       />
       <div className="rc-legend">
         <span><i style={{ background: 'var(--hol)' }} /> Feiertag</span>

@@ -65,3 +65,8 @@ table.cal td.cnt.low { color: var(--danger); font-weight: 800; }
 .subnav-item.active { background: var(--surface); color: var(--primary); box-shadow: 0 1px 4px rgb(0 0 0 / 0.14); }
 .subnav-item:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 @media (max-width: 640px) { .subnav { width: 100%; } .subnav-item { flex: 1 1 auto; justify-content: center; padding: 0.55rem 0.7rem; } }
+
+/* ===== betrieblich halbe freie Tage (24.12., 31.12.) ===== */
+table.cal td.half, table.cal th.half { background: linear-gradient(135deg, var(--hol) 50%, transparent 50%) !important; }
+.legend.half { background: linear-gradient(135deg, var(--hol) 50%, transparent 50%); border: 1px solid var(--border); }
+.rdp-day.day-half:not(.rdp-selected) .rdp-day_button { background: linear-gradient(135deg, var(--hol) 50%, transparent 50%); }

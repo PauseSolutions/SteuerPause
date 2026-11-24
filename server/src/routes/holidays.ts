@@ -26,16 +26,16 @@ export function holidayRoutes(db: Db) {
         .where(and(gte(companyHolidays.date, `${q.year}-01-01`), lte(companyHolidays.date, `${q.year}-12-31`)));
       return [
         ...holidaysFor(q.year, state).map((h) => ({ ...h, kind: 'statutory' as const })),
-        ...company.map((c) => ({ id: c.id, date: c.date, name: c.name, kind: 'company' as const })),
+        ...company.map((c) => ({ id: c.id, date: c.date, name: c.name, kind: 'company' as const, half: c.half })),
       ].sort((a, b) => a.date.localeCompare(b.date));
     });
 
     app.post('/holidays/company', { preHandler: requireRole('chef') }, async (req, reply) => {
-      const body = z.object({ date: dateStr, name: z.string().trim().min(1).max(120) }).parse(req.body);
+      const body = z.object({ date: dateStr, name: z.string().trim().min(1).max(120), half: z.boolean().default(false) }).parse(req.body);
       const [h] = await db
         .insert(companyHolidays)
         .values(body)
-        .onConflictDoUpdate({ target: companyHolidays.date, set: { name: body.name } })
+        .onConflictDoUpdate({ target: companyHolidays.date, set: { name: body.name, half: body.half } })
         .returning();
       await recalcAbsenceDays(db);
       return reply.code(201).send(h);

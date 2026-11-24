@@ -13,21 +13,35 @@ export async function workdayLookupFor(db: Db, userId: string): Promise<WorkdayF
   return workdayLookup(await db.select().from(workSchedules).where(eq(workSchedules.userId, userId)));
 }
 
+/** Ganze betriebliche freie Tage (Brückentage, Betriebsferien) – haben kein Soll */
 export async function companyOffDays(db: Db, from: string, to: string): Promise<Set<string>> {
   const rows = await db
     .select({ date: companyHolidays.date })
     .from(companyHolidays)
-    .where(and(gte(companyHolidays.date, from), lte(companyHolidays.date, to)));
+    .where(and(gte(companyHolidays.date, from), lte(companyHolidays.date, to), eq(companyHolidays.half, false)));
   return new Set(rows.map((r) => r.date));
 }
+
+/** Betrieblich HALBE freie Tage (z. B. 24.12./31.12.): Arbeitstag mit nur 50 % Soll, Urlaub zählt dort 0,5 Tage */
+export async function companyHalfDays(db: Db, from: string, to: string): Promise<Set<string>> {
+  const rows = await db
+    .select({ date: companyHolidays.date })
+    .from(companyHolidays)
+    .where(and(gte(companyHolidays.date, from), lte(companyHolidays.date, to), eq(companyHolidays.half, true)));
+  return new Set(rows.map((r) => r.date));
+}
+
+/** Summe der Tagesgewichte: normaler Arbeitstag 1, betrieblich halber Tag 0,5 */
+export const weighted = (days: string[], half: Set<string>) => days.reduce((s, d) => s + (half.has(d) ? 0.5 : 1), 0);
 
 /** Anzahl Abwesenheitstage eines Antrags (Mo–Fr ohne Feiertage des Bundeslandes/Betriebsferien) */
 export async function countAbsenceDays(db: Db, state: string, from: string, to: string, halfDay: boolean, wd?: WorkdayFn) {
   if (to < from) throw new HttpError(400, 'Das Ende liegt vor dem Beginn');
   if (halfDay && from !== to) throw new HttpError(400, 'Ein halber Tag ist nur bei eintägigen Anträgen möglich');
   const off = await companyOffDays(db, from, to);
-  const days = workingDays(from, to, state, off, wd).length;
-  return halfDay ? days * 0.5 : days;
+  const list = workingDays(from, to, state, off, wd);
+  if (halfDay) return list.length * 0.5; // ein halber Urlaubstag deckt auch den betrieblich halben Tag ab
+  return weighted(list, await companyHalfDays(db, from, to));
 }
 
 export async function assertNoOverlap(db: Db, userId: string, from: string, to: string, ignoreId?: string, onlyTypes?: ('vacation' | 'sick' | 'other')[]) {
@@ -116,12 +130,13 @@ export async function absenceDayMap(db: Db, userId: string, state: string, from:
       ),
     );
   const off = await companyOffDays(db, from, to);
+  const half = await companyHalfDays(db, from, to);
   const wd = await workdayLookupFor(db, userId);
   const map = new Map<string, number>();
   for (const a of rows) {
     const s = a.startDate < from ? from : a.startDate;
     const e = a.endDate > to ? to : a.endDate;
-    for (const d of workingDays(s, e, state, off, wd)) map.set(d, a.halfDay ? 0.5 : 1);
+    for (const d of workingDays(s, e, state, off, wd)) map.set(d, a.halfDay ? 0.5 : half.has(d) ? 0.5 : 1);
   }
   return map;
 }
@@ -172,7 +187,8 @@ export async function overlappingAbsenceDays(db: Db, userId: string, state: stri
     const s = a.startDate < from ? from : a.startDate;
     const e = a.endDate > to ? to : a.endDate;
     const off = await companyOffDays(db, s, e);
-    days += workingDays(s, e, state, off, wd).length * (a.halfDay ? 0.5 : 1);
+    const list = workingDays(s, e, state, off, wd);
+    days += a.halfDay ? list.length * 0.5 : weighted(list, await companyHalfDays(db, s, e));
   }
   return days;
 }

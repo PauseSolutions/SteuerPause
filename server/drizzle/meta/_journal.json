@@ -99,6 +99,13 @@
       "when": 1795549715238,
       "tag": "0013_notifications_password_reset",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1795551165893,
+      "tag": "0014_company_half_days",
+      "breakpoints": true
     }
   ]
 }

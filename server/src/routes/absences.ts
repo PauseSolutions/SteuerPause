@@ -168,12 +168,17 @@ export function absenceRoutes(db: Db) {
         for (const h of holidaysFor(y, state))
           if (h.date >= q.from && h.date <= q.to && isWorkday(h.date)) skipped.push(h);
       const company = await db.select().from(companyHolidays);
-      for (const c of company) if (c.date >= q.from && c.date <= q.to && isWorkday(c.date)) skipped.push({ date: c.date, name: c.name });
+      const halves: { date: string; name: string }[] = []; // betrieblich halbe Tage: zählen 0,5 Tage
+      for (const c of company)
+        if (c.date >= q.from && c.date <= q.to && isWorkday(c.date)) {
+          if (!c.half) skipped.push({ date: c.date, name: c.name });
+          else if (!skipped.some((s) => s.date === c.date)) halves.push({ date: c.date, name: c.name });
+        }
       skipped.sort((a, b) => a.date.localeCompare(b.date));
       const calendarDays = Math.round((end.getTime() - parseDate(q.from).getTime()) / 86_400_000) + 1;
       const overlapDays = await overlappingAbsenceDays(db, q.userId ?? req.user!.id, state, q.from, q.to);
       const wdStr = [...wd(q.from)].sort().join('');
-      return { days, calendarDays, holidays: skipped, endDate: fmt(end), overlapDays, workdays: wdStr, workdaysLabel: workdaysLabel(wdStr) };
+      return { days, calendarDays, holidays: skipped, halfDays: halves, endDate: fmt(end), overlapDays, workdays: wdStr, workdaysLabel: workdaysLabel(wdStr) };
     });
 
     app.post('/absences', async (req, reply) => {

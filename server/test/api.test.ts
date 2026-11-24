@@ -1208,3 +1208,43 @@ describe('Arbeitstage ändern: bestehender (auch genehmigter) Urlaub wird neu ge
     expect([await days(), await taken(), await absDays()]).toEqual([3, 3, 3]); // Mo, Mi, Fr
   });
 });
+
+describe('Betrieblich halbe Tage (24.12., 31.12.)', () => {
+  it('Urlaub zählt 0,5, Soll nur 50 %, bestehender Urlaub wird umgerechnet, Löschen stellt zurück', async () => {
+    const chef = (await login('admin@t.de')).headers;
+    const u = (await app.inject({ method: 'POST', url: '/api/users', headers: chef, payload: { email: 'half@t.de', name: 'Half Day', role: 'ma', state: 'NW', employmentStart: '2025-12-01', weeklyHours: 40, password: 'passwort-12345', vacationDays: 30 } })).json();
+    await app.inject({ method: 'PUT', url: `/api/users/${u.id}/entitlements/2025`, headers: chef, payload: { days: 30 } });
+    const target = async () => (await app.inject({ url: `/api/reports/overtime?userId=${u.id}&through=2025-12-31`, headers: chef })).json().months.at(-1).targetHours;
+    const prev = async (from: string, to: string) => (await app.inject({ url: `/api/absences/preview?from=${from}&to=${to}&halfDay=false&userId=${u.id}`, headers: chef })).json();
+
+    // Urlaub 22.–24.12. (Mo–Mi) als ganze Tage = 3
+    const v = (await app.inject({ method: 'POST', url: '/api/absences', headers: chef, payload: { userId: u.id, type: 'vacation', startDate: '2025-12-22', endDate: '2025-12-24' } })).json();
+    expect(v.days).toBe(3);
+    expect(await target()).toBe(21 * 8 - 3 * 8); // Dezember 2025: 21 Arbeitstage (ohne 25./26.), davon 3 Urlaub
+
+    // 24.12. wird betrieblich halber Tag
+    const created = await app.inject({ method: 'POST', url: '/api/holidays/company', headers: chef, payload: { date: '2025-12-24', name: 'Heiligabend', half: true } });
+    expect(created.statusCode).toBe(201);
+    const list = (await app.inject({ url: '/api/holidays?year=2025&state=NW', headers: chef })).json();
+    expect(list.find((h: { date: string }) => h.date === '2025-12-24')).toMatchObject({ kind: 'company', half: true });
+
+    const p = await prev('2025-12-22', '2025-12-24');
+    expect(p.days).toBe(2.5);
+    expect(p.halfDays).toEqual([{ date: '2025-12-24', name: 'Heiligabend' }]);
+    expect(p.holidays).toEqual([]); // kein ganzer freier Tag
+    const mine = ((await app.inject({ url: '/api/absences?all=true&userId=' + u.id, headers: chef })).json() as { days: number }[])[0]!;
+    expect(mine.days).toBe(2.5); // genehmigter Urlaub wurde umgerechnet
+    expect((await app.inject({ url: `/api/absences/balance?year=2025&userId=${u.id}`, headers: chef })).json().taken).toBe(2.5);
+    // Soll: 24.12. nur 4 Std.; Urlaub deckt davon 4 Std. ab → 21*8 − 4 (halber Tag) − (2*8 + 4)
+    expect(await target()).toBe(21 * 8 - 4 - (2 * 8 + 4));
+
+    // ohne Urlaub: 24.12. hat nur 4 Std. Soll
+    await app.inject({ method: 'POST', url: `/api/absences/${v.id}/cancel`, headers: chef });
+    expect(await target()).toBe(21 * 8 - 4);
+
+    // wieder als ganzer Arbeitstag
+    const hid = list.find((h: { date: string }) => h.date === '2025-12-24').id;
+    await app.inject({ method: 'DELETE', url: `/api/holidays/company/${hid}`, headers: chef });
+    expect(await target()).toBe(21 * 8);
+  });
+});

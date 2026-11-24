@@ -56,7 +56,7 @@ export const absenceSchema = z.object({
 });
 export const sickTodoSchema = z.object({ absenceId: z.string(), userId: z.string(), userName: z.string(), start: z.string(), end: z.string(), calendarDays: z.number(), afterDays: z.number().nullable() });
 export const balanceSchema = z.object({ year: z.number(), entitlement: z.number(), carryover: z.number(), taken: z.number(), pending: z.number(), remaining: z.number() });
-export const holidaySchema = z.object({ date: z.string(), name: z.string(), kind: z.enum(['statutory', 'company']), id: z.string().optional() });
+export const holidaySchema = z.object({ date: z.string(), name: z.string(), kind: z.enum(['statutory', 'company']), id: z.string().optional(), half: z.boolean().optional() });
 export const groupSchema = z.object({ key: z.string(), label: z.string(), hours: z.number() });
 export const stateInfoSchema = z.object({ code: z.string(), name: z.string() });
 
@@ -70,7 +70,7 @@ export const teamOverviewSchema = z.object({ year: z.number(), today: z.string()
 
 export const absencePreviewSchema = z.object({
   days: z.number(), calendarDays: z.number(), overlapDays: z.number(), endDate: z.string(), workdays: z.string(), workdaysLabel: z.string(),
-  holidays: z.array(z.object({ date: z.string(), name: z.string() })),
+  halfDays: z.array(z.object({ date: z.string(), name: z.string() })).optional(), holidays: z.array(z.object({ date: z.string(), name: z.string() })),
 });
 export const sessionInfoSchema = z.object({ id: z.string(), kind: z.enum(['web', 'app']), label: z.string().nullable(), createdAt: z.string(), expiresAt: z.string(), current: z.boolean() });
 

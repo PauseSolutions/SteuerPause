@@ -8,7 +8,7 @@ import { workdayLookup } from './schedule.js';
 import { effectiveState, getSettings } from './settings.js';
 import { HttpError } from './http.js';
 import { scheduleOn } from './schedule.js';
-import { absenceDayMap, companyOffDays } from './services.js';
+import { absenceDayMap, companyHalfDays, companyOffDays } from './services.js';
 
 export const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -43,6 +43,7 @@ export async function computeOvertime(db: Db, userId: string, through: string) {
   const [ty, tm] = through.split('-').map(Number) as [number, number];
   const throughMonthEnd = fmt(new Date(Date.UTC(ty, tm, 0)));
   const off = await companyOffDays(db, start, throughMonthEnd); // bis Monatsende: für die Arbeitstage ganzer Monate
+  const halfDays = await companyHalfDays(db, start, throughMonthEnd); // betrieblich halbe Tage: nur 50 % Soll
   const state = effectiveState(u.state, await getSettings(db));
   const wd = workdayLookup(schedules); // Teilzeit: nur die eigenen Arbeitstage haben Soll
   const workdays = workingDays(start, through, state, off, wd);
@@ -81,7 +82,7 @@ export async function computeOvertime(db: Db, userId: string, through: string) {
     m.absenceDays += abs;
     const sch = scheduleOn(schedules, day);
     const perDay = sch?.monthlyHours != null ? sch.monthlyHours / (monthWorkdays.get(day.slice(0, 7)) || 1) : (sch?.weeklyHours ?? 0) / Math.max(1, wd(day).size);
-    m.targetHours += perDay * (1 - abs);
+    m.targetHours += perDay * Math.max(0, (halfDays.has(day) ? 0.5 : 1) - abs);
   }
   for (const e of entries) get(localDate(e.startedAt, config.timezone).slice(0, 7)).actualHours += hoursBetween(e.startedAt, e.endedAt!);
 

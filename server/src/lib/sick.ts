@@ -34,7 +34,7 @@ export async function sickPeriods(db: Db, userIds?: string[]): Promise<SickPerio
   const states = new Map((await db.select({ id: users.id, state: users.state }).from(users)).map((u) => [u.id, effectiveState(u.state, cs)]));
   const scheds = new Map<string, (typeof workSchedules.$inferSelect)[]>();
   for (const w of await db.select().from(workSchedules)) scheds.set(w.userId, [...(scheds.get(w.userId) ?? []), w]);
-  const company = new Set((await db.select({ d: companyHolidays.date }).from(companyHolidays)).map((c) => c.d));
+  const company = new Set((await db.select({ d: companyHolidays.date }).from(companyHolidays).where(eq(companyHolidays.half, false))).map((c) => c.d));
 
   const byUser = new Map<string, typeof rows>();
   for (const r of rows) byUser.set(r.userId, [...(byUser.get(r.userId) ?? []), r]);

@@ -203,6 +203,8 @@ export const companyHolidays = pgTable('company_holidays', {
   id: uuid('id').primaryKey().defaultRandom(),
   date: date('date', { mode: 'string' }).notNull().unique(),
   name: text('name').notNull(),
+  /** true = nur ein halber Tag frei (z. B. 24.12. und 31.12.): Soll nur 50 %, Urlaub zählt 0,5 Tage */
+  half: boolean('half').notNull().default(false),
 });
 
 /** Anbindung an einen Office-365-Kalender (Microsoft Graph). Genau eine Zeile (id = 1). */
