@@ -254,7 +254,7 @@ Request:
 ```json
 {
   "email": "admin@example.com",
-  "password": "admin-change-me-now",
+  "password": "••••••••••",
   "deviceName": "iPhone von Lennart"
 }
 ```
@@ -522,8 +522,8 @@ Antwort `200`:
 Request:
 ```json
 {
-  "current": "passwort-12345",
-  "next": "neues-passwort-123"
+  "current": "••••••••••",
+  "next": "••••••••••"
 }
 ```
 
@@ -1688,7 +1688,7 @@ Request:
   "state": null,
   "employmentStart": "2026-01-05",
   "weeklyHours": 40,
-  "password": "passwort-12345"
+  "password": "••••••••••"
 }
 ```
 

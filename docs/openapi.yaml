@@ -90,7 +90,7 @@ paths:
               - password
             example:
               email: admin@example.com
-              password: admin-change-me-now
+              password: ••••••••••
               deviceName: iPhone von Lennart
       responses:
         '200':
@@ -462,8 +462,8 @@ paths:
               - current
               - next
             example:
-              current: passwort-12345
-              next: neues-passwort-123
+              current: ••••••••••
+              next: ••••••••••
       responses:
         '200':
           description: '{ ok: true }'
@@ -2495,7 +2495,7 @@ paths:
               state: null
               employmentStart: '2026-01-05'
               weeklyHours: 40
-              password: passwort-12345
+              password: ••••••••••
       responses:
         '201':
           description: '201: der Benutzer.'
