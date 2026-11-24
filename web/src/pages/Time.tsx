@@ -5,7 +5,7 @@ import listPlugin from '@fullcalendar/list';
 import FullCalendar from '@fullcalendar/react';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarDays, ChevronLeft, ChevronRight, Clock, Lock, Plus, Trash2, X } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Clock, Lock, Plus, Trash2, TriangleAlert, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, dateTimeDE, hm, localISODate, netHours, typeLabel, type Absence, type Entry, type Holiday, type Me, type Project, type Settings, type User } from '../api';
 import { DateField, ErrorMsg, TimeField, post, useApiMutation, useToast } from '../ui';
@@ -84,19 +84,52 @@ function EntryDialog({ init, projects, onClose, onSave, onDelete, pending, error
     onSave({ ...projectPart, description: desc, startedAt: s.toISOString(), endedAt: en.toISOString(), ...(breaks.length ? { breaks } : {}) }, more);
   };
 
-  /** Vorschau: so wird die Zeit erfasst */
-  const usedB = brks.filter((b) => b.min > 0 && b.at).sort((x, y) => toMin(x.at) - toMin(y.at));
-  let cursor = toMin(start);
-  let pauseOk = usedB.length > 0 && usedB.length === brks.filter((b) => b.min > 0).length;
-  const segs: string[] = [];
-  for (const b of usedB) {
-    if (toMin(b.at) <= cursor || toMin(b.at) + b.min >= toMin(end)) { pauseOk = false; break; }
-    segs.push(`${fromMin(cursor)}–${b.at}`);
-    cursor = toMin(b.at) + b.min;
+  /**
+   * Live-Prüfung (gleiche Regeln wie der Server): Fehler sperren das Speichern, Hinweise nicht.
+   * Alles wird oben im roten Bereich als Kacheln angezeigt und verschwindet, sobald es behoben ist.
+   */
+  const hmm = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+  const sMin = toMin(start);
+  const eMin = toMin(end);
+  const issues: string[] = [];
+  const notes: string[] = [];
+  const segs: { from: number; to: number; gapAfter: number }[] = [];
+  if (!(eMin > sMin)) issues.push('Das Ende muss nach dem Beginn liegen.');
+  else {
+    const list = brks.filter((b) => b.min > 0).sort((x, y) => toMin(x.at) - toMin(y.at));
+    let cursor = sMin;
+    let ok = true;
+    list.forEach((b, i) => {
+      if (!ok) return;
+      const label = list.length > 1 ? `${i + 1}. Pause` : 'Pause';
+      if (!b.at) { issues.push(`${label}: Bitte angeben, wann sie beginnt.`); ok = false; return; }
+      const bs = toMin(b.at);
+      const be = bs + b.min;
+      if (bs <= cursor) { issues.push(`${label} (${b.at}–${fromMin(Math.min(be, 1439))}) muss nach ${i ? 'der vorherigen Pause' : `dem Beginn (${start})`} starten.`); ok = false; return; }
+      if (be >= eMin) { issues.push(`${label} (${b.at}–${fromMin(Math.min(be, 1439))}) muss vor dem Ende (${end}) enden.`); ok = false; return; }
+      segs.push({ from: cursor, to: bs, gapAfter: b.min });
+      cursor = be;
+    });
+    if (ok) {
+      segs.push({ from: cursor, to: eMin, gapAfter: 0 });
+      // Pausen unter 15 Minuten unterbrechen die Arbeit nicht (Arbeitszeitgesetz)
+      const stretches: { from: number; to: number }[] = [];
+      segs.forEach((sg, i) => {
+        const prev = segs[i - 1];
+        if (prev && prev.gapAfter < 15) stretches[stretches.length - 1]!.to = sg.to;
+        else stretches.push({ from: sg.from, to: sg.to });
+      });
+      for (const st of stretches)
+        if (st.to - st.from > 360)
+          issues.push(`${fromMin(st.from)}–${fromMin(st.to)}: ${hmm(st.to - st.from)} Std. am Stück ohne Pause – höchstens 6 Stunden sind erlaubt. Bitte eine Pause einplanen (mind. 15 Minuten).`);
+      const work = segs.reduce((sum, sg) => sum + (sg.to - sg.from), 0);
+      const valid = segs.reduce((sum, sg) => sum + (sg.gapAfter >= 15 ? sg.gapAfter : 0), 0);
+      const need = work > 540 ? 45 : work > 360 ? 30 : 0;
+      if (issues.length === 0 && valid < need) notes.push(`Bei ${hmm(work)} Std. Arbeitszeit sind mindestens ${need} Minuten Pause vorgeschrieben (eingetragen: ${valid}). Du kannst speichern, der Chef sieht den Hinweis.`);
+      if (issues.length === 0 && work > 600) notes.push(`Mehr als 10 Stunden Arbeitszeit am Tag (${hmm(work)} Std.) – das ist gesetzlich nicht zulässig. Du kannst speichern, der Chef sieht den Hinweis.`);
+    }
   }
-  if (pauseOk) segs.push(`${fromMin(cursor)}–${end}`);
-  const parts = pauseOk ? segs.join(' und ') : '';
-  const pauseWarn = usedB.length > 0 && !pauseOk ? `Die Pausen müssen nacheinander zwischen ${start} und ${end} liegen und dürfen sich nicht überschneiden.` : '';
+  const segTxt = segs.map((sg) => `${fromMin(sg.from)}–${fromMin(sg.to)}`).join(' und ');
 
   return (
     <dialog ref={ref} className="modal tt-modal" onClose={onClose} onClick={(ev) => ev.target === ref.current && onClose()}>
@@ -127,13 +160,9 @@ function EntryDialog({ init, projects, onClose, onSave, onDelete, pending, error
             ))}
             {brks.length < 5 && <button type="button" className="pause-add" onClick={() => setBrks((l) => [...l, { at: '', min: 0 }])}><Plus size={14} /> Weitere Pause</button>}
           </div>
-          {parts && <span className="md-full md-hint">Wird als {segs.length === 2 ? 'zwei' : segs.length} Einträge erfasst: {parts}</span>}
-          {(() => {
-            const span = toMin(end) - toMin(start);
-            const need = span - brk > 540 ? 45 : span - brk > 360 ? 30 : 0;
-            return need > 0 && brk < need ? <span className="md-full md-hint warn">Bei {Math.floor((span - brk) / 60)}:{String((span - brk) % 60).padStart(2, '0')} Std. Arbeitszeit sind mindestens {need} Minuten Pause gesetzlich vorgeschrieben – ohne Pause über mehr als 6 Stunden lässt sich der Eintrag nicht speichern.</span> : null;
-          })()}
-          {pauseWarn && <span className="md-full md-hint warn">{pauseWarn}</span>}
+          {issues.map((m) => <span key={m} className="md-full md-hint warn"><TriangleAlert size={15} /> {m}</span>)}
+          {notes.map((m) => <span key={m} className="md-full md-hint note">{m}</span>)}
+          {issues.length === 0 && segs.length > 1 && <span className="md-full md-hint">Wird als {segs.length} Einträge erfasst: {segTxt}</span>}
         </div>
 
         <div className="md-body">
@@ -162,7 +191,7 @@ function EntryDialog({ init, projects, onClose, onSave, onDelete, pending, error
             <span className="spacer" />
             {!e && <label className="check"><input type="checkbox" checked={more} onChange={(ev) => setMore(ev.target.checked)} /> Weitere erstellen</label>}
             <button type="button" className="btn" onClick={() => ref.current?.close()}>Abbrechen</button>
-            <button className="btn primary" disabled={pending}>Speichern</button>
+            <button className="btn primary" disabled={pending || issues.length > 0} title={issues.length ? 'Bitte erst die roten Hinweise beheben' : undefined}>Speichern</button>
           </div>
         </div>
       </form>
