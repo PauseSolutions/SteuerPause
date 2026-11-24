@@ -199,7 +199,7 @@ export function TimePage({ me }: { me: Me }) {
           <span className="spacer" />
           {isChef && users.data && (
             <select value={viewUser} onChange={(e) => setViewUser(e.target.value)} aria-label="Zeiten von">
-              {users.data.filter((u) => u.active).map((u) => <option key={u.id} value={u.id}>{u.id === me.id ? `${u.name} (ich)` : u.name}</option>)}
+              {users.data.filter((u) => !u.archived).map((u) => <option key={u.id} value={u.id}>{u.id === me.id ? `${u.name} (ich)` : u.name}</option>)}
             </select>
           )}
           <div className="seg view">

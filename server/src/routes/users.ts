@@ -22,6 +22,7 @@ const publicCols = {
   employmentStart: users.employmentStart,
   openingOvertimeHours: users.openingOvertimeHours,
   active: users.active,
+  archived: users.archived,
 };
 
 const userBody = z.object({
@@ -33,6 +34,7 @@ const userBody = z.object({
   employmentStart: dateStr,
   openingOvertimeHours: z.number().min(-10000).max(10000),
   active: z.boolean(),
+  archived: z.boolean(),
 });
 const weekly = z.number().min(0).max(80);
 const monthly = z.number().min(0).max(300);
@@ -66,7 +68,7 @@ export function userRoutes(db: Db) {
       const rows = await withHours(await db.select(publicCols).from(users).orderBy(users.name));
       // MA sehen von Kollegen nur Namen (für den Teamkalender)
       if (!isPrivileged(req.user!))
-        return rows.map((u) => (u.id === req.user!.id ? u : { id: u.id, name: u.name, active: u.active }));
+        return rows.map((u) => (u.id === req.user!.id ? u : { id: u.id, name: u.name, active: u.active, archived: u.archived }));
       return rows;
     });
 
@@ -75,7 +77,7 @@ export function userRoutes(db: Db) {
      * Für alle angemeldeten Benutzer lesbar (Teamkalender).
      */
     app.get('/users/workdays', async () => {
-      const act = new Set((await db.select({ id: users.id }).from(users).where(eq(users.active, true))).map((u) => u.id));
+      const act = new Set((await db.select({ id: users.id }).from(users).where(eq(users.archived, false))).map((u) => u.id));
       const rows = (await db.select().from(workSchedules).orderBy(workSchedules.validFrom)).filter((r) => act.has(r.userId));
       const out = new Map<string, { validFrom: string; workdays: string }[]>();
       for (const r of rows) out.set(r.userId, [...(out.get(r.userId) ?? []), { validFrom: r.validFrom, workdays: r.workdays }]);
@@ -84,7 +86,7 @@ export function userRoutes(db: Db) {
 
     app.post('/users', { preHandler: requireRole('chef') }, async (req, reply) => {
       const { password, weeklyHours, monthlyHours, vacationDays, workdays, ...rest } = userBody
-        .partial({ active: true, openingOvertimeHours: true })
+        .partial({ active: true, archived: true, openingOvertimeHours: true })
         .extend({ password: z.string().min(10, 'Mindestens 10 Zeichen'), weeklyHours: weekly.nullish(), monthlyHours: monthly.nullish(), workdays: workdaysField.optional(), vacationDays: z.number().min(0).max(366).default(30) })
         .refine((b) => !(b.weeklyHours != null && b.monthlyHours != null), basisMsg)
         .parse(req.body);
@@ -122,10 +124,11 @@ export function userRoutes(db: Db) {
             .optional(),
         })
         .parse(req.body);
-      if (id === req.user!.id && (rest.active === false || (rest.role && rest.role !== 'chef')))
+      if (id === req.user!.id && (rest.active === false || rest.archived === true || (rest.role && rest.role !== 'chef')))
         throw new HttpError(400, 'Du kannst dir nicht selbst Rechte oder Zugang entziehen', 'self_demotion');
 
-      const set = { ...rest, ...(password ? { passwordHash: await hashPassword(password) } : {}) };
+      // Archivierte können sich nicht anmelden: archivieren setzt automatisch auf inaktiv
+      const set = { ...rest, ...(rest.archived === true ? { active: false } : {}), ...(password ? { passwordHash: await hashPassword(password) } : {}) };
       if (rest.email) {
         const [clash] = await db.select({ id: users.id }).from(users).where(and(eq(users.email, rest.email), ne(users.id, id)));
         if (clash) throw new HttpError(409, 'Diese E-Mail-Adresse ist bereits vergeben', 'email_taken');

@@ -38,6 +38,8 @@ export const users = pgTable('users', {
   /** Anfangssaldo des Überstundenkontos (z. B. Übernahme aus dem Altsystem) */
   openingOvertimeHours: doublePrecision('opening_overtime_hours').notNull().default(0),
   active: boolean('active').notNull().default(true),
+  /** archiviert: nicht in Listen, nicht anmeldbar – aber mit allen Daten erhalten (Gegenstück zum Löschen) */
+  archived: boolean('archived').notNull().default(false),
   /** Darstellung: system | light | dark – pro Benutzer in der Datenbank */
   theme: text('theme').notNull().default('system'),
   createdAt: createdAt(),

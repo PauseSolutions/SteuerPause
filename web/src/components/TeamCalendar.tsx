@@ -20,12 +20,12 @@ export function TeamCalendar({ me }: { me: Me }) {
   const id = (d: number) => iso(y, m, d);
 
   const team = useQuery({ queryKey: ['team', y, m], queryFn: () => api<Absence[]>(`/absences/team?from=${id(1)}&to=${id(last)}`) });
-  const users = useQuery({ queryKey: ['users'], queryFn: () => api<Pick<User, 'id' | 'name' | 'active'>[]>('/users') });
+  const users = useQuery({ queryKey: ['users'], queryFn: () => api<Pick<User, 'id' | 'name' | 'archived'>[]>('/users') });
   const wdQ = useQuery({ queryKey: ['workdays'], queryFn: () => api<UserWorkdays[]>('/users/workdays'), staleTime: 60_000 });
   const wdBy = new Map((wdQ.data ?? []).map((w) => [w.userId, w]));
   const holidays = useQuery({ queryKey: ['holidays', y, me.state], queryFn: () => api<Holiday[]>(`/holidays?year=${y}&state=${me.state}`) });
   const hol = new Map((holidays.data ?? []).map((h) => [h.date, h.name]));
-  const rows = (users.data ?? []).filter((u) => u.active);
+  const rows = (users.data ?? []).filter((u) => !u.archived);
   // Wie viele sind an einem Tag da? (Werktag, kein Feiertag, nicht frei wegen Teilzeit, keine genehmigte Abwesenheit)
   const presentOn = (day: number) => {
     const d = id(day);

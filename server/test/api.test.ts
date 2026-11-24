@@ -1161,3 +1161,30 @@ describe('Mitarbeiter löschen', () => {
     expect((await app.inject({ method: 'DELETE', url: `/api/users/${u.id}`, headers: chef })).statusCode).toBe(404);
   });
 });
+
+describe('Inaktiv, archiviert, gelöscht', () => {
+  it('inaktiv: nicht anmeldbar, aber weiter in Listen; archiviert: aus Listen weg, nicht anmeldbar, wiederherstellbar', async () => {
+    const chef = (await login('admin@t.de')).headers;
+    const u = (await app.inject({ method: 'POST', url: '/api/users', headers: chef, payload: { email: 'arch@t.de', name: 'Arch Ive', role: 'ma', state: null, employmentStart: '2026-01-05', weeklyHours: 40, password: 'passwort-12345' } })).json();
+    const inTeam = async () => ((await app.inject({ url: '/api/overview/team', headers: chef })).json().users as { id: string }[]).some((x) => x.id === u.id);
+    const attempt = async () => (await app.inject({ method: 'POST', url: '/api/auth/token', payload: { email: 'arch@t.de', password: 'passwort-12345' } })).statusCode;
+    expect(await attempt()).toBe(200);
+
+    await app.inject({ method: 'PATCH', url: `/api/users/${u.id}`, headers: chef, payload: { active: false } });
+    expect(await attempt()).toBe(401);
+    expect(await inTeam()).toBe(true); // inaktiv bleibt sichtbar und bearbeitbar
+
+    const me = (await app.inject({ url: '/api/auth/me', headers: chef })).json();
+    expect((await app.inject({ method: 'PATCH', url: `/api/users/${me.id}`, headers: chef, payload: { archived: true } })).statusCode).toBe(400);
+
+    const a = await app.inject({ method: 'PATCH', url: `/api/users/${u.id}`, headers: chef, payload: { archived: true } });
+    expect(a.json()).toMatchObject({ archived: true, active: false });
+    expect(await inTeam()).toBe(false);
+    expect(await attempt()).toBe(401);
+    const all = (await app.inject({ url: '/api/users', headers: chef })).json();
+    expect(all.find((x: { id: string }) => x.id === u.id)).toMatchObject({ archived: true }); // Archiv-Liste bekommt sie über /users
+
+    await app.inject({ method: 'PATCH', url: `/api/users/${u.id}`, headers: chef, payload: { archived: false } });
+    expect(await inTeam()).toBe(true);
+  });
+});

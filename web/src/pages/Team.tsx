@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, CalendarPlus, Trash2, UserPlus, ChevronLeft, ChevronRight, MapPin, Pencil, ShieldAlert, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, Archive, ArchiveRestore, CalendarPlus, Trash2, UserPlus, ChevronLeft, ChevronRight, MapPin, Pencil, ShieldAlert, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import {
@@ -23,12 +23,16 @@ export function TeamPage({ me }: { me: Me }) {
   const users = useQuery({ queryKey: ['users'], queryFn: () => api<User[]>('/users') });
   const byId = new Map((users.data ?? []).map((u) => [u.id, u]));
   const list = overview.data?.users ?? [];
+  const archivedCount = (users.data ?? []).filter((u) => u.archived).length;
 
   return (
     <>
       <div className="row wrap" style={{ marginBottom: '1rem', justifyContent: 'space-between' }}>
         <p className="muted" style={{ margin: 0 }}>Ein Klick auf einen Mitarbeiter öffnet die persönliche Seite mit allen Informationen: Überblick, Zeiten, Abwesenheiten, Überstunden und Stammdaten.</p>
-        <button type="button" className="btn primary" onClick={() => setCreating(true)}><UserPlus size={16} /> Neuer Mitarbeiter</button>
+        <div className="row">
+          <Link className="btn" to="/team/archiv"><Archive size={16} /> Archivierte{archivedCount ? ` (${archivedCount})` : ''}</Link>
+          <button type="button" className="btn primary" onClick={() => setCreating(true)}><UserPlus size={16} /> Neuer Mitarbeiter</button>
+        </div>
       </div>
       {creating && <UserForm key="new" me={me} onClose={() => setCreating(false)} />}
       <div className="team-grid">
@@ -36,13 +40,14 @@ export function TeamPage({ me }: { me: Me }) {
           const full = byId.get(u.id);
           const bad = u.sickNotesMissing + u.issueCount;
           return (
-            <Link key={u.id} to={`/team/${u.id}`} className="team-card">
+            <Link key={u.id} to={`/team/${u.id}`} className={`team-card ${full && !full.active ? 'inactive' : ''}`}>
               <div className="team-card-head">
                 <span className="avatar lg">{initials(u.name)}</span>
                 <div className="who">
                   <strong>{u.name}</strong>
                   <span className="muted small">{full ? hoursLabel(full) : ''}{full && isPartTime(full.workdays) ? ` · ${workdaysLabel(full.workdays)}` : ''}</span>
                 </div>
+                {full && !full.active && <span className="badge cancelled">inaktiv</span>}
                 <span className={`badge ${u.role === 'chef' ? 'brand' : ''}`}>{roleLabel[u.role]}</span>
               </div>
               <div className="team-card-stats">
@@ -59,6 +64,33 @@ export function TeamPage({ me }: { me: Me }) {
         })}
         {overview.data && list.length === 0 && <p className="muted">Keine Mitarbeiter.</p>}
       </div>
+    </>
+  );
+}
+
+/* ====================== Archivierte Mitarbeiter ====================== */
+export function ArchivePage() {
+  const users = useQuery({ queryKey: ['users'], queryFn: () => api<User[]>('/users') });
+  const restore = useApiMutation((id: string) => api(`/users/${id}`, { method: 'PATCH', body: { archived: false } }), [['users'], ['overview'], ['team'], ['workdays']]);
+  const list = (users.data ?? []).filter((u) => u.archived);
+  return (
+    <>
+      <Link to="/team" className="link emp-back"><ArrowLeft size={15} /> Alle Mitarbeiter</Link>
+      <Card title={`Archivierte Mitarbeiter (${list.length})`}>
+        <p className="muted" style={{ marginTop: 0 }}>Archivierte können sich nicht anmelden und erscheinen nirgends in der Teamliste, im Kalender oder in Kontrollen. Ihre Daten bleiben erhalten. Nach dem Wiederherstellen sind sie wieder in der Teamliste (zunächst inaktiv, im Reiter Stammdaten wieder aktivieren).</p>
+        {list.length === 0 && <p className="muted">Keine archivierten Mitarbeiter.</p>}
+        <div style={{ margin: '0 -1.35rem -1.15rem' }}>
+          {list.map((u) => (
+            <div key={u.id} className="user-row inactive">
+              <span className="avatar">{initials(u.name)}</span>
+              <div className="who"><Link className="link" to={`/team/${u.id}`}><strong>{u.name}</strong></Link><span>{u.email}</span></div>
+              <span className="spacer" />
+              <button type="button" className="btn sm" disabled={restore.isPending} onClick={() => restore.mutate(u.id)}><ArchiveRestore size={14} /> Wiederherstellen</button>
+            </div>
+          ))}
+        </div>
+        <ErrorMsg error={restore.error} />
+      </Card>
     </>
   );
 }
@@ -94,6 +126,8 @@ export function EmployeePage({ me }: { me: Me }) {
 
   const del = useApiMutation(() => api(`/users/${id}`, { method: 'DELETE' }), [['users'], ['overview'], ['team'], ['workdays'], ['absences'], ['pending'], ['sicknotes']], () => navigate('/team'));
 
+  const arch = useApiMutation((archived: boolean) => api(`/users/${id}`, { method: 'PATCH', body: { archived } }), [['users'], ['overview'], ['team'], ['workdays'], ['pending'], ['sicknotes']], () => navigate('/team'));
+
   if (users.data && !user) return <Card><p>Mitarbeiter nicht gefunden. <Link className="link" to="/team">Zurück zur Übersicht</Link></p></Card>;
   if (!user) return null;
 
@@ -109,7 +143,7 @@ export function EmployeePage({ me }: { me: Me }) {
         <div className="emp-id">
           <span className="avatar xl">{initials(user.name)}</span>
           <div className="who">
-            <h2>{user.name} <span className={`badge ${user.role === 'chef' ? 'brand' : ''}`}>{roleLabel[user.role]}</span>{!user.active && <span className="badge cancelled">inaktiv</span>}</h2>
+            <h2>{user.name} <span className={`badge ${user.role === 'chef' ? 'brand' : ''}`}>{roleLabel[user.role]}</span>{user.archived ? <span className="badge cancelled">archiviert</span> : !user.active && <span className="badge cancelled">inaktiv</span>}</h2>
             <div className="muted small emp-meta">
               <span>{user.email}</span>
               <span><MapPin size={13} /> {stateName(user.effectiveState)}{user.state ? '' : ' (wie Firma)'}</span>
@@ -199,6 +233,13 @@ export function EmployeePage({ me }: { me: Me }) {
       {tab === 'master' && (
         <>
           <UserEditor key={user.id} me={me} user={user} onClose={() => setTab('overview')} />
+          {user.id !== me.id && (
+            <Card title={user.archived ? 'Archiviert' : 'Archivieren'}>
+              <p className="muted" style={{ marginTop: 0 }}>{user.archived ? `${user.name} ist archiviert: nicht anmeldbar und aus Teamliste, Kalender und Kontrollen ausgeblendet. Alle Daten bleiben erhalten.` : `Archivieren blendet ${user.name} aus Teamliste, Kalender und Kontrollen aus und sperrt die Anmeldung. Alle Zeiten und Abwesenheiten bleiben erhalten; unter „Archivierte“ ist die Person jederzeit wieder herstellbar.`}</p>
+              <button type="button" className="btn" disabled={arch.isPending} onClick={() => arch.mutate(!user.archived)}>{user.archived ? <><ArchiveRestore size={16} /> Wiederherstellen</> : <><Archive size={16} /> Archivieren</>}</button>
+              <ErrorMsg error={arch.error} />
+            </Card>
+          )}
           {user.id !== me.id && (
             <Card title="Mitarbeiter löschen">
               <p className="muted" style={{ marginTop: 0 }}>Löscht {user.name} endgültig – mit allen Zeiten, Abwesenheiten, Sollzeiten und Urlaubsansprüchen. Das lässt sich nicht rückgängig machen. Wer nur nicht mehr arbeitet, wird besser über „Aktiv“ im Formular oben deaktiviert; dann bleiben die Daten erhalten.</p>

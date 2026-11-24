@@ -10,7 +10,7 @@ import { DashboardPage } from './pages/Dashboard';
 import { LoginPage } from './pages/Login';
 import { ControlPage } from './pages/Control';
 import { DatenschutzPage, ImpressumPage, LegalLinks } from './pages/Legal';
-import { EmployeePage, TeamPage } from './pages/Team';
+import { ArchivePage, EmployeePage, TeamPage } from './pages/Team';
 import { Card, ErrorMsg, Field, formData, post, useApiMutation, useToast } from './ui';
 
 // Seltener genutzte, schwere Seiten werden erst bei Bedarf geladen (kleineres Start-Paket; FullCalendar nur in der Zeiterfassung)
@@ -24,6 +24,7 @@ const titles: Record<string, [string, string]> = {
   '/genehmigungen': ['Anträge', 'Teamleitung: offene Anträge und ausstehende AUs'],
   '/team': ['Team', 'Teamleitung: alle Mitarbeiter auf einen Blick, neue Mitarbeiter anlegen – Klick öffnet die persönliche Seite'],
   '/kontrolle': ['Kontrolle', 'Teamleitung: Überstunden, Resturlaub, ausstehende AUs und Zeitverstöße'],
+  '/team/archiv': ['Archivierte Mitarbeiter', 'Teamleitung: nicht mehr aktive Mitarbeiter, jederzeit wiederherstellbar'],
   '/einstellungen': ['Einstellungen', ''],
   '/einstellungen/projekte': ['Einstellungen', 'Projekte für die Zeiterfassung'],
   '/einstellungen/feiertage': ['Einstellungen', 'Gesetzliche Feiertage je Bundesland und betriebliche freie Tage'],
@@ -145,6 +146,7 @@ export function App() {
             {isPriv(user) && <Route path="/genehmigungen" element={<ApprovalsPage />} />}
             {isPriv(user) && <Route path="/team" element={<TeamPage me={user} />} />}
             <Route path="/team/verwaltung" element={<Navigate to="/team" replace />} />
+            {isPriv(user) && <Route path="/team/archiv" element={<ArchivePage />} />}
             {isPriv(user) && <Route path="/team/:id" element={<EmployeePage me={user} />} />}
             {isPriv(user) && <Route path="/kontrolle" element={<ControlPage />} />}
             {isPriv(user) && <Route path="/einstellungen/*" element={<AdminPage />} />}

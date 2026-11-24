@@ -90,7 +90,7 @@ export function UserForm({ me, user, schedules, entitlements, onClose }: { me: M
           {user && (
             <label className="switch" style={{ alignSelf: 'end', paddingBottom: '0.5rem' }}>
               <input type="checkbox" name="active" defaultChecked={user.active} disabled={self} />
-              <span>Aktiv<small>{self ? 'Dein eigenes Konto kann nicht deaktiviert werden' : 'Inaktive können sich nicht anmelden'}</small></span>
+              <span>Aktiv<small>{self ? 'Dein eigenes Konto kann nicht deaktiviert werden' : 'Inaktive können sich nicht anmelden, bleiben aber in allen Listen sichtbar'}</small></span>
             </label>
           )}
         </div>

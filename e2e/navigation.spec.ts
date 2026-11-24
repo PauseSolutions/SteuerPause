@@ -44,3 +44,21 @@ test('Übersicht zeigt den Teamkalender und nicht mehr die entfernten Kacheln', 
     await expect(page.getByRole('heading', { name: t, exact: true })).toHaveCount(0);
   }
 });
+
+test('Mitarbeiter archivieren: verschwindet aus der Liste, steht unter „Archivierte“, lässt sich wiederherstellen', async ({ page }) => {
+  await login(page, ADMIN.email, ADMIN.password);
+  await createUser(page.request, 'Arno Archiv');
+  await page.getByRole('link', { name: 'Team', exact: true }).click();
+  await page.getByRole('link', { name: /Arno Archiv/ }).click();
+  await page.getByRole('tab', { name: 'Stammdaten' }).click();
+  await page.getByRole('button', { name: 'Archivieren' }).click();
+  await expect(page).toHaveURL(/\/team$/);
+  await expect(page.getByRole('link', { name: /Arno Archiv/ })).toHaveCount(0);
+
+  await page.getByRole('link', { name: /Archivierte/ }).click();
+  await expect(page.getByText('Arno Archiv')).toBeVisible();
+  await page.getByRole('button', { name: 'Wiederherstellen' }).click();
+  await expect(page.getByText('Keine archivierten Mitarbeiter.')).toBeVisible();
+  await page.getByRole('link', { name: 'Alle Mitarbeiter' }).click();
+  await expect(page.getByRole('link', { name: /Arno Archiv/ })).toBeVisible();
+});

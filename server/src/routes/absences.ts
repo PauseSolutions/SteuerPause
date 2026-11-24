@@ -1,3 +1,4 @@
+import { archivedIds } from '../lib/archive.js';
 import { and, desc, eq, gte, inArray, lte } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -64,14 +65,16 @@ export function absenceRoutes(db: Db) {
         q.year ? gte(absences.endDate, `${q.year}-01-01`) : undefined,
         q.year ? lte(absences.startDate, `${q.year}-12-31`) : undefined,
       ];
-      const rows = await base().where(and(...conds)).orderBy(desc(absences.startDate));
+      const all = await base().where(and(...conds)).orderBy(desc(absences.startDate));
+      const gone = priv && q.all && !q.userId ? await archivedIds(db) : new Set<string>(); // Sammelliste ohne Archivierte
+      const rows = all.filter((r) => !gone.has(r.userId));
       return withSickInfo(db, rows, await getSettings(db), me);
     });
 
     /** Teamkalender: alle genehmigten/beantragten Abwesenheiten; Krankheit wird Kollegen gegenüber nur als „abwesend“ gezeigt (Typ „other“) */
     app.get('/absences/team', async (req) => {
       const q = z.object({ from: dateStr, to: dateStr }).parse(req.query);
-      const rows = await base()
+      let rows = await base()
         .where(
           and(
             inArray(absences.status, ['pending', 'approved']),
@@ -80,6 +83,8 @@ export function absenceRoutes(db: Db) {
           ),
         )
         .orderBy(absences.startDate);
+      const gone = await archivedIds(db);
+      rows = rows.filter((r) => !gone.has(r.userId));
       // Den Krankschreibungs-Status sieht nur der Chef bzw. die Person selbst
       const withInfo = await withSickInfo(db, rows, await getSettings(db), req.user!);
       const me = req.user!;
@@ -100,7 +105,8 @@ export function absenceRoutes(db: Db) {
     /** Chef: Krankheitsphasen, für die eine Krankschreibung nötig ist, aber noch nicht bestätigt wurde */
     app.get('/absences/sick-notes', { preHandler: requireRole('chef') }, async () => {
       const s = await getSettings(db);
-      const periods = (await sickPeriods(db)).filter((p) => sickNoteRequired(s, p) && !p.confirmed);
+      const gone = await archivedIds(db);
+      const periods = (await sickPeriods(db)).filter((p) => sickNoteRequired(s, p) && !p.confirmed && !gone.has(p.userId));
       const names = new Map((await db.select({ id: users.id, name: users.name }).from(users)).map((u) => [u.id, u.name]));
       return periods
         .sort((a, b) => b.start.localeCompare(a.start))

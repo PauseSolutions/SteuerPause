@@ -1,3 +1,4 @@
+import { archivedIds } from '../lib/archive.js';
 import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
@@ -30,7 +31,8 @@ export function oversightRoutes(db: Db) {
       const me = req.user!;
       if (q.userId && q.userId !== me.id && !isPrivileged(me)) throw new HttpError(403, 'Keine Berechtigung');
       const ids = isPrivileged(me) ? (q.userId ? [q.userId] : undefined) : [me.id];
-      const issues = await findIssues(db, q.from, q.to, ids);
+      const gone = ids ? new Set<string>() : await archivedIds(db);
+      const issues = (await findIssues(db, q.from, q.to, ids)).filter((i) => !gone.has(i.userId));
       return { from: q.from, to: q.to, issues };
     });
 
@@ -42,7 +44,7 @@ export function oversightRoutes(db: Db) {
       const t = today();
       const q = z.object({ months: z.coerce.number().int().min(1).max(12).default(6) }).parse(req.query);
       const year = Number(t.slice(0, 4));
-      const list = await db.select({ id: users.id, name: users.name, role: users.role, active: users.active }).from(users).where(eq(users.active, true)).orderBy(users.name);
+      const list = await db.select({ id: users.id, name: users.name, role: users.role, active: users.active }).from(users).where(eq(users.archived, false)).orderBy(users.name);
       const settings = await getSettings(db);
       const missing = new Map<string, number>();
       for (const p of (await sickPeriods(db)).filter((p) => sickNoteRequired(settings, p) && !p.confirmed)) missing.set(p.userId, (missing.get(p.userId) ?? 0) + 1);

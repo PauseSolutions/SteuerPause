@@ -21,7 +21,7 @@ export const meSchema = z.object({ id: z.string(), name: z.string(), email: z.st
 export const userSchema = z.object({
   id: z.string(), name: z.string(), email: z.string(), role: roleSchema, theme: themeSchema.optional(),
   state: z.string().nullable(), effectiveState: z.string(), employmentStart: z.string(), openingOvertimeHours: z.number(),
-  weeklyHours: z.number().nullable(), monthlyHours: z.number().nullable(), workdays: z.string(), workdaysLabel: z.string(), active: z.boolean(),
+  weeklyHours: z.number().nullable(), monthlyHours: z.number().nullable(), workdays: z.string(), workdaysLabel: z.string(), active: z.boolean(), archived: z.boolean().optional(),
 });
 
 export const entitlementSchema = z.object({ userId: z.string(), year: z.number(), days: z.number(), carryover: z.number(), auto: z.boolean().optional() });

@@ -176,6 +176,7 @@ Validierungsfehler (`400`) haben das Format `"feld: Meldung"`, z. B. `"startDate
 - `PATCH /users/{id}` – Mitarbeiter ändern – alles in einem Aufruf (Chef)
 - `GET /users/{id}/schedules` – Sollzeit-Verlauf
 - `PUT /users/{id}/schedules/{validFrom}` – Sollzeit setzen (Chef)
+- **Status:** `active: false` = inaktiv (kann sich nicht anmelden, bleibt überall sichtbar und bearbeitbar). `archived: true` (`PATCH /users/{id}`) = archiviert: setzt zugleich `active: false`, die Person fehlt in `GET /overview/team`, `/users/workdays`, `/absences/team`, Sammellisten und Kontrollen, bleibt aber in `GET /users` (mit `archived: true`) und mit allen Daten erhalten; `archived: false` stellt wieder her (weiter inaktiv). Nicht für das eigene Konto
 - `DELETE /users/{id}` – Mitarbeiter endgültig löschen (Chef; samt Zeiten, Abwesenheiten, Sollzeiten, Ansprüchen; nicht sich selbst → `409`). Alternative: `PATCH` mit `active: false`
 - `GET /users/{id}/entitlements` – Urlaubsansprüche je Jahr. Fehlende Jahre (bis zum laufenden Jahr) kommen automatisch fortgeschrieben mit `auto: true`: gleicher Anspruch wie im letzten gepflegten Jahr, `carryover` = Resturlaub des Vorjahres. Ein mit `PUT` oder `PATCH` gespeichertes Jahr überschreibt die Automatik. Dieselbe Regel gilt in `GET /absences/balance`
 - `PUT /users/{id}/entitlements/{year}` – Urlaubsanspruch setzen (Chef)

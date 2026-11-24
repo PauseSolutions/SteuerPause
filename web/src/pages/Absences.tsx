@@ -28,7 +28,7 @@ export function AbsencesPage({ me }: { me: Me }) {
   const wdEntry = (wdQ.data ?? []).find((w) => w.userId === forUser);
   const offDow = [1, 2, 3, 4, 5].filter((d) => !workdaysOn(wdEntry, from || localISODate(new Date())).has(d));
 
-  const users = useQuery({ queryKey: ['users'], queryFn: () => api<Pick<User, 'id' | 'name' | 'active' | 'effectiveState'>[]>('/users') });
+  const users = useQuery({ queryKey: ['users'], queryFn: () => api<Pick<User, 'id' | 'name' | 'archived' | 'effectiveState'>[]>('/users') });
   const settings = useQuery({ queryKey: ['settings'], queryFn: () => api<Settings>('/settings') });
   const sickAfter = settings.data?.sickNoteAfterDays ?? null;
   const target = users.data?.find((u) => u.id === forUser);
@@ -84,7 +84,7 @@ export function AbsencesPage({ me }: { me: Me }) {
           <div className="row">
             {isChef && users.data && (
               <select value={forUser} onChange={(e) => setForUser(e.target.value)} aria-label="Mitarbeiter">
-                {users.data.filter((u) => u.active).map((u) => <option key={u.id} value={u.id}>{u.id === me.id ? `${u.name} (ich)` : u.name}</option>)}
+                {users.data.filter((u) => !u.archived).map((u) => <option key={u.id} value={u.id}>{u.id === me.id ? `${u.name} (ich)` : u.name}</option>)}
               </select>
             )}
             <YearPicker year={year} setYear={setYear} />
@@ -115,7 +115,7 @@ export function AbsencesPage({ me }: { me: Me }) {
         actions={isChef && users.data ? (
           <label className="row" style={{ gap: '0.5rem', fontWeight: 600 }}>Eintragen für
             <select value={forUser} onChange={(e) => setForUser(e.target.value)} aria-label="Eintragen für Mitarbeiter">
-              {users.data.filter((u) => u.active).map((u) => <option key={u.id} value={u.id}>{u.id === me.id ? `${u.name} (ich)` : u.name}</option>)}
+              {users.data.filter((u) => !u.archived).map((u) => <option key={u.id} value={u.id}>{u.id === me.id ? `${u.name} (ich)` : u.name}</option>)}
             </select>
           </label>
         ) : undefined}
