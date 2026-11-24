@@ -45,17 +45,19 @@ export function TeamPage({ me }: { me: Me }) {
                 <span className="avatar lg">{initials(u.name)}</span>
                 <div className="who">
                   <strong>{u.name}</strong>
-                  <span className="muted small">{full ? hoursLabel(full) : ''}{full && isPartTime(full.workdays) ? ` · ${workdaysLabel(full.workdays)}` : ''}</span>
+                  <span className="muted small">{full ? hoursLabel(full) : ''}{full && isPartTime(full.workdays) && !hasNoSchedule(full) ? ` · ${workdaysLabel(full.workdays)}` : ''}</span>
                 </div>
+              </div>
+              <div className="team-card-tags">
+                <span className={`badge ${u.role === 'chef' ? 'brand' : ''}`}>{roleLabel[u.role]}</span>
                 {full && !full.active && <span className="badge cancelled">inaktiv</span>}
                 {u.employmentEnd && <span className={`badge ${u.employmentEnd < localISODate(new Date()) ? 'cancelled' : 'pending'}`} title={`Vertragsende ${dateDE(u.employmentEnd)}`}>{u.employmentEnd < localISODate(new Date()) ? 'Vertrag beendet' : `Vertrag endet ${u.employmentEnd.split('-').reverse().join('.')}`}</span>}
-                <span className={`badge ${u.role === 'chef' ? 'brand' : ''}`}>{roleLabel[u.role]}</span>
               </div>
               {full && hasNoSchedule(full) ? <div className="team-card-stats"><div><span className="muted small">Sollzeit</span><strong>keine</strong></div></div> : <div className="team-card-stats">
                 <div><span className="muted small">Überstunden</span><strong className={u.overtime.balanceHours < 0 ? 'neg' : 'pos'}>{signed(u.overtime.balanceHours)} h</strong></div>
                 <div><span className="muted small">Resturlaub {u.vacation.year}</span><strong>{num(u.vacation.remaining)} Tage</strong></div>
               </div>}
-              <div className="row wrap" style={{ gap: '0.3rem', minHeight: '1.6rem' }}>
+              <div className="team-card-tags">
                 {u.sickNotesMissing > 0 && <span className="badge rejected"><ShieldAlert size={12} /> AU ausstehend</span>}
                 {u.issueCount > 0 && <span className="badge rejected"><TriangleAlert size={12} /> {u.issueCount} Zeithinweis{u.issueCount === 1 ? '' : 'e'}</span>}
                 {bad === 0 && <span className="badge approved">in Ordnung</span>}
