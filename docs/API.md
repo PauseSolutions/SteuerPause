@@ -1,0 +1,2525 @@
+# Steuer-Pause Zeit – API-Dokumentation
+
+Diese Dokumentation beschreibt die REST-API der Anwendung „Steuer-Pause Zeit“ (Zeiterfassung, Abwesenheiten, Überstunden, Teamleitung) **vollständig**. Sie ist als Wissensgrundlage für die Entwicklung einer nativen iOS-App gedacht. Es gibt dazu eine maschinenlesbare Fassung (`openapi.yaml`, OpenAPI 3.0.3) und eine Beschreibung der Oberfläche samt Screenshots (`APP.md`).
+
+> **Wichtig:** Die Web-Oberfläche und die App nutzen **dieselbe API**. Es gibt keine getrennte „Mobile-API“. Alles, was die Web-App kann, kann die App über die hier beschriebenen Endpunkte.
+
+## 1. Grundlagen
+
+| | |
+|---|---|
+| **Basis-URL** | `https://beta.steuer-pause.de/api` (lokal: `http://localhost:3000/api`) |
+| **Format** | JSON (`Content-Type: application/json`), UTF-8; Ausnahme: CSV-Export |
+| **Fehler** | Statuscode ≥ 400 mit Body `{ "error": "Text" }` – der Text ist **deutsch und direkt anzeigbar** |
+| **Zeitpunkte** | ISO-8601 in **UTC**, z. B. `2026-11-24T08:00:00.000Z`. Die App rechnet aus/in die **Ortszeit** (Europe/Berlin) um. |
+| **Kalendertage** | `YYYY-MM-DD` ohne Uhrzeit (Urlaub, Feiertage, Eintritt …) – nie in UTC umrechnen |
+| **Zeitzone der Firma** | `Europe/Berlin` (Server-Einstellung); „Tag“ eines Zeiteintrags = Tag seines Beginns in dieser Zeitzone |
+| **IDs** | UUID v4 (Strings), Ausnahme: Sitzungs-ID (64 Hex-Zeichen) |
+| **Zahlen** | Stunden als Dezimalzahl (`7.5`), Tage als Zahl (halbe Tage `0.5`) |
+| **Paginierung** | keine – Listen sind klein; Zeiträume werden über `from`/`to` bzw. `year` eingegrenzt |
+| **Versionierung** | keine; Änderungen sind abwärtskompatibel (neue Felder kommen hinzu). Unbekannte Felder ignorieren! |
+
+## 2. Authentifizierung (sicher, benutzerbasiert)
+
+Jeder Benutzer hat eine eigene Anmeldung (E-Mail + Passwort). Es gibt **zwei Rollen**: `ma` (Mitarbeiter) und `chef` (Teamleitung). Der Server prüft die Rolle bei **jedem** Aufruf – die App darf sich nie auf ausgeblendete Schaltflächen verlassen.
+
+### Ablauf für die iOS-App
+
+1. **Anmelden:** `POST /api/auth/token` mit `{ email, password, deviceName }`. Antwort: `{ token, tokenType: "Bearer", expiresAt, user }`.
+2. **Token im Keychain speichern** (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`; nicht in UserDefaults, nicht in Logs, nicht in iCloud-Backups).
+3. **Jeden weiteren Aufruf** mit Header `Authorization: Bearer <token>` senden.
+4. Das Token gilt **30 Tage** und **verlängert sich automatisch bei Nutzung** (höchstens einmal täglich). Wer die App 30 Tage nicht nutzt, muss sich neu anmelden.
+5. **Antwort `401`** (nicht angemeldet / Token abgelaufen oder widerrufen) → Token löschen und zur Anmeldung wechseln.
+6. **Abmelden:** `POST /api/auth/logout` (macht das Token sofort ungültig), danach Token aus dem Keychain löschen.
+7. Biometrie (Face ID/Touch ID) ist **rein lokal**: Die App schützt damit den Zugriff auf das Keychain-Token – der Server weiß davon nichts.
+
+```swift
+// Anmeldung (URLSession)
+struct LoginBody: Encodable { let email: String; let password: String; let deviceName: String }
+struct LoginResult: Decodable { let token: String; let expiresAt: Date; let user: User }
+
+var req = URLRequest(url: URL(string: "https://beta.steuer-pause.de/api/auth/token")!)
+req.httpMethod = "POST"
+req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+req.httpBody = try JSONEncoder().encode(LoginBody(email: email, password: pw, deviceName: UIDevice.current.name))
+let (data, resp) = try await URLSession.shared.data(for: req)
+
+// Danach jeder Aufruf
+var r = URLRequest(url: URL(string: "https://beta.steuer-pause.de/api/time/entries?from=…&to=…")!)
+r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+```
+
+### Sicherheitsmerkmale des Servers
+
+- **Passwörter:** nur als argon2id-Hash gespeichert, nie ausgegeben. Mindestlänge 10 Zeichen.
+- **Token:** 256 Bit zufällig; in der Datenbank steht nur der **SHA-256-Hash** – ein Datenbank-Leck verrät keine nutzbaren Tokens. Widerrufbar (Abmelden, einzelne Geräte, „überall abmelden“, Passwortwechsel beendet andere Sitzungen, deaktivierte Benutzer werden sofort ausgesperrt).
+- **Brute-Force-Schutz:** höchstens 10 Anmeldeversuche pro Minute und IP; nach 5 Fehlversuchen für dieselbe E-Mail-Adresse 15 Minuten Sperre (`429`). Gilt auch für unbekannte Adressen, sodass nicht erkennbar ist, ob eine Adresse existiert; die Laufzeit der Prüfung ist immer gleich.
+- **Transport:** ausschließlich HTTPS (in Produktion). Die App muss **App Transport Security** nicht lockern.
+- **Kein CSRF-Risiko** beim Bearer-Token (kein Cookie). Die Cookie-Anmeldung `POST /auth/login` ist nur für die Web-Oberfläche.
+- **Rechte:** serverseitig pro Endpunkt und pro Datensatz geprüft (Mitarbeiter sehen nur eigene Daten; Chef alles). Details in Abschnitt 3.
+- Sitzungen verwalten: `GET /auth/sessions`, `DELETE /auth/sessions/{id}`, `DELETE /auth/sessions`.
+
+**Empfehlungen für die App:** kein Zertifikats-Pinning nötig (aber möglich); Passwort nie speichern (nur das Token); Token nie loggen; beim Abmelden Zwischenspeicher/Caches leeren; Bildschirmfoto-Vorschau im App-Switcher bei sensiblen Daten verbergen (Krankmeldungen, Konten).
+
+## 3. Rollen und Sichtbarkeit
+
+| Thema | Mitarbeiter (`ma`) | Chef (`chef`) |
+|---|---|---|
+| Eigene Zeiten, Abwesenheiten, Konten, Hinweise | ja | ja |
+| Zeiten/Abwesenheiten **anderer** | nein | ja (`userId`-Parameter bzw. `all=true`) |
+| Zeiten für andere erfassen | nein | ja (`userId` im Body) |
+| Abwesenheit für andere eintragen (auch rückwirkend) | nein | ja – sofort genehmigt, Kontingent nur Hinweis |
+| Urlaub beantragen | ja (wird `pending`) | ja |
+| Krankmeldung eintragen | ja (sofort wirksam) | ja |
+| Anträge genehmigen/ablehnen | nein | ja |
+| Anträge/Krankmeldungen **stornieren** | **nein** | ja |
+| AU bestätigen | nein | ja |
+| Teamkalender | ja – Krankheit anderer nur als „abwesend“ (`type: "other"`) | ja – sieht „Krank“ |
+| Stammdaten anderer, Teamübersicht, Kontrolle | nein | ja |
+| Berichte | nur eigene | alle |
+| Projekte lesen | ja | ja; anlegen/ändern/löschen nur Chef |
+| Einstellungen lesen | ja | ja; ändern nur Chef |
+| Mitarbeiter, Sollzeit, Urlaubsanspruch ändern | nein | ja |
+| Office-365-Anbindung | nein | ja |
+
+## 4. Wichtige fachliche Regeln (kurz)
+
+Ausführlich in `APP.md`. Für die API besonders relevant:
+
+- **Arbeitszeit** besteht aus Einträgen mit Beginn und Ende. Keine Überschneidungen pro Person (`409`). Max. 24 h pro Eintrag.
+- **Pausenpflicht (Arbeitszeitgesetz):** Mehr als 6 Stunden am Stück ohne Pause (Lücken unter 15 Minuten zählen nicht) → `422`, wird nicht gespeichert. Zu kurze Pause (30 Min. ab 6 h, 45 Min. ab 9 h), mehr als 10 h/Tag und weniger als 11 h Ruhezeit werden gespeichert und als `warnings`/in `/compliance` gemeldet.
+- **Sperre:** Zeiten bis `effectiveLockedUntil` (aus `/settings`) sind gesperrt (`423` beim Ändern/Anlegen/Löschen; `locked: true` in der Liste).
+- **Abwesenheiten:** `days` zählt Arbeitstage (Mo–Fr ohne gesetzliche Feiertage des Bundeslandes und betriebliche freie Tage). Urlaub von Mitarbeitern wird `pending`, Krankmeldungen und Einträge des Chefs sind sofort `approved`.
+- **Krankmeldung** wird nie „genehmigt“: Anzeige „Krank gemeldet“; dauert sie länger als `sickNoteAfterDays` Kalendertage → „AU ausstehend“, nach Bestätigung durch den Chef → „AU bestätigt“. Berechnung der Anzeige siehe `sickNote` in der Abwesenheit.
+- **Krank während Urlaub:** Urlaub wird um die Krankheitstage gekürzt/geteilt/storniert und gutgeschrieben (Antwortfeld `adjusted`).
+- **Bundesland:** Jeder Benutzer hat ein eigenes Bundesland oder `null` (= das der Firma, `companyState` in den Einstellungen). Maßgeblich ist `effectiveState`.
+
+## 5. Statuscodes
+
+| Code | Bedeutung | Typische Reaktion der App |
+|---|---|---|
+| `200` / `201` | Erfolg / angelegt | – |
+| `400` | Ungültige Eingabe oder Regel verletzt (Text in `error`) | Meldung anzeigen |
+| `401` | nicht angemeldet / Token ungültig | Token löschen → Anmeldung |
+| `403` | keine Berechtigung (z. B. Mitarbeiter ruft Chef-Funktion) | Meldung anzeigen; Funktion gar nicht erst anbieten |
+| `404` | nicht gefunden | Liste neu laden |
+| `409` | Konflikt (Überschneidung, doppelter Name/E-Mail, bereits entschieden) | Meldung anzeigen |
+| `422` | Pausenpflicht verletzt (mehr als 6 Std. am Stück ohne Pause) | Meldung anzeigen, Eingabe korrigieren lassen |
+| `423` | Zeitraum gesperrt | Meldung anzeigen |
+| `429` | zu viele Anmeldeversuche | Meldung anzeigen, später erneut |
+| `500` | Serverfehler (`{ "error": "Interner Fehler" }`) | Erneut versuchen / Meldung |
+
+Validierungsfehler (`400`) haben das Format `"feld: Meldung"`, z. B. `"startDate: Datum im Format JJJJ-MM-TT erwartet"`.
+
+## 6. Hinweise zur Umsetzung in der App
+
+- **Zeiten umrechnen:** Eine Woche in der Ortszeit (Mo 00:00 bis Mo 00:00) in UTC umrechnen und als `from`/`to` an `GET /time/entries` senden. Der Server ordnet Einträge dem Tag ihres Beginns in `Europe/Berlin` zu.
+- **Pausen im Dialog:** Der Nutzer erfasst *einen* Zeitraum und beliebig viele Pausen (`breaks`). Der Server teilt in mehrere Einträge. Dieselbe Live-Prüfung wie die Web-App (siehe `APP.md`, Abschnitt „Zeit erfassen“) verhindert den `422`.
+- **Cache:** Stammdaten (`/states`, `/projects`, `/settings`) können gecacht werden; Zeiten, Abwesenheiten und Konten nach jeder Änderung neu laden (die Web-App lädt nach jedem Speichern die betroffenen Listen neu).
+- **Offline:** Der Server kennt keine Offline-Synchronisation. Schreibvorgänge nur online; Lesedaten dürfen kurz gecacht werden.
+- **Menüs nach Rolle:** `user.role` aus der Anmeldung bestimmt, ob die Chef-Bereiche (Anträge, Team, Kontrolle, Berichte, Administration) angezeigt werden.
+- **Rückfragen:** Löschen/Stornieren immer mit Bestätigung (die Web-App fragt so).
+
+
+## Inhaltsverzeichnis der Endpunkte
+
+
+**Authentifizierung & Sitzungen**
+
+- `GET /health` – Erreichbarkeit prüfen
+- `POST /auth/token` – Anmelden (App)
+- `POST /auth/login` – Anmelden (Browser, Cookie)
+- `GET /auth/me` – Aktueller Benutzer
+- `POST /auth/logout` – Abmelden
+- `GET /auth/sessions` – Eigene Sitzungen (Geräte)
+- `DELETE /auth/sessions` – Alle anderen Sitzungen beenden
+- `DELETE /auth/sessions/{id}` – Eine Sitzung beenden
+- `PUT /auth/theme` – Darstellung speichern
+- `POST /auth/password` – Eigenes Passwort ändern
+
+**Zeiterfassung**
+
+- `GET /time/entries` – Zeiteinträge eines Zeitraums
+- `POST /time/entries` – Zeit erfassen
+- `PATCH /time/entries/{id}` – Zeiteintrag ändern
+- `DELETE /time/entries/{id}` – Zeiteintrag löschen
+
+**Abwesenheiten**
+
+- `GET /absences` – Abwesenheiten auflisten
+- `POST /absences` – Abwesenheit beantragen / eintragen
+- `GET /absences/preview` – Vorschau der Arbeitstage
+- `GET /absences/balance` – Urlaubskonto
+- `GET /absences/team` – Teamkalender
+- `GET /absences/sick-notes` – Ausstehende AUs (Chef)
+- `POST /absences/{id}/sick-note` – AU bestätigen / zurücknehmen (Chef)
+- `POST /absences/{id}/decision` – Antrag genehmigen / ablehnen (Chef)
+- `POST /absences/{id}/cancel` – Stornieren / zurücknehmen (Chef)
+
+**Auswertungen & Kontrolle**
+
+- `GET /reports/summary` – Stunden auswerten
+- `GET /reports/csv` – CSV-Export
+- `GET /reports/overtime` – Überstundenkonto
+- `GET /compliance` – Zeitverstöße nach Arbeitszeitgesetz
+- `GET /overview/team` – Teamübersicht (Chef)
+
+**Benutzer, Sollzeit & Urlaubsanspruch**
+
+- `GET /users` – Benutzer auflisten
+- `POST /users` – Mitarbeiter anlegen (Chef)
+- `PATCH /users/{id}` – Mitarbeiter ändern – alles in einem Aufruf (Chef)
+- `GET /users/{id}/schedules` – Sollzeit-Verlauf
+- `PUT /users/{id}/schedules/{validFrom}` – Sollzeit setzen (Chef)
+- `GET /users/{id}/entitlements` – Urlaubsansprüche je Jahr
+- `PUT /users/{id}/entitlements/{year}` – Urlaubsanspruch setzen (Chef)
+
+**Projekte, Feiertage & Einstellungen**
+
+- `GET /projects` – Projekte
+- `POST /projects` – Projekt anlegen (Chef)
+- `PATCH /projects/{id}` – Projekt ändern/archivieren (Chef)
+- `PUT /projects` – Mehrere Projekte in einem Schritt ändern (Chef)
+- `DELETE /projects/{id}` – Projekt löschen (Chef)
+- `GET /states` – Bundesländer
+- `GET /holidays` – Feiertage
+- `POST /holidays/company` – Betrieblichen freien Tag anlegen (Chef)
+- `DELETE /holidays/company/{id}` – Betrieblichen freien Tag löschen (Chef)
+- `GET /settings` – Einstellungen lesen
+- `PUT /settings` – Einstellungen speichern (Chef)
+- `GET /integrations/m365` – Office-365-Anbindung: Status (Chef)
+- `PUT /integrations/m365` – Office-365-Anbindung speichern (Chef)
+- `POST /integrations/m365/test` – Office-365-Verbindung testen (Chef)
+- `POST /integrations/m365/sync` – Office-365-Abgleich starten (Chef)
+
+---
+
+## Authentifizierung & Sitzungen
+
+Die App meldet sich mit `POST /auth/token` an und sendet das Token danach bei **jedem** Aufruf im Header `Authorization: Bearer <token>`.
+
+
+### `GET /health` – Erreichbarkeit prüfen
+
+**Zugriff:** öffentlich
+
+Liefert `{ "ok": true }`, wenn der Server läuft. Zum Testen der Verbindung beim App-Start.
+
+
+
+
+
+**Antwort:** `{ ok: true }`
+
+
+**Beispiel** – `GET /api/health`
+
+
+Antwort `200`:
+```json
+{
+  "ok": true
+}
+```
+
+
+### `POST /auth/token` – Anmelden (App)
+
+**Zugriff:** öffentlich (Rate-Limit)
+
+**Der Anmeldeweg für die App.** Prüft E-Mail und Passwort und liefert ein **Bearer-Token** (kein Cookie). Das Token ist 256 Bit lang und zufällig, wird serverseitig nur als SHA-256-Hash gespeichert, gilt 30 Tage und **verlängert sich bei Nutzung** (höchstens einmal pro Tag). Das Token ist in der Antwort nur einmal sichtbar und muss im **Keychain** abgelegt werden. Fehlversuche: max. 10 Anmeldeversuche/Minute je IP und nach 5 Fehlversuchen für dieselbe E-Mail-Adresse 15 Minuten Sperre (auch für unbekannte Adressen, damit man nicht erkennen kann, ob es eine Adresse gibt).
+
+
+
+
+**Request-Body (JSON)**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `email` | string (E-Mail) | ja | Anmelde-E-Mail (Groß-/Kleinschreibung egal) |
+| `password` | string | ja | Passwort |
+| `deviceName` | string, max. 80 | nein | Anzeigename des Geräts, z. B. „iPhone von Lennart“ (erscheint in der Sitzungsliste) |
+
+
+**Antwort:** `token` (Bearer-Token, nur hier sichtbar), `tokenType` = `"Bearer"`, `expiresAt` (ISO-8601), `user` (id, name, email, role, state, theme). Header `Cache-Control: no-store`.
+
+
+**Fehler:** `400` E-Mail ungültig oder Passwort fehlt; `401` E-Mail oder Passwort falsch bzw. Benutzer deaktiviert; `429` zu viele Versuche (IP-Limit oder 5 Fehlversuche für diese E-Mail)
+
+
+**Beispiel** – `POST /api/auth/token` (Anmeldung)
+
+
+Request:
+```json
+{
+  "email": "admin@example.com",
+  "password": "admin-change-me-now",
+  "deviceName": "iPhone von Lennart"
+}
+```
+
+
+Antwort `200`:
+```json
+{
+  "token": "…",
+  "tokenType": "Bearer",
+  "expiresAt": "2026-12-24T18:19:28.321Z",
+  "user": {
+    "id": "dac06734-58d4-452a-afde-e59a9c9e0bed",
+    "name": "Administrator",
+    "email": "admin@example.com",
+    "role": "chef",
+    "state": "NW",
+    "theme": "system"
+  }
+}
+```
+
+
+Fehlerbeispiel `401` (falsches Passwort):
+```json
+{
+  "error": "E-Mail oder Passwort falsch"
+}
+```
+
+
+Fehlerbeispiel `401` (Fehlversuche):
+```json
+{
+  "error": "E-Mail oder Passwort falsch"
+}
+```
+
+
+Fehlerbeispiel `429` (gesperrt nach 5 Fehlversuchen):
+```json
+{
+  "error": "Rate limit exceeded, retry in 1 minute"
+}
+```
+
+
+### `POST /auth/login` – Anmelden (Browser, Cookie)
+
+**Zugriff:** öffentlich (Rate-Limit)
+
+Wie `/auth/token`, setzt aber das HttpOnly-Cookie `sid` (14 Tage) statt ein Token zurückzugeben. **Für die App nicht verwenden** – sie nutzt `/auth/token`. Nur für die Web-Oberfläche.
+
+
+
+
+**Request-Body (JSON)**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `email` | string | ja |  |
+| `password` | string | ja |  |
+
+
+**Antwort:** Der Benutzer (id, name, email, role, state, theme) und das Cookie.
+
+
+**Fehler:** `401` falsche Zugangsdaten; `429` zu viele Versuche
+
+
+### `GET /auth/me` – Aktueller Benutzer
+
+**Zugriff:** angemeldet
+
+Gibt den angemeldeten Benutzer zurück. `state` ist das **wirksame** Bundesland (eigenes oder das der Firma). Gut als Prüfung, ob das gespeicherte Token noch gültig ist (401 = neu anmelden).
+
+
+
+
+
+**Antwort:** `id`, `name`, `email`, `role` (`chef` | `ma`), `state` (z. B. `NW`), `theme` (`system` | `light` | `dark`).
+
+
+**Beispiel** – `GET /api/auth/me`
+
+
+Antwort `200`:
+```json
+{
+  "id": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+  "email": "eva@example.com",
+  "name": "Eva Kollegin",
+  "role": "ma",
+  "state": "NW",
+  "theme": "system"
+}
+```
+
+
+### `POST /auth/logout` – Abmelden
+
+**Zugriff:** angemeldet
+
+Beendet die **aktuelle** Sitzung (das Token wird sofort ungültig). Die App löscht danach das Token aus dem Keychain.
+
+
+
+
+
+**Antwort:** `{ ok: true }`
+
+
+**Beispiel** – `POST /api/auth/logout`
+
+
+Antwort `200`:
+```json
+{
+  "ok": true
+}
+```
+
+
+### `GET /auth/sessions` – Eigene Sitzungen (Geräte)
+
+**Zugriff:** angemeldet
+
+Listet alle eigenen Sitzungen (Browser und Apps). `current` markiert die Sitzung, mit der angefragt wurde. Das Token selbst wird nie ausgegeben. Die `id` ist der Hash und dient nur zum Beenden.
+
+
+
+
+
+**Antwort:** Array von `{ id, kind ("web"|"app"), label, createdAt, expiresAt, current }`, neueste zuerst.
+
+
+**Beispiel** – `GET /api/auth/sessions`
+
+
+Antwort `200`:
+```json
+[
+  {
+    "id": "72e37aca1a079e6678b0ed1b70e06a6e014f973b2fc31720932398b984a53d58",
+    "kind": "app",
+    "label": "iPhone von Eva",
+    "createdAt": "2026-11-24T18:19:28.517Z",
+    "expiresAt": "2026-12-24T18:19:28.517Z",
+    "current": true
+  }
+]
+```
+
+
+### `DELETE /auth/sessions` – Alle anderen Sitzungen beenden
+
+**Zugriff:** angemeldet
+
+„Überall abmelden“: beendet alle Sitzungen außer der aktuellen.
+
+
+
+
+
+**Antwort:** `{ ok: true }`
+
+
+**Beispiel** – `DELETE /api/auth/sessions` (alle anderen Sitzungen beenden)
+
+
+Antwort `200`:
+```json
+{
+  "ok": true
+}
+```
+
+
+### `DELETE /auth/sessions/{id}` – Eine Sitzung beenden
+
+**Zugriff:** angemeldet
+
+Beendet eine eigene Sitzung (z. B. ein verlorenes Gerät). Fremde Sitzungen sind nicht erreichbar.
+
+
+**Pfad-Parameter**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `id` | string (64 Hex-Zeichen) | ja | Sitzungs-ID aus der Liste |
+
+
+
+
+**Antwort:** `{ ok: true }`
+
+
+**Fehler:** `404` Sitzung nicht gefunden
+
+
+### `PUT /auth/theme` – Darstellung speichern
+
+**Zugriff:** angemeldet
+
+Speichert die gewünschte Darstellung des Benutzers in der Datenbank (gilt auf allen Geräten).
+
+
+
+
+**Request-Body (JSON)**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `theme` | `system` | `light` | `dark` | ja |  |
+
+
+**Antwort:** `{ theme }`
+
+
+**Beispiel** – `PUT /api/auth/theme`
+
+
+Request:
+```json
+{
+  "theme": "dark"
+}
+```
+
+
+Antwort `200`:
+```json
+{
+  "theme": "dark"
+}
+```
+
+
+### `POST /auth/password` – Eigenes Passwort ändern
+
+**Zugriff:** angemeldet
+
+Ändert das eigene Passwort. **Alle anderen Sitzungen werden beendet**, die aktuelle bleibt bestehen.
+
+
+
+
+**Request-Body (JSON)**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `current` | string | ja | aktuelles Passwort |
+| `next` | string, min. 10 Zeichen | ja | neues Passwort |
+
+
+**Antwort:** `{ ok: true }`
+
+
+**Fehler:** `400` aktuelles Passwort falsch / neues zu kurz
+
+
+**Beispiel** – `POST /api/auth/password` (Passwort ändern)
+
+
+Request:
+```json
+{
+  "current": "passwort-12345",
+  "next": "neues-passwort-123"
+}
+```
+
+
+Antwort `200`:
+```json
+{
+  "ok": true
+}
+```
+
+
+---
+
+## Zeiterfassung
+
+Zeiteinträge sind **Beginn/Ende-Zeiträume** (kein Timer). Eine Pause ist die Lücke zwischen zwei Einträgen desselben Tages.
+
+
+### `GET /time/entries` – Zeiteinträge eines Zeitraums
+
+**Zugriff:** angemeldet (Chef: auch für andere)
+
+Liefert die Zeiteinträge **mit Beginn im Zeitraum** `[from, to)`, neueste zuerst. Einträge ohne Ende (Altbestand) werden nicht geliefert. `locked` sagt, ob der Tag gesperrt ist (siehe Einstellungen/Sperren) – gesperrte Einträge dürfen nicht geändert oder gelöscht werden.
+
+
+
+**Query-Parameter**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `from` | ISO-8601 Zeitpunkt | ja | Beginn des Zeitraums (inklusive), z. B. Montag 00:00 **Ortszeit** in UTC umgerechnet |
+| `to` | ISO-8601 Zeitpunkt | ja | Ende des Zeitraums (exklusive) |
+| `userId` | UUID | nein | nur Chef: Einträge dieser Person |
+
+
+
+**Antwort:** Array von Einträgen: `id`, `userId`, `userName`, `projectId` (oder `null`), `projectName`, `deletedProjectName` (Name eines inzwischen gelöschten Projekts), `description`, `startedAt`, `endedAt`, `createdAt`, `createdByName`, `updatedAt`, `updatedByName`, `locked`.
+
+
+**Fehler:** `403` userId einer anderen Person ohne Chef-Recht
+
+
+**Beispiel** – `GET /api/time/entries?from=2026-11-16T00:00:00.000Z&to=2026-11-25T00:00:00.000Z` (Einträge eines Zeitraums)
+
+
+Antwort `200`:
+```json
+[
+  {
+    "id": "3cf14fff-5b63-4492-92ae-76fd9567c4fe",
+    "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+    "userName": "Eva Kollegin",
+    "projectId": "1b23b4da-5935-4548-9565-e0ea1d8060ca",
+    "projectName": "Jahresabschluss",
+    "deletedProjectName": null,
+    "description": "Bilanz Mandant Meier",
+    "startedAt": "2026-11-23T12:30:00.000Z",
+    "endedAt": "2026-11-23T16:30:00.000Z",
+    "createdAt": "2026-11-24T18:19:28.530Z",
+    "createdByName": "Eva Kollegin",
+    "updatedAt": "2026-11-24T18:19:28.530Z",
+    "updatedByName": "Eva Kollegin",
+    "locked": false
+  },
+  {
+    "id": "81832d4f-bd35-4685-aeac-96d244d45079",
+    "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+    "userName": "Eva Kollegin",
+    "projectId": "1b23b4da-5935-4548-9565-e0ea1d8060ca",
+    "projectName": "Jahresabschluss",
+    "deletedProjectName": null,
+    "description": "Bilanz Mandant Meier",
+    "startedAt": "2026-11-23T08:00:00.000Z",
+    "endedAt": "2026-11-23T12:00:00.000Z",
+    "createdAt": "2026-11-24T18:19:28.530Z",
+    "createdByName": "Eva Kollegin",
+    "updatedAt": "2026-11-24T18:19:28.530Z",
+    "updatedByName": "Eva Kollegin",
+    "locked": false
+  }
+]
+```
+
+
+### `POST /time/entries` – Zeit erfassen
+
+**Zugriff:** angemeldet (Chef: auch für andere)
+
+Legt einen Zeiteintrag an. **Pausen:** Mit `breaks` (oder dem alten Einzelpaar `breakAt` + `breakMinutes`) wird der Zeitraum in **n + 1 Einträge** geteilt – die Pause ist die Lücke dazwischen. Regeln: Ende nach Beginn, max. 24 h; **keine Überschneidung** mit anderen Zeiten derselben Person (409); der Tag darf nicht gesperrt sein (423); **mehr als 6 Stunden am Stück ohne Pause (Pausen unter 15 Minuten zählen nicht) werden abgelehnt (422)**. Weitere Verstöße (Pause kürzer als 30 Min. ab 6 h bzw. 45 Min. ab 9 h, mehr als 10 h/Tag) werden gespeichert, aber in `warnings` gemeldet – die App soll sie anzeigen. Zeiten sind ISO-8601 in UTC; die App rechnet aus der Ortszeit um.
+
+
+
+
+**Request-Body (JSON)**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `startedAt` | ISO-8601 | ja | Beginn |
+| `endedAt` | ISO-8601 | ja | Ende (nach Beginn, max. 24 h) |
+| `projectId` | UUID | null | nein | optionales Projekt (aktiv) |
+| `description` | string, max. 1000 | nein | Beschreibung |
+| `breaks` | [{ at: ISO-8601, minutes: 1–600 }], max. 6 | nein | Pausen innerhalb von Beginn/Ende, aufsteigend ohne Überschneidung |
+| `userId` | UUID | nein | nur Chef: für diese Person erfassen |
+
+
+**Antwort:** `201`: der erste Eintrag plus `parts` (alle entstandenen Einträge) und `warnings` (Array von Texten).
+
+
+**Fehler:** `400` Pause liegt nicht zwischen Beginn und Ende / Validierung; `403` für andere ohne Chef-Recht; `409` Überschneidung mit vorhandener Zeit; `422` über 6 Std. am Stück ohne Pause; `423` Zeitraum gesperrt
+
+
+**Beispiel** – `POST /api/time/entries` (Eintrag mit Pause (wird in 2 Einträge geteilt))
+
+
+Request:
+```json
+{
+  "projectId": "1b23b4da-5935-4548-9565-e0ea1d8060ca",
+  "description": "Bilanz Mandant Meier",
+  "startedAt": "2026-11-23T08:00:00.000Z",
+  "endedAt": "2026-11-23T16:30:00.000Z",
+  "breaks": [
+    {
+      "at": "2026-11-23T12:00:00.000Z",
+      "minutes": 30
+    }
+  ]
+}
+```
+
+
+Antwort `201`:
+```json
+{
+  "id": "81832d4f-bd35-4685-aeac-96d244d45079",
+  "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+  "projectId": "1b23b4da-5935-4548-9565-e0ea1d8060ca",
+  "deletedProjectName": null,
+  "description": "Bilanz Mandant Meier",
+  "startedAt": "2026-11-23T08:00:00.000Z",
+  "endedAt": "2026-11-23T12:00:00.000Z",
+  "createdAt": "2026-11-24T18:19:28.530Z",
+  "createdBy": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+  "updatedAt": "2026-11-24T18:19:28.530Z",
+  "updatedBy": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+  "parts": [
+    {
+      "id": "81832d4f-bd35-4685-aeac-96d244d45079",
+      "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+      "projectId": "1b23b4da-5935-4548-9565-e0ea1d8060ca",
+      "deletedProjectName": null,
+      "description": "Bilanz Mandant Meier",
+      "startedAt": "2026-11-23T08:00:00.000Z",
+      "endedAt": "2026-11-23T12:00:00.000Z",
+      "createdAt": "2026-11-24T18:19:28.530Z",
+      "createdBy": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+      "updatedAt": "2026-11-24T18:19:28.530Z",
+      "updatedBy": "2a93ca2f-f7cc-4a57-830a-f01366795ef0"
+    },
+    {
+      "id": "3cf14fff-5b63-4492-92ae-76fd9567c4fe",
+      "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+      "projectId": "1b23b4da-5935-4548-9565-e0ea1d8060ca",
+      "deletedProjectName": null,
+      "description": "Bilanz Mandant Meier",
+      "startedAt": "2026-11-23T12:30:00.000Z",
+      "endedAt": "2026-11-23T16:30:00.000Z",
+      "createdAt": "2026-11-24T18:19:28.530Z",
+      "createdBy": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+      "updatedAt": "2026-11-24T18:19:28.530Z",
+      "updatedBy": "2a93ca2f-f7cc-4a57-830a-f01366795ef0"
+    }
+  ],
+  "warnings": []
+}
+```
+
+
+Fehlerbeispiel `422` (Fehler: über 6 Std. ohne Pause):
+```json
+{
+  "error": "Mehr als 6 Stunden am Stück ohne Pause (8:00 h) ist nicht zulässig. Bitte eine Pause eintragen – gesetzlich mindestens 30 Minuten (ab 9 Stunden Arbeitszeit 45 Minuten)."
+}
+```
+
+
+Fehlerbeispiel `423` (Fehler: Zeitraum gesperrt (Rückwirkungsgrenze)):
+```json
+{
+  "error": "Der Zeitraum bis 16.11.2026 ist gesperrt (Eintrag vom 25.10.2026)"
+}
+```
+
+
+### `PATCH /time/entries/{id}` – Zeiteintrag ändern
+
+**Zugriff:** angemeldet (nur eigene; Chef alle)
+
+Ändert Beginn, Ende, Projekt oder Beschreibung. Fehlende Felder bleiben unverändert. Mit `breaks` wird der Eintrag geteilt (der erste Teil behält die `id`, weitere werden neu angelegt). Gleiche Prüfungen wie beim Anlegen (Überschneidung, Sperre, Pausenpflicht). Der Kalender nutzt das auch für Drag-&-Drop (nur Beginn/Ende, **innerhalb desselben Tages**).
+
+
+**Pfad-Parameter**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `id` | UUID | ja | Eintrag |
+
+
+
+**Request-Body (JSON)**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `startedAt` | ISO-8601 | nein |  |
+| `endedAt` | ISO-8601 | nein |  |
+| `projectId` | UUID | null | nein | `null` = kein Projekt |
+| `description` | string | nein |  |
+| `breaks` | wie beim Anlegen | nein |  |
+
+
+**Antwort:** Der geänderte Eintrag mit `parts` und `warnings`.
+
+
+**Fehler:** `404` nicht gefunden; `403` fremder Eintrag; `409` Überschneidung; `422` über 6 Std. ohne Pause; `423` gesperrt
+
+
+**Beispiel** – `PATCH /api/time/entries/81832d4f-bd35-4685-aeac-96d244d45079` (Eintrag ändern)
+
+
+Request:
+```json
+{
+  "description": "Bilanz Mandant Meier – geändert"
+}
+```
+
+
+Antwort `200`:
+```json
+{
+  "id": "81832d4f-bd35-4685-aeac-96d244d45079",
+  "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+  "projectId": "1b23b4da-5935-4548-9565-e0ea1d8060ca",
+  "deletedProjectName": null,
+  "description": "Bilanz Mandant Meier – geändert",
+  "startedAt": "2026-11-23T08:00:00.000Z",
+  "endedAt": "2026-11-23T12:00:00.000Z",
+  "createdAt": "2026-11-24T18:19:28.530Z",
+  "createdBy": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+  "updatedAt": "2026-11-24T18:19:28.602Z",
+  "updatedBy": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+  "parts": [
+    {
+      "id": "81832d4f-bd35-4685-aeac-96d244d45079",
+      "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+      "projectId": "1b23b4da-5935-4548-9565-e0ea1d8060ca",
+      "deletedProjectName": null,
+      "description": "Bilanz Mandant Meier – geändert",
+      "startedAt": "2026-11-23T08:00:00.000Z",
+      "endedAt": "2026-11-23T12:00:00.000Z",
+      "createdAt": "2026-11-24T18:19:28.530Z",
+      "createdBy": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+      "updatedAt": "2026-11-24T18:19:28.602Z",
+      "updatedBy": "2a93ca2f-f7cc-4a57-830a-f01366795ef0"
+    }
+  ],
+  "warnings": []
+}
+```
+
+
+### `DELETE /time/entries/{id}` – Zeiteintrag löschen
+
+**Zugriff:** angemeldet (nur eigene; Chef alle)
+
+Löscht einen Eintrag (endgültig). Gesperrte Tage sind nicht löschbar.
+
+
+**Pfad-Parameter**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `id` | UUID | ja | Eintrag |
+
+
+
+
+**Antwort:** `{ ok: true }`
+
+
+**Fehler:** `404` nicht gefunden; `423` gesperrt
+
+
+**Beispiel** – `DELETE /api/time/entries/c16bc32c-cb31-402e-89b1-544974cb8bdd`
+
+
+Antwort `200`:
+```json
+{
+  "ok": true
+}
+```
+
+
+---
+
+## Abwesenheiten
+
+Urlaub, Krankheit und sonstige Abwesenheiten. Alle Datumsangaben sind Kalendertage (`YYYY-MM-DD`) ohne Uhrzeit.
+
+
+### `GET /absences` – Abwesenheiten auflisten
+
+**Zugriff:** angemeldet (Chef: auch alle)
+
+Standardmäßig die **eigenen** Abwesenheiten. Chef kann mit `all=true` alle bzw. mit `userId` die einer Person abrufen. `sickNote` ist nur bei Krankmeldungen gefüllt und nur für Chef und die Person selbst sichtbar.
+
+
+
+**Query-Parameter**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `year` | Zahl | nein | nur Abwesenheiten, die dieses Jahr berühren |
+| `status` | `pending` | `approved` | `rejected` | `cancelled` | nein | Filter |
+| `userId` | UUID | nein | nur Chef |
+| `all` | `true`|`false` | nein | nur Chef: alle Personen |
+
+
+
+**Antwort:** Array: `id`, `userId`, `userName`, `type` (`vacation` | `sick` | `other`), `startDate`, `endDate` (YYYY-MM-DD), `halfDay`, `days` (Arbeitstage, 0.5 bei halbem Tag), `status`, `note`, `decidedAt`, `decisionNote`, `createdAt`, `sickNote` (`null` oder `{ required, confirmed, confirmedAt, confirmedByName, periodStart, periodEnd, calendarDays, afterDays }`).
+
+
+**Beispiel** – `GET /api/absences?year=2026` (Eigene Abwesenheiten)
+
+
+Antwort `200`:
+```json
+[
+  {
+    "id": "cd1a51ce-5acf-4859-9b94-cb28bd9cd79e",
+    "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+    "userName": "Eva Kollegin",
+    "type": "vacation",
+    "startDate": "2026-12-14",
+    "endDate": "2026-12-18",
+    "halfDay": false,
+    "days": 5,
+    "status": "pending",
+    "note": "Weihnachtsurlaub",
+    "decidedAt": null,
+    "decisionNote": null,
+    "createdAt": "2026-11-24T18:19:28.633Z",
+    "sickNote": null
+  },
+  {
+    "id": "4b70e9cf-94be-49a5-bbff-0611d870b7c4",
+    "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+    "userName": "Eva Kollegin",
+    "type": "other",
+    "startDate": "2026-12-10",
+    "endDate": "2026-12-10",
+    "halfDay": false,
+    "days": 1,
+    "status": "pending",
+    "note": "Umzug",
+    "decidedAt": null,
+    "decisionNote": null,
+    "createdAt": "2026-11-24T18:19:28.646Z",
+    "sickNote": null
+  }
+]
+```
+
+
+### `POST /absences` – Abwesenheit beantragen / eintragen
+
+**Zugriff:** angemeldet (Chef: auch für andere)
+
+Legt eine Abwesenheit an. **Urlaub** von Mitarbeitern wird `pending` (muss genehmigt werden), **Krankmeldungen** und **Einträge des Chefs für andere** sind sofort `approved`. `days` wird serverseitig gerechnet (Mo–Fr ohne gesetzliche Feiertage des Bundeslandes und betriebliche freie Tage). Regeln: nicht über den Jahreswechsel; kein Überschneiden mit anderen Anträgen; Urlaub nur im Rahmen des Kontingents (für den Chef bei Einträgen für andere nur ein Hinweis); „Sonstiges“ braucht eine Begründung (`note`, min. 3 Zeichen); halber Tag nur bei eintägigen Anträgen. **Krank während Urlaub:** Die Krankheitstage werden aus geplantem Urlaub/Sonstigem herausgenommen (Urlaub wird gekürzt, geteilt oder storniert, die Tage werden gutgeschrieben) – das steht in `adjusted`.
+
+
+
+
+**Request-Body (JSON)**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `type` | `vacation` | `sick` | `other` | nein | Standard `vacation` |
+| `startDate` | YYYY-MM-DD | ja |  |
+| `endDate` | YYYY-MM-DD | ja | nicht vor Beginn, gleiches Jahr |
+| `halfDay` | boolean | nein | halber Tag (nur eintägig) |
+| `note` | string, max. 500 | nein | Notiz; bei `other` Pflicht |
+| `userId` | UUID | nein | nur Chef: für diese Person |
+
+
+**Antwort:** `201`: die Abwesenheit (Felder wie in der Liste, plus `decidedBy`, …) und `adjusted` (Array von `{ id, type, from, to, action ("cancelled"|"shortened"|"split"), freedDays }`, nur bei Krankmeldungen gefüllt).
+
+
+**Fehler:** `400` Validierung / kein Arbeitstag im Zeitraum / Kontingent überschritten / Begründung fehlt / Jahreswechsel; `403` für andere ohne Chef-Recht; `409` Überschneidung mit bestehendem Antrag
+
+
+**Beispiel** – `POST /api/absences` (Urlaub beantragen (wird „pending“))
+
+
+Request:
+```json
+{
+  "type": "vacation",
+  "startDate": "2026-12-14",
+  "endDate": "2026-12-18",
+  "note": "Weihnachtsurlaub"
+}
+```
+
+
+Antwort `201`:
+```json
+{
+  "id": "cd1a51ce-5acf-4859-9b94-cb28bd9cd79e",
+  "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+  "type": "vacation",
+  "startDate": "2026-12-14",
+  "endDate": "2026-12-18",
+  "halfDay": false,
+  "days": 5,
+  "status": "pending",
+  "note": "Weihnachtsurlaub",
+  "decidedBy": null,
+  "decidedAt": null,
+  "decisionNote": null,
+  "sickNoteConfirmedAt": null,
+  "sickNoteConfirmedBy": null,
+  "createdAt": "2026-11-24T18:19:28.633Z",
+  "adjusted": []
+}
+```
+
+
+Fehlerbeispiel `400` (Fehler: Begründung fehlt):
+```json
+{
+  "error": "Für „Sonstiges“ ist eine Begründung erforderlich."
+}
+```
+
+
+### `GET /absences/preview` – Vorschau der Arbeitstage
+
+**Zugriff:** angemeldet (Chef: auch für andere)
+
+Rechnet live, wie viele Arbeitstage ein Zeitraum hat (ohne etwas zu speichern) – für die Live-Anzeige im Formular. `holidays` sind die im Zeitraum liegenden Feiertage, die **nicht** mitgezählt werden. `overlapDays` sind bereits geplante Urlaubs-/Abwesenheitstage in diesem Zeitraum (wichtig bei Krankmeldung: sie werden gutgeschrieben).
+
+
+
+**Query-Parameter**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `from` | YYYY-MM-DD | ja |  |
+| `to` | YYYY-MM-DD | ja |  |
+| `halfDay` | `true`|`false` | nein | Standard false |
+| `userId` | UUID | nein | nur Chef |
+
+
+
+**Antwort:** `{ days, calendarDays, holidays: [{ date, name }], endDate, overlapDays }`
+
+
+**Beispiel** – `GET /api/absences/preview?from=2026-12-21&to=2026-12-31&halfDay=false` (Vorschau (Feiertage zählen nicht))
+
+
+Antwort `200`:
+```json
+{
+  "days": 7,
+  "calendarDays": 11,
+  "holidays": [
+    {
+      "date": "2026-12-24",
+      "name": "Heiligabend (Betriebsruhe)"
+    },
+    {
+      "date": "2026-12-25",
+      "name": "1. Weihnachtstag"
+    }
+  ],
+  "endDate": "2026-12-31",
+  "overlapDays": 0
+}
+```
+
+
+### `GET /absences/balance` – Urlaubskonto
+
+**Zugriff:** angemeldet (Chef: auch für andere)
+
+Urlaubskonto eines Jahres: Anspruch + Übertrag − genommene (genehmigt) − beantragte (offen) = verbleibend. Kann bei Nachträgen des Chefs negativ sein.
+
+
+
+**Query-Parameter**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `year` | Zahl | ja |  |
+| `userId` | UUID | nein | nur Chef |
+
+
+
+**Antwort:** `{ year, entitlement, carryover, taken, pending, remaining }` (Tage, auch halbe).
+
+
+**Beispiel** – `GET /api/absences/balance?year=2026` (Urlaubskonto)
+
+
+Antwort `200`:
+```json
+{
+  "year": 2026,
+  "entitlement": 30,
+  "carryover": 3,
+  "taken": 5,
+  "pending": 5,
+  "remaining": 23
+}
+```
+
+
+### `GET /absences/team` – Teamkalender
+
+**Zugriff:** angemeldet
+
+Alle offenen und genehmigten Abwesenheiten im Zeitraum – für den Kalender „Wer ist wann da?“. **Datenschutz:** Für Mitarbeiter erscheint die Krankheit anderer Personen als `type: "other"` (nur „abwesend“, ohne Grund und ohne `sickNote`). Chef und die betroffene Person selbst sehen `sick`.
+
+
+
+**Query-Parameter**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `from` | YYYY-MM-DD | ja |  |
+| `to` | YYYY-MM-DD | ja |  |
+
+
+
+**Antwort:** Array: `id`, `userId`, `userName`, `startDate`, `endDate`, `halfDay`, `status` (`pending`|`approved`), `type`, `sickNote`.
+
+
+**Beispiel** – `GET /api/absences/team?from=2026-11-01&to=2026-12-31` (Teamkalender (Sicht Mitarbeiter: Krank erscheint als „other“))
+
+
+Antwort `200`:
+```json
+[
+  {
+    "id": "4d2749d1-72f4-42ce-aac8-9a88b6f605f5",
+    "userId": "e6fdbccc-544f-4bb3-bd74-30defaaaff3b",
+    "userName": "Lisa Süd",
+    "startDate": "2026-11-23",
+    "endDate": "2026-11-27",
+    "halfDay": false,
+    "status": "approved",
+    "type": "other",
+    "sickNote": null
+  },
+  {
+    "id": "d1486a8b-7509-4672-9c67-552e08ab7525",
+    "userId": "9883b098-5203-4fad-aa4b-d8ddf18808f5",
+    "userName": "Max Muster",
+    "startDate": "2026-11-30",
+    "endDate": "2026-12-02",
+    "halfDay": false,
+    "status": "pending",
+    "type": "vacation",
+    "sickNote": null
+  }
+]
+```
+
+
+### `GET /absences/sick-notes` – Ausstehende AUs (Chef)
+
+**Zugriff:** Chef
+
+Krankheitsphasen, für die laut Einstellung eine ärztliche Bescheinigung (AU) nötig ist, aber noch nicht als eingegangen bestätigt wurde. Zusammenhängende Meldungen (auch über Wochenenden/Feiertage) zählen als eine Phase.
+
+
+
+
+
+**Antwort:** Array `{ absenceId, userId, userName, start, end, calendarDays, afterDays }`, neueste zuerst.
+
+
+**Beispiel** – `GET /api/absences/sick-notes`
+
+
+Antwort `200`:
+```json
+[
+  {
+    "absenceId": "4d2749d1-72f4-42ce-aac8-9a88b6f605f5",
+    "userId": "e6fdbccc-544f-4bb3-bd74-30defaaaff3b",
+    "userName": "Lisa Süd",
+    "start": "2026-11-23",
+    "end": "2026-11-27",
+    "calendarDays": 5,
+    "afterDays": 3
+  }
+]
+```
+
+
+### `POST /absences/{id}/sick-note` – AU bestätigen / zurücknehmen (Chef)
+
+**Zugriff:** Chef
+
+Bestätigt (oder widerruft), dass die AU vorliegt. Gilt für die ganze Krankheitsphase. Danach zeigt der Status „AU bestätigt“.
+
+
+**Pfad-Parameter**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `id` | UUID | ja | eine Krankmeldung der Phase |
+
+
+
+**Request-Body (JSON)**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `received` | boolean | ja | `true` = AU liegt vor, `false` = zurücknehmen |
+
+
+**Antwort:** `{ ok: true, absences: <Anzahl der betroffenen Meldungen> }`
+
+
+**Fehler:** `404` Krankmeldung nicht gefunden; `409` Meldung nicht mehr aktiv
+
+
+**Beispiel** – `POST /api/absences/4d2749d1-72f4-42ce-aac8-9a88b6f605f5/sick-note` (AU bestätigen)
+
+
+Request:
+```json
+{
+  "received": true
+}
+```
+
+
+Antwort `200`:
+```json
+{
+  "ok": true,
+  "absences": 1
+}
+```
+
+
+### `POST /absences/{id}/decision` – Antrag genehmigen / ablehnen (Chef)
+
+**Zugriff:** Chef
+
+Entscheidet über einen offenen (`pending`) Antrag.
+
+
+**Pfad-Parameter**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `id` | UUID | ja | Antrag |
+
+
+
+**Request-Body (JSON)**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `approve` | boolean | ja |  |
+| `note` | string, max. 500 | nein | Begründung/Antwort an den Mitarbeiter |
+
+
+**Antwort:** Die aktualisierte Abwesenheit.
+
+
+**Fehler:** `404` nicht gefunden; `409` bereits entschieden
+
+
+**Beispiel** – `POST /api/absences/cd1a51ce-5acf-4859-9b94-cb28bd9cd79e/decision` (Antrag genehmigen)
+
+
+Request:
+```json
+{
+  "approve": true,
+  "note": "Viel Erholung!"
+}
+```
+
+
+Antwort `200`:
+```json
+{
+  "id": "cd1a51ce-5acf-4859-9b94-cb28bd9cd79e",
+  "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+  "type": "vacation",
+  "startDate": "2026-12-14",
+  "endDate": "2026-12-18",
+  "halfDay": false,
+  "days": 5,
+  "status": "approved",
+  "note": "Weihnachtsurlaub",
+  "decidedBy": "dac06734-58d4-452a-afde-e59a9c9e0bed",
+  "decidedAt": "2026-11-24T18:19:28.779Z",
+  "decisionNote": "Viel Erholung!",
+  "sickNoteConfirmedAt": null,
+  "sickNoteConfirmedBy": null,
+  "createdAt": "2026-11-24T18:19:28.633Z"
+}
+```
+
+
+### `POST /absences/{id}/cancel` – Stornieren / zurücknehmen (Chef)
+
+**Zugriff:** Chef
+
+Storniert einen offenen **oder genehmigten** Antrag (auch Krankmeldungen). **Mitarbeiter dürfen das nicht** (403). Die Tage werden gutgeschrieben; ein Termin im Office-365-Kalender wird entfernt.
+
+
+**Pfad-Parameter**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `id` | UUID | ja | Antrag |
+
+
+
+
+**Antwort:** Die Abwesenheit mit `status: "cancelled"`.
+
+
+**Fehler:** `403` kein Chef; `404` nicht gefunden; `409` bereits storniert/abgelehnt
+
+
+**Beispiel** – `POST /api/absences/cd1a51ce-5acf-4859-9b94-cb28bd9cd79e/cancel` (Chef storniert)
+
+
+Antwort `200`:
+```json
+{
+  "id": "cd1a51ce-5acf-4859-9b94-cb28bd9cd79e",
+  "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+  "type": "vacation",
+  "startDate": "2026-12-14",
+  "endDate": "2026-12-18",
+  "halfDay": false,
+  "days": 5,
+  "status": "cancelled",
+  "note": "Weihnachtsurlaub",
+  "decidedBy": "dac06734-58d4-452a-afde-e59a9c9e0bed",
+  "decidedAt": "2026-11-24T18:19:28.779Z",
+  "decisionNote": "Viel Erholung!",
+  "sickNoteConfirmedAt": null,
+  "sickNoteConfirmedBy": null,
+  "createdAt": "2026-11-24T18:19:28.633Z"
+}
+```
+
+
+Fehlerbeispiel `403` (Fehler: Mitarbeiter dürfen nicht stornieren):
+```json
+{
+  "error": "Anträge kann nur der Chef stornieren"
+}
+```
+
+
+---
+
+## Auswertungen & Kontrolle
+
+Stunden, Überstundenkonto und die Prüfung nach dem Arbeitszeitgesetz.
+
+
+### `GET /reports/summary` – Stunden auswerten
+
+**Zugriff:** angemeldet (Mitarbeiter: nur eigene)
+
+Summiert Stunden eines Zeitraums, gruppiert nach Projekt, Person oder Tag. Gelöschte/archivierte Projekte erscheinen als „Name (gelöscht)“ / „Name (archiviert)“.
+
+
+
+**Query-Parameter**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `from` | YYYY-MM-DD | ja |  |
+| `to` | YYYY-MM-DD | ja | inklusive |
+| `groupBy` | `project`|`user`|`day` | nein | Standard `project` |
+| `userId` | UUID | nein | nur Chef |
+| `projectId` | UUID | `none` | `deleted` | nein | Filter |
+
+
+
+**Antwort:** `{ groups: [{ key, label, hours }], totals: { hours } }` (Stunden mit 2 Nachkommastellen).
+
+
+**Beispiel** – `GET /api/reports/summary?from=2026-11-01&to=2026-11-30&groupBy=project`
+
+
+Antwort `200`:
+```json
+{
+  "groups": [
+    {
+      "key": "1b23b4da-5935-4548-9565-e0ea1d8060ca",
+      "label": "Jahresabschluss",
+      "hours": 24
+    },
+    {
+      "key": "edc4dbc4-142b-4acc-badf-df14ec903216",
+      "label": "Lohnbuchhaltung",
+      "hours": 16
+    }
+  ],
+  "totals": {
+    "hours": 47.17
+  }
+}
+```
+
+
+### `GET /reports/csv` – CSV-Export
+
+**Zugriff:** angemeldet (Mitarbeiter: nur eigene)
+
+Alle Zeiteinträge des Zeitraums als CSV (Semikolon, UTF-8 mit BOM, deutsches Zahlenformat; Excel-tauglich). Header `Content-Disposition: attachment`. Spalten: Datum, Mitarbeiter, Projekt, Beschreibung, Beginn, Ende, Stunden. In der App z. B. über das Share-Sheet teilen.
+
+
+
+**Query-Parameter**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `from` | YYYY-MM-DD | ja |  |
+| `to` | YYYY-MM-DD | ja |  |
+| `userId` | UUID | nein | nur Chef |
+| `projectId` | UUID | `none` | `deleted` | nein |  |
+
+
+
+**Antwort:** `text/csv`
+
+
+**Beispiel** – `GET /api/reports/csv?from=2026-11-01&to=2026-11-30`
+
+
+Antwort `200`:
+```json
+Datum;Mitarbeiter;Projekt;Beschreibung;Beginn;Ende;Stunden
+2026-11-17;"Eva Kollegin";"Jahresabschluss";"Bilanz Mandant Meier";09:00;13:00;4,00
+2026-11-17;"Eva Kollegin";"Jahresabschluss";"Bilanz Mandant Meier";13:30;17:30;4,00
+2026-11-18;"Eva Kollegin";"Lohnbuchhaltung";"Lohnabrechnung";09:00;13:00;4,00
+2026-11-18;"Eva Kollegin";"Lohnbuchhaltung";"Lohnabrechnung";13:30;17:30;4,00
+2026-11-20;"
+```
+
+
+### `GET /reports/overtime` – Überstundenkonto
+
+**Zugriff:** angemeldet (Chef: auch für andere)
+
+Monat für Monat: Soll (Arbeitstage × Tagessoll laut Sollzeit-Verlauf, ohne Wochenenden, Feiertage, betriebliche freie Tage; bei Monatskontingent anteilig; Abwesenheit mindert das Soll), Ist (erfasste Stunden), Saldo und laufender Kontostand inkl. Anfangssaldo. Der laufende Monat zählt bis heute.
+
+
+
+**Query-Parameter**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `userId` | UUID | nein | nur Chef |
+| `through` | YYYY-MM-DD | nein | bis zu diesem Tag (höchstens heute) |
+
+
+
+**Antwort:** `{ userId, userName, openingHours, through, months: [{ month (YYYY-MM), workingDays, absenceDays, targetHours, actualHours, balanceHours, cumulativeHours }], balanceHours }`
+
+
+**Beispiel** – `GET /api/reports/overtime` (Überstundenkonto)
+
+
+Antwort `200`:
+```json
+{
+  "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+  "userName": "Eva Kollegin",
+  "openingHours": 0,
+  "through": "2026-11-24",
+  "months": [
+    {
+      "month": "2026-01",
+      "workingDays": 20,
+      "absenceDays": 0,
+      "targetHours": 160,
+      "actualHours": 0,
+      "balanceHours": -160,
+      "cumulativeHours": -160
+    },
+    {
+      "month": "2026-02",
+      "workingDays": 20,
+      "absenceDays": 0,
+      "targetHours": 160,
+      "actualHours": 0,
+      "balanceHours": -160,
+      "cumulativeHours": -320
+    }
+  ],
+  "balanceHours": -1560.83
+}
+```
+
+
+### `GET /compliance` – Zeitverstöße nach Arbeitszeitgesetz
+
+**Zugriff:** angemeldet (Mitarbeiter: nur eigene; Chef: alle)
+
+Prüft die Zeiten nach dem Arbeitszeitgesetz: Pause (mehr als 6 h → 30 Min., mehr als 9 h → 45 Min.; Pausen ab 15 Min.), nicht über 6 h am Stück, höchstens 10 h/Tag, mindestens 11 h Ruhezeit zwischen zwei Tagen. Die Pause ergibt sich aus Lücken zwischen den Einträgen eines Tages.
+
+
+
+**Query-Parameter**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `from` | YYYY-MM-DD | nein | Standard: heute − 90 Tage |
+| `to` | YYYY-MM-DD | nein | Standard: heute |
+| `userId` | UUID | nein | nur Chef |
+
+
+
+**Antwort:** `{ from, to, issues: [{ userId, userName, date, code, message, workHours }] }`; `code` ∈ `no_break`, `break_short`, `long_stretch`, `max_hours`, `rest_short`.
+
+
+**Fehler:** `403` userId einer anderen Person ohne Chef-Recht
+
+
+**Beispiel** – `GET /api/compliance?from=2026-10-01&to=2026-11-30`
+
+
+Antwort `200`:
+```json
+{
+  "from": "2026-10-01",
+  "to": "2026-11-30",
+  "issues": [
+    {
+      "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+      "userName": "Eva Kollegin",
+      "date": "2026-11-20",
+      "code": "break_short",
+      "message": "Pause zu kurz: 20 statt mindestens 30 Minuten bei 7:10 h Arbeitszeit",
+      "workHours": 7.17
+    }
+  ]
+}
+```
+
+
+### `GET /overview/team` – Teamübersicht (Chef)
+
+**Zugriff:** Chef
+
+Pro aktivem Mitarbeiter: Überstundenkonto (aktuell und letzte Monate), Urlaubskonto des laufenden Jahres, Zahl ausstehender AUs und der Zeitverstöße der letzten 90 Tage. Datengrundlage der Seiten „Team“ und „Kontrolle“.
+
+
+
+**Query-Parameter**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `months` | 1–12 | nein | Anzahl Monate Verlauf, Standard 6 |
+
+
+
+**Antwort:** `{ year, today, users: [{ id, name, role, overtime: { balanceHours, months: [{ month, balanceHours, cumulativeHours }] }, vacation: { year, entitlement, carryover, taken, pending, remaining }, sickNotesMissing, issueCount, issuesByCode }] }`
+
+
+**Beispiel** – `GET /api/overview/team?months=3`
+
+
+Antwort `200`:
+```json
+{
+  "year": 2026,
+  "today": "2026-11-24",
+  "users": [
+    {
+      "id": "dac06734-58d4-452a-afde-e59a9c9e0bed",
+      "name": "Administrator",
+      "role": "chef",
+      "overtime": {
+        "balanceHours": -8,
+        "months": [
+          {
+            "month": "2026-11",
+            "balanceHours": -8,
+            "cumulativeHours": -8
+          }
+        ]
+      },
+      "vacation": {
+        "year": 2026,
+        "entitlement": 30,
+        "carryover": 0,
+        "taken": 0,
+        "pending": 0,
+        "remaining": 30
+      },
+      "sickNotesMissing": 0,
+      "issueCount": 0,
+      "issuesByCode": {}
+    },
+    {
+      "id": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+      "name": "Eva Kollegin",
+      "role": "ma",
+      "overtime": {
+        "balanceHours": -1560.83,
+        "months": [
+          {
+            "month": "2026-09",
+            "balanceHours": -140.8,
+            "cumulativeHours": -1358.4
+          },
+          {
+            "month": "2026-10",
+            "balanceHours": -140.8,
+            "cumulativeHours": -1499.2
+          }
+        ]
+      },
+      "vacation": {
+        "year": 2026,
+        "entitlement": 30,
+        "carryover": 3,
+        "taken": 5,
+        "pending": 0,
+        "remaining": 28
+      },
+      "sickNotesMissing": 0,
+      "issueCount": 1,
+      "issuesByCode": {
+        "break_short": 1
+      }
+    }
+  ]
+}
+```
+
+
+---
+
+## Benutzer, Sollzeit & Urlaubsanspruch
+
+Stammdaten der Mitarbeiter. Schreibende Endpunkte sind Chef-only.
+
+
+### `GET /users` – Benutzer auflisten
+
+**Zugriff:** angemeldet
+
+Chef: alle Benutzer mit vollen Stammdaten. **Mitarbeiter** bekommen von Kollegen nur `id`, `name`, `active` (für den Teamkalender), von sich selbst die vollen Daten. `state` ist das **eigene** Bundesland (`null` = wie die Firma), `effectiveState` das tatsächlich geltende. `weeklyHours`/`monthlyHours`: aktuelle Sollzeit (genau eines von beiden gesetzt).
+
+
+
+
+
+**Antwort:** Array `{ id, email, name, role, state, effectiveState, employmentStart, openingOvertimeHours, active, weeklyHours, monthlyHours }`
+
+
+**Beispiel** – `GET /api/users` (Sicht Mitarbeiter: Kollegen nur mit Namen)
+
+
+Antwort `200`:
+```json
+[
+  {
+    "id": "dac06734-58d4-452a-afde-e59a9c9e0bed",
+    "name": "Administrator",
+    "active": true
+  },
+  {
+    "id": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+    "email": "eva@example.com",
+    "name": "Eva Kollegin",
+    "role": "ma",
+    "state": null,
+    "employmentStart": "2026-01-05",
+    "openingOvertimeHours": 0,
+    "active": true,
+    "effectiveState": "NW",
+    "weeklyHours": 32,
+    "monthlyHours": null
+  }
+]
+```
+
+
+Fehlerbeispiel `401` (Fehler: nicht angemeldet):
+```json
+{
+  "error": "Nicht angemeldet"
+}
+```
+
+
+### `POST /users` – Mitarbeiter anlegen (Chef)
+
+**Zugriff:** Chef
+
+Legt einen Benutzer an inkl. erster Sollzeit (gültig ab Eintritt) und Urlaubsanspruch für das laufende Jahr.
+
+
+
+
+**Request-Body (JSON)**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `email` | string | ja | eindeutig |
+| `name` | string | ja |  |
+| `role` | `chef`|`ma` | ja |  |
+| `state` | Bundesland-Kürzel | null | ja | `null` = wie die Firma |
+| `employmentStart` | YYYY-MM-DD | ja | Start des Überstundenkontos |
+| `password` | string, min. 10 | ja | Start-Passwort |
+| `weeklyHours` | 0–80 | nein | Wochenstunden (Standard 40) – oder: |
+| `monthlyHours` | 0–300 | nein | Monatsstunden (Monatskontingent); nicht beides |
+| `vacationDays` | 0–366 | nein | Urlaubstage laufendes Jahr, Standard 30 |
+| `openingOvertimeHours` | Zahl | nein | Anfangssaldo, Standard 0 |
+| `active` | boolean | nein | Standard true |
+
+
+**Antwort:** `201`: der Benutzer.
+
+
+**Fehler:** `400` Validierung; `409` E-Mail bereits vergeben
+
+
+**Beispiel** – `POST /api/users` (Mitarbeiter anlegen)
+
+
+Request:
+```json
+{
+  "email": "eva@example.com",
+  "name": "Eva Kollegin",
+  "role": "ma",
+  "state": null,
+  "employmentStart": "2026-01-05",
+  "weeklyHours": 40,
+  "password": "passwort-12345"
+}
+```
+
+
+Antwort `201`:
+```json
+{
+  "id": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+  "email": "eva@example.com",
+  "name": "Eva Kollegin",
+  "role": "ma",
+  "state": null,
+  "employmentStart": "2026-01-05",
+  "openingOvertimeHours": 0,
+  "active": true,
+  "effectiveState": "NW",
+  "weeklyHours": 40,
+  "monthlyHours": null
+}
+```
+
+
+Fehlerbeispiel `409` (E-Mail schon vergeben):
+```json
+{
+  "error": "Diese E-Mail-Adresse ist bereits vergeben"
+}
+```
+
+
+### `PATCH /users/{id}` – Mitarbeiter ändern – alles in einem Aufruf (Chef)
+
+**Zugriff:** Chef
+
+Ändert Stammdaten und optional **den kompletten Sollzeit-Verlauf** (`schedules` ersetzt die Liste) sowie Urlaubsansprüche je Jahr (`entitlements`) – alles in **einer Transaktion** (ganz oder gar nicht). Man kann sich nicht selbst deaktivieren oder herabstufen. Ein neues Passwort beendet die Sitzungen der Person.
+
+
+**Pfad-Parameter**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `id` | UUID | ja |  |
+
+
+
+**Request-Body (JSON)**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `email, name, role, state, employmentStart, openingOvertimeHours, active` | wie beim Anlegen | nein | alle optional |
+| `password` | string, min. 10 | nein | neues Passwort |
+| `schedules` | [{ validFrom, weeklyHours | monthlyHours }] | nein | vollständiger Verlauf, min. 1 Eintrag, jedes Datum einmal |
+| `entitlements` | [{ year, days, carryover }] | nein | Ansprüche je Jahr (aktualisieren/ergänzen) |
+
+
+**Antwort:** Der Benutzer.
+
+
+**Fehler:** `400` Validierung / Selbstschutz; `404` nicht gefunden; `409` E-Mail vergeben
+
+
+**Beispiel** – `PATCH /api/users/e6fdbccc-544f-4bb3-bd74-30defaaaff3b` (Alles in einem Aufruf speichern)
+
+
+Request:
+```json
+{
+  "name": "Lisa Süd",
+  "state": null,
+  "schedules": [
+    {
+      "validFrom": "2026-01-05",
+      "weeklyHours": 30
+    }
+  ],
+  "entitlements": [
+    {
+      "year": 2026,
+      "days": 28,
+      "carryover": 0
+    }
+  ]
+}
+```
+
+
+Antwort `200`:
+```json
+{
+  "id": "e6fdbccc-544f-4bb3-bd74-30defaaaff3b",
+  "email": "lisa@example.com",
+  "name": "Lisa Süd",
+  "role": "ma",
+  "state": null,
+  "employmentStart": "2026-01-05",
+  "openingOvertimeHours": 0,
+  "active": true,
+  "effectiveState": "NW",
+  "weeklyHours": 30,
+  "monthlyHours": null
+}
+```
+
+
+### `GET /users/{id}/schedules` – Sollzeit-Verlauf
+
+**Zugriff:** angemeldet (eigene; Chef alle)
+
+Sollzeit mit Gültigkeitsbeginn, aufsteigend. Pro Eintrag genau eines von `weeklyHours`/`monthlyHours`.
+
+
+**Pfad-Parameter**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `id` | UUID | ja |  |
+
+
+
+
+**Antwort:** Array `{ userId, validFrom, weeklyHours, monthlyHours }`
+
+
+**Beispiel** – `GET /api/users/2a93ca2f-f7cc-4a57-830a-f01366795ef0/schedules`
+
+
+Antwort `200`:
+```json
+[
+  {
+    "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+    "validFrom": "2026-01-05",
+    "weeklyHours": 40,
+    "monthlyHours": null
+  },
+  {
+    "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+    "validFrom": "2026-07-01",
+    "weeklyHours": 32,
+    "monthlyHours": null
+  }
+]
+```
+
+
+### `PUT /users/{id}/schedules/{validFrom}` – Sollzeit setzen (Chef)
+
+**Zugriff:** Chef
+
+Legt die Sollzeit ab einem Datum an oder ersetzt sie (einzeln; in der Oberfläche wird meist `PATCH /users/{id}` genutzt).
+
+
+**Pfad-Parameter**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `id` | UUID | ja |  |
+| `validFrom` | YYYY-MM-DD | ja |  |
+
+
+
+**Request-Body (JSON)**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `weeklyHours` | 0–80 | nein | oder |
+| `monthlyHours` | 0–300 | nein | genau eines von beiden |
+
+
+**Antwort:** Der Eintrag.
+
+
+**Beispiel** – `PUT /api/users/2a93ca2f-f7cc-4a57-830a-f01366795ef0/schedules/2026-07-01` (Sollzeit ab Datum ändern)
+
+
+Request:
+```json
+{
+  "weeklyHours": 32
+}
+```
+
+
+Antwort `200`:
+```json
+{
+  "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+  "validFrom": "2026-07-01",
+  "weeklyHours": 32,
+  "monthlyHours": null
+}
+```
+
+
+### `GET /users/{id}/entitlements` – Urlaubsansprüche je Jahr
+
+**Zugriff:** angemeldet (eigene; Chef alle)
+
+Ansprüche und Übertrag je Jahr.
+
+
+**Pfad-Parameter**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `id` | UUID | ja |  |
+
+
+
+
+**Antwort:** Array `{ userId, year, days, carryover }`
+
+
+**Beispiel** – `GET /api/users/2a93ca2f-f7cc-4a57-830a-f01366795ef0/entitlements`
+
+
+Antwort `200`:
+```json
+[
+  {
+    "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+    "year": 2026,
+    "days": 30,
+    "carryover": 3
+  }
+]
+```
+
+
+### `PUT /users/{id}/entitlements/{year}` – Urlaubsanspruch setzen (Chef)
+
+**Zugriff:** Chef
+
+Setzt Anspruch und Übertrag eines Jahres.
+
+
+**Pfad-Parameter**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `id` | UUID | ja |  |
+| `year` | 2000–2100 | ja |  |
+
+
+
+**Request-Body (JSON)**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `days` | 0–366 | ja | Urlaubstage |
+| `carryover` | 0–366 | nein | Übertrag aus dem Vorjahr, Standard 0 |
+
+
+**Antwort:** Der Eintrag.
+
+
+**Beispiel** – `PUT /api/users/2a93ca2f-f7cc-4a57-830a-f01366795ef0/entitlements/2026`
+
+
+Request:
+```json
+{
+  "days": 30,
+  "carryover": 3
+}
+```
+
+
+Antwort `200`:
+```json
+{
+  "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+  "year": 2026,
+  "days": 30,
+  "carryover": 3
+}
+```
+
+
+---
+
+## Projekte, Feiertage & Einstellungen
+
+Stammdaten und firmenweite Einstellungen.
+
+
+### `GET /projects` – Projekte
+
+**Zugriff:** angemeldet
+
+Alle Projekte (aktiv und archiviert). Projekte sind **optional** – Zeiten können ohne Projekt erfasst werden. Für die Auswahl beim Erfassen nur `active: true` anbieten. `entryCount` = Zahl gebuchter Zeiten.
+
+
+
+
+
+**Antwort:** Array `{ id, name, active, entryCount }`
+
+
+**Beispiel** – `GET /api/projects`
+
+
+Antwort `200`:
+```json
+[
+  {
+    "id": "1b23b4da-5935-4548-9565-e0ea1d8060ca",
+    "name": "Jahresabschluss",
+    "active": true,
+    "entryCount": 6
+  },
+  {
+    "id": "edc4dbc4-142b-4acc-badf-df14ec903216",
+    "name": "Lohnbuchhaltung",
+    "active": true,
+    "entryCount": 4
+  }
+]
+```
+
+
+### `POST /projects` – Projekt anlegen (Chef)
+
+**Zugriff:** Chef
+
+Name eindeutig (Groß-/Kleinschreibung egal).
+
+
+
+
+**Request-Body (JSON)**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `name` | string, 1–120 | ja |  |
+
+
+**Antwort:** `201`: das Projekt.
+
+
+**Fehler:** `409` Name vergeben
+
+
+**Beispiel** – `POST /api/projects`
+
+
+Request:
+```json
+{
+  "name": "Jahresabschluss"
+}
+```
+
+
+Antwort `201`:
+```json
+{
+  "id": "1b23b4da-5935-4548-9565-e0ea1d8060ca",
+  "name": "Jahresabschluss",
+  "active": true,
+  "createdAt": "2026-11-24T18:19:28.483Z"
+}
+```
+
+
+### `PATCH /projects/{id}` – Projekt ändern/archivieren (Chef)
+
+**Zugriff:** Chef
+
+Umbenennen oder archivieren (`active: false`).
+
+
+**Pfad-Parameter**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `id` | UUID | ja |  |
+
+
+
+**Request-Body (JSON)**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `name` | string | nein |  |
+| `active` | boolean | nein |  |
+
+
+**Antwort:** Das Projekt.
+
+
+**Fehler:** `404` nicht gefunden; `409` Name vergeben
+
+
+**Beispiel** – `PATCH /api/projects/edc4dbc4-142b-4acc-badf-df14ec903216` (Projekt archivieren)
+
+
+Request:
+```json
+{
+  "active": false
+}
+```
+
+
+Antwort `200`:
+```json
+{
+  "id": "edc4dbc4-142b-4acc-badf-df14ec903216",
+  "name": "Lohnbuchhaltung",
+  "active": false,
+  "createdAt": "2026-11-24T18:19:28.494Z"
+}
+```
+
+
+### `PUT /projects` – Mehrere Projekte in einem Schritt ändern (Chef)
+
+**Zugriff:** Chef
+
+Ganz oder gar nicht (eine Transaktion) – für „ein Speichern“.
+
+
+
+
+**Request-Body (JSON)**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `changes` | [{ id, name?, active? }] | ja | min. 1 Eintrag |
+
+
+**Antwort:** `{ ok, changed }`
+
+
+**Fehler:** `409` doppelter Name
+
+
+**Beispiel** – `PUT /api/projects` (Mehrere Projekte ändern)
+
+
+Request:
+```json
+{
+  "changes": [
+    {
+      "id": "edc4dbc4-142b-4acc-badf-df14ec903216",
+      "name": "Lohn & Gehalt",
+      "active": true
+    }
+  ]
+}
+```
+
+
+Antwort `200`:
+```json
+{
+  "ok": true,
+  "changed": 1
+}
+```
+
+
+### `DELETE /projects/{id}` – Projekt löschen (Chef)
+
+**Zugriff:** Chef
+
+Löscht das Projekt endgültig. Bereits gebuchte Zeiten bleiben erhalten, verlieren die Zuordnung, behalten den Namen in `deletedProjectName` und erscheinen in Berichten als „Name (gelöscht)“.
+
+
+**Pfad-Parameter**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `id` | UUID | ja |  |
+
+
+
+
+**Antwort:** `{ ok, entries }` (Zahl betroffener Zeiten)
+
+
+**Fehler:** `404` nicht gefunden
+
+
+**Beispiel** – `DELETE /api/projects/07db2c58-5c30-49b6-8a41-212613b89d76`
+
+
+Antwort `200`:
+```json
+{
+  "ok": true,
+  "entries": 0
+}
+```
+
+
+### `GET /states` – Bundesländer
+
+**Zugriff:** angemeldet
+
+Die 16 Bundesländer mit Kürzel (`BW`, `BY`, `BE`, `BB`, `HB`, `HH`, `HE`, `MV`, `NI`, `NW`, `RP`, `SL`, `SN`, `ST`, `SH`, `TH`).
+
+
+
+
+
+**Antwort:** Array `{ code, name }`
+
+
+**Beispiel** – `GET /api/states`
+
+
+Antwort `200`:
+```json
+[
+  {
+    "code": "BW",
+    "name": "Baden-Württemberg"
+  },
+  {
+    "code": "BY",
+    "name": "Bayern"
+  }
+]
+```
+
+
+### `GET /holidays` – Feiertage
+
+**Zugriff:** angemeldet
+
+Gesetzliche Feiertage eines Jahres für ein Bundesland (berechnet, ohne externe Quelle) plus betriebliche freie Tage (Brückentage, Betriebsferien). Ohne `state` gilt das wirksame Bundesland des Benutzers. Betriebliche Tage haben `kind: "company"` und eine `id`.
+
+
+
+**Query-Parameter**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `year` | 1990–2100 | ja |  |
+| `state` | Kürzel | nein | Standard: eigenes wirksames Bundesland |
+
+
+
+**Antwort:** Array `{ date, name, kind ("statutory"|"company"), id? }`, nach Datum sortiert.
+
+
+**Beispiel** – `GET /api/holidays?year=2026` (Feiertage (Bundesland des Benutzers))
+
+
+Antwort `200`:
+```json
+[
+  {
+    "date": "2026-01-01",
+    "name": "Neujahr",
+    "kind": "statutory"
+  },
+  {
+    "date": "2026-04-03",
+    "name": "Karfreitag",
+    "kind": "statutory"
+  }
+]
+```
+
+
+### `POST /holidays/company` – Betrieblichen freien Tag anlegen (Chef)
+
+**Zugriff:** Chef
+
+Legt einen freien Tag für alle an (oder ändert den Namen). Die Tage bestehender Abwesenheiten werden neu gerechnet.
+
+
+
+
+**Request-Body (JSON)**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `date` | YYYY-MM-DD | ja |  |
+| `name` | string, 1–120 | ja |  |
+
+
+**Antwort:** `201`: `{ id, date, name }`
+
+
+**Beispiel** – `POST /api/holidays/company`
+
+
+Request:
+```json
+{
+  "date": "2026-12-24",
+  "name": "Heiligabend (Betriebsruhe)"
+}
+```
+
+
+Antwort `201`:
+```json
+{
+  "id": "a6440f36-614e-4804-a8a2-13ff30a803eb",
+  "date": "2026-12-24",
+  "name": "Heiligabend (Betriebsruhe)"
+}
+```
+
+
+### `DELETE /holidays/company/{id}` – Betrieblichen freien Tag löschen (Chef)
+
+**Zugriff:** Chef
+
+Löscht den Tag; die Tage bestehender Abwesenheiten werden neu gerechnet.
+
+
+**Pfad-Parameter**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `id` | UUID | ja |  |
+
+
+
+
+**Antwort:** `{ ok: true }`
+
+
+**Beispiel** – `DELETE /api/holidays/company/2b38c4d5-75d7-4851-b67d-b2ae0512d3e2`
+
+
+Antwort `200`:
+```json
+{
+  "ok": true
+}
+```
+
+
+### `GET /settings` – Einstellungen lesen
+
+**Zugriff:** angemeldet
+
+Firmenweite Einstellungen. Alle Benutzer dürfen sie lesen, weil die Oberfläche z. B. die Sperre anzeigt. `effectiveLockedUntil` ist das Datum, bis einschließlich dessen Zeiten gesperrt sind (Maximum aus `lockedUntil` und der Rückwirkungsgrenze `pastDaysLimit`); `null` = nichts gesperrt.
+
+
+
+
+
+**Antwort:** `{ id, lockedUntil, pastDaysLimit, chefBypassLock, companyName, companyState, sickNoteAfterDays, effectiveLockedUntil }`
+
+
+**Beispiel** – `GET /api/settings` (Einstellungen lesen (alle))
+
+
+Antwort `200`:
+```json
+{
+  "id": 1,
+  "lockedUntil": null,
+  "pastDaysLimit": null,
+  "chefBypassLock": false,
+  "companyName": "Steuer-Pause",
+  "companyState": "NW",
+  "sickNoteAfterDays": 3,
+  "effectiveLockedUntil": null
+}
+```
+
+
+### `PUT /settings` – Einstellungen speichern (Chef)
+
+**Zugriff:** Chef
+
+Alle Felder optional (nur gesendete werden geändert). Eine Änderung von `companyState` rechnet die Tage bestehender Abwesenheiten neu.
+
+
+
+
+**Request-Body (JSON)**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `companyName` | string, 1–120 | nein | Firmenname |
+| `companyState` | Kürzel | nein | Bundesland der Firma = Standard für die Feiertage aller Mitarbeiter ohne eigenes |
+| `lockedUntil` | YYYY-MM-DD | null | nein | Zeiten bis einschließlich diesem Tag sperren |
+| `pastDaysLimit` | 0–3650 | null | nein | nur die letzten N Tage dürfen bearbeitet werden; `null` = unbegrenzt |
+| `chefBypassLock` | boolean | nein | Chef darf trotz Sperre bearbeiten |
+| `sickNoteAfterDays` | 1–30 | null | nein | AU nötig, wenn die Krankheit länger als so viele Kalendertage dauert; `null` = nie |
+
+
+**Antwort:** Die Einstellungen (wie `GET`).
+
+
+**Fehler:** `403` kein Chef
+
+
+**Beispiel** – `PUT /api/settings` (Einstellungen speichern (Chef))
+
+
+Request:
+```json
+{
+  "companyName": "Pause Steuerberatungsgesellschaft mbH",
+  "companyState": "BE",
+  "pastDaysLimit": 7,
+  "lockedUntil": null,
+  "chefBypassLock": false,
+  "sickNoteAfterDays": 3
+}
+```
+
+
+Antwort `200`:
+```json
+{
+  "id": 1,
+  "lockedUntil": null,
+  "pastDaysLimit": 7,
+  "chefBypassLock": false,
+  "companyName": "Pause Steuerberatungsgesellschaft mbH",
+  "companyState": "BE",
+  "sickNoteAfterDays": 3,
+  "effectiveLockedUntil": "2026-11-16"
+}
+```
+
+
+Fehlerbeispiel `403` (Fehler: kein Chef):
+```json
+{
+  "error": "Keine Berechtigung"
+}
+```
+
+
+### `GET /integrations/m365` – Office-365-Anbindung: Status (Chef)
+
+**Zugriff:** Chef
+
+Status der optionalen Kalender-Anbindung (Microsoft Graph). Das Client-Secret wird nie ausgeliefert (`hasSecret`). Genehmigte Abwesenheiten erscheinen als ganztägige Termine in einem gemeinsamen Kalender („Name – Urlaub“, sonst „Name – abwesend“).
+
+
+
+
+
+**Antwort:** `{ enabled, tenantId, clientId, hasSecret, mailbox, lastSyncAt, lastError, eventCount }`
+
+
+**Beispiel** – `GET /api/integrations/m365`
+
+
+Antwort `200`:
+```json
+{
+  "enabled": false,
+  "tenantId": "",
+  "clientId": "",
+  "hasSecret": false,
+  "mailbox": "",
+  "lastSyncAt": null,
+  "lastError": null,
+  "eventCount": 0
+}
+```
+
+
+### `PUT /integrations/m365` – Office-365-Anbindung speichern (Chef)
+
+**Zugriff:** Chef
+
+Speichert die Zugangsdaten (Secret verschlüsselt, AES-256-GCM). Leeres/fehlendes `clientSecret` behält das vorhandene.
+
+
+
+
+**Request-Body (JSON)**
+
+| Name | Typ | Pflicht | Beschreibung |
+|---|---|---|---|
+| `enabled` | boolean | ja |  |
+| `tenantId` | string | ja | Verzeichnis-ID |
+| `clientId` | string | ja | Anwendungs-ID |
+| `clientSecret` | string | nein | nur bei Änderung |
+| `mailbox` | E-Mail | ja | Postfach des Shared-Kalenders |
+
+
+**Antwort:** Status (wie `GET`).
+
+
+**Fehler:** `400` Pflichtfelder fehlen
+
+
+### `POST /integrations/m365/test` – Office-365-Verbindung testen (Chef)
+
+**Zugriff:** Chef
+
+Prüft Anmeldung und Zugriff auf den Kalender.
+
+
+
+
+
+**Antwort:** `{ ok, message?, calendarName? }`
+
+
+**Beispiel** – `POST /api/integrations/m365/test` (Verbindung testen (noch nicht eingerichtet))
+
+
+Antwort `200`:
+```json
+{
+  "ok": false,
+  "message": "Bitte zuerst alle Felder ausfüllen, die Anbindung aktivieren und speichern."
+}
+```
+
+
+### `POST /integrations/m365/sync` – Office-365-Abgleich starten (Chef)
+
+**Zugriff:** Chef
+
+Gleicht alle Abwesenheiten mit dem Kalender ab (läuft zusätzlich stündlich automatisch).
+
+
+
+
+
+**Antwort:** `{ created, updated, deleted, unchanged, failed, error, status }`
+
+
+**Fehler:** `400` Anbindung nicht aktiv

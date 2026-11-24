@@ -47,6 +47,9 @@ Eigenständige Web-App für die Steuer-Pause als Alternative zu Clockodo (ohne A
 | Auth | argon2id-Passwörter, serverseitige Sessions (httpOnly-Cookie), Rate-Limit am Login, Helmet |
 | Tests | Vitest (Feiertage, API, Urlaub, Krankschreibung, Projekte, Berichte, Einstellungen) |
 
+## Dokumentation für die iOS-App
+API, OpenAPI-Datei, Seitenbeschreibungen und Screenshots: [`docs/`](docs/README.md).
+
 ## Starten (Entwicklung)
 
 ```bash

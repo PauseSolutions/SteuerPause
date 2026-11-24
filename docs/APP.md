@@ -1,0 +1,259 @@
+# Steuer-Pause Zeit – Beschreibung der Anwendung (Wissensgrundlage für die iOS-App)
+
+Dieses Dokument beschreibt, **was die Web-App kann, wie sie aufgebaut ist und wie sie aussieht** – Seite für Seite, mit Screenshots (`docs/screenshots/`), den zugehörigen API-Aufrufen (siehe `API.md`, maschinenlesbar `openapi.yaml`) und allen fachlichen Regeln. Ziel: Die native iOS-App soll **fachlich identisch** funktionieren und sich **visuell wie dieselbe Marke** anfühlen.
+
+## 1. Worum es geht
+
+„Steuer-Pause Zeit“ ist die **interne** Zeiterfassungs- und Abwesenheits-App der Pause Steuerberatungsgesellschaft mbH (Alternative zu Clockodo). Sie ersetzt Stechuhr, Urlaubsliste und Krankmeldungs-Zettel:
+
+- **Zeiten erfassen** (Beginn/Ende + Pausen, optional Projekt) in einem Kalender mit Drag & Drop.
+- **Abwesenheiten:** Urlaub beantragen, Krankmeldung, Sonstiges – mit Genehmigung, Urlaubskonto, Feiertagen je Bundesland.
+- **Überstundenkonto** mit Sollzeit-Verlauf.
+- **Teamleitung:** Anträge bearbeiten, ärztliche Bescheinigungen (AU) bestätigen, Mitarbeiter-Seiten, Kontrolle (Überstunden, Resturlaub, Verstöße gegen das Arbeitszeitgesetz), Berichte, Sperren.
+- **Keine Kunden, keine Stundensätze, keine Abrechnung** – Projekte sind optional.
+- Optional: Abgleich der Abwesenheiten mit einem gemeinsamen **Office-365-Kalender**.
+- Sprache: **Deutsch** (de-DE), Datumsformat `TT.MM.JJJJ`, Zeiten 24-Stunden, Zahlen mit Komma (`7,50`).
+
+### Rollen
+- **`ma` (Mitarbeiter):** sieht nur sich selbst; im Teamkalender die Abwesenheiten der Kollegen (Krankheit nur als „abwesend“).
+- **`chef` (Teamleitung):** alles; zusätzlich die Bereiche *Teamleitung* und *Administration*. Die Oberfläche nennt die Rolle „Chef“; Texte für Mitarbeiter sprechen von „deinen Vorgesetzten“.
+
+Rechte-Matrix: siehe `API.md`, Abschnitt 3.
+
+## 2. Aufbau / Navigation
+
+Desktop: feste **Seitenleiste** links (256 px) mit Logo, Hauptmenü, Teamleitung, Administration, Benutzerkarte (Name, Rolle, Abmelden) und kleinem Fuß „Impressum · Datenschutz“. Oben ein **Seitenkopf** mit Titel, Untertitel, Firmenname und Hell/Dunkel/Automatisch-Umschalter.
+Mobil (< ca. 900 px): Seitenleiste wird zum **Hamburger-Menü von rechts** (Schublade mit dunkler Überblendung), Schließen per X, Esc oder Tippen daneben.
+
+| Bereich | Menüpunkt | Route | Wer | Zweck |
+|---|---|---|---|---|
+| Haupt | Übersicht | `/start` | alle | Startseite: Kennzahlen, Teamkalender, Hinweise |
+| | Zeiterfassung | `/zeit` | alle | Wochenkalender, Zeiten erfassen/ändern |
+| | Abwesenheiten | `/abwesenheiten` | alle | Urlaubskonto, Urlaub/Krank/Sonstiges eintragen, eigene Liste |
+| Teamleitung | Anträge | `/genehmigungen` | Chef | offene Anträge, AU ausstehend, Zurücknehmen genehmigter Abwesenheiten (Zähler-Badge im Menü) |
+| | Team | `/team` und `/team/:id` | Chef | alle Mitarbeiter, persönliche Mitarbeiterseite |
+| | Kontrolle | `/kontrolle` | Chef | Überstunden, Resturlaub, Hinweise, Verstöße |
+| | Berichte | `/berichte` | Chef | Stundenauswertung, CSV, Überstundenkonto |
+| Administration | Mitarbeiter | `/einstellungen/mitarbeiter` | Chef | Benutzer, Sollzeit, Urlaubsanspruch |
+| | Projekte | `/einstellungen/projekte` | Chef | Projekte pflegen |
+| | Feiertage | `/einstellungen/feiertage` | Chef | Feiertage je Bundesland, betriebliche freie Tage |
+| | Allgemein & Sperren | `/einstellungen/allgemein` | Chef | Firma, Bundesland, Sperren, AU-Schwelle |
+| | Office 365 | `/einstellungen/office365` | Chef | Kalender-Anbindung |
+| Benutzer | Mein Konto | `/konto` | alle | Passwort ändern |
+| Rechtliches | Impressum, Datenschutz | `/impressum`, `/datenschutz` | öffentlich (ohne Login) | – |
+
+Mitarbeiter sehen **nur** die ersten drei Punkte. Die **Startseite ist immer die Übersicht**; Klick auf das Logo führt dorthin.
+
+## 3. Screens im Detail
+
+> Die Screenshots zeigen Demo-Daten (heute = 24.11.2026). Desktop-Aufnahmen sind 1440 px breit, mobile 390 px (iPhone).
+
+### 3.1 Anmeldung  (`01-anmeldung.png`, mobil `50-mobil-anmeldung.png`)
+![Anmeldung](screenshots/01-anmeldung.png)
+Zweigeteilt: links dunkelroter Willkommensbereich mit Logo und drei Vorteilen, rechts das Formular „Willkommen zurück“ mit **E-Mail** und **Passwort**, Button **Anmelden**; Fehler rot unter dem Button („E-Mail oder Passwort falsch“). Unten „Impressum · Datenschutz“. Mobil: nur das Formular mit Logo darüber.
+**API:** `POST /auth/token` (App) – `POST /auth/login` (Web). Nach Erfolg → Übersicht. In der App zusätzlich optional Face-ID-Sperre.
+
+### 3.2 Übersicht  (`10-chef-uebersicht.png`, `40-ma-uebersicht.png`, mobil `51-mobil-uebersicht.png`)
+![Übersicht Chef](screenshots/10-chef-uebersicht.png)
+- **Begrüßung** („Guten Morgen/Tag/Abend, Eva!“) mit „Heute 8:15 h erfasst · diese Woche 16:15 von 32 h“ und Button **Zeit erfassen**.
+- **Vier Kacheln:** *Heute* (Stunden), *Diese Woche · Soll* (Stunden + Fortschrittsbalken), *Überstundenkonto* (rot bei Minus, grün bei Plus), *Resturlaub <Jahr>* (Tage).
+- **Team: wer ist wann da?** – Monatstabelle, eine Zeile pro Kollege, eine Spalte pro Tag. Farben: Urlaub **grün**, beantragt **grün schraffiert**, krank/abwesend **rot** (Mitarbeiter sehen für Kollegen nur „abwesend“), Feiertag **gelb**, Wochenende grau, heute roter Rahmen. Chef sieht zusätzlich ein rotes **„!“** bei „AU ausstehend“. Monat blättern mit Pfeilen.
+- **Diese Woche:** Balkendiagramm je Wochentag mit gestrichelter Linie = Tagessoll (bei Monatskontingent ohne Linie).
+- **Meine Anträge:** Chips *offen / genehmigt / abgelehnt / n krank gemeldet* und die aktuellen Anträge mit Status-Badge; bei Ablehnung die Begründung.
+- **Meine Zeiten prüfen:** Hinweise zu den letzten 30 Tagen nach Arbeitszeitgesetz (oder „Keine Auffälligkeiten“).
+- **Heute abwesend:** Wer heute fehlt (Badge „Urlaub“ grün / „Abwesend“ rot; Chef sieht „Krank“).
+- **Nur Chef:** *Zu erledigen* (AU ausstehend + offene Anträge, Link zu „Anträge“) und *Nächste Feiertage*.
+
+![Übersicht Mitarbeiter](screenshots/40-ma-uebersicht.png)
+**API:** `GET /time/entries` (Woche/Tag), `GET /reports/overtime`, `GET /absences/balance`, `GET /absences/team`, `GET /absences?year=`, `GET /compliance`, `GET /holidays`, Chef: `GET /absences?all=true&status=pending`, `GET /absences/sick-notes`.
+
+### 3.3 Zeiterfassung  (`11-chef-zeiterfassung-woche.png`, `11b-zeiterfassung-liste.png`, `42-ma-zeiterfassung.png`, mobil `53-mobil-zeiterfassung.png`)
+![Zeiterfassung](screenshots/11-chef-zeiterfassung-woche.png)
+Kern der App. **Wochenkalender** (Montag–Sonntag, 30-Minuten-Raster, Einrasten auf 15 Minuten, Startposition 07:30) mit Ansichten **Woche | Tag | Liste**.
+- **Werkzeugleiste:** *Heute*, Datumswähler, Pfeile, Titel „November 2026 / KW 48“, **Σ-Summe** der Woche (rote Pille), (Chef) Auswahl **Mitarbeiter**, Ansichtswahl, Button **Erfassen**.
+- **Tageskopf:** Wochentag, Datum (heute rot hinterlegt) und die **Tagessumme** („8:00 h“ oder „–“).
+- **Einträge** sind farbige Blöcke (Farbe je Projekt; ohne Projekt neutral) mit Projektname/Beschreibung und Dauer. Eine **Pause ist die Lücke** zwischen zwei Blöcken desselben Tages.
+- **Interaktion:** Auf leere Fläche ziehen/tippen → Dialog „Zeit erfassen“ (Zeitraum vorbelegt). Block antippen → Dialog „Eintrag bearbeiten“. **Verschieben** und **Größe ändern** per Ziehen – **nur innerhalb desselben Tages** (kein Springen auf einen anderen Tag), nie über andere Einträge (keine Überschneidung), nie in gesperrte Tage. Mobil: Langdruck (350 ms) statt sofortigem Ziehen.
+- **Sperre:** Gesperrte Tage sind **schraffiert**; über dem Kalender ein gelber Hinweis „Zeiten bis einschließlich 16.11.2026 sind gesperrt und können nicht mehr geändert werden.“ Gesperrte Einträge zeigen ein Schloss und lassen sich nicht bearbeiten.
+- **Liste:** Wochenliste mit denselben Einträgen.
+
+**API:** `GET /time/entries?from&to[&userId]`, `POST /time/entries`, `PATCH /time/entries/{id}`, `DELETE /time/entries/{id}`, `GET /settings` (Sperre), `GET /holidays`, `GET /projects`, `GET /absences/team` (Hintergrund-Markierungen Feiertag/Abwesenheit).
+
+#### Dialog „Zeit erfassen / Eintrag bearbeiten“  (`12-…`, `13-…`, `12b-…`)
+![Dialog mit Fehler](screenshots/12-zeit-dialog-fehler-ohne-pause.png)
+Oben ein **dunkelroter Bereich** mit den Zeitfeldern, darunter weiße Felder:
+- **Datum**, **Dauer** (H:MM, rechnet das Ende aus – oder umgekehrt), **Beginn**, **Ende** (24-h).
+- **Pause (ab 6 Std. Pflicht):** Zeilen „um [Uhrzeit] für [n] Min.“, Button **+ Weitere Pause** (bis 5), X zum Entfernen.
+- **Live-Prüfung** (siehe 4.2) als Kacheln im roten Bereich: **rote Fehler-Kachel** („07:15–22:45: 15:30 Std. am Stück ohne Pause – höchstens 6 Stunden sind erlaubt …“) sperrt **Speichern**; **helle Hinweis-Kachel** („Mehr als 10 Stunden …“) nicht. Darunter „Wird als 3 Einträge erfasst: 07:00–12:00 und 12:30–17:00 und 17:30–22:00“.
+- **Projekt (optional)** (Standard „Kein Projekt“; archivierte nicht auswählbar), **Beschreibung** (0/1000).
+- Beim Bearbeiten: Block „Erstellt von … am …“, „Zuletzt geändert von … am …“.
+- Fußzeile: **Löschen** (nur Bearbeiten, mit Rückfrage), Haken **Weitere erstellen** (nur Neu), **Abbrechen**, **Speichern**.
+![Zwei Pausen](screenshots/13-zeit-dialog-zwei-pausen-hinweis.png)
+Nach dem Speichern zeigt ein Toast ggf. „Hinweis: Pause zu kurz: 20 statt mindestens 30 Minuten …“ (aus `warnings`).
+
+### 3.4 Abwesenheiten  (`14-chef-abwesenheiten.png`, `15-abwesenheiten-krank-gewaehlt.png`, `41-ma-abwesenheiten.png`, mobil `54-mobil-abwesenheiten.png`)
+![Abwesenheiten](screenshots/14-chef-abwesenheiten.png)
+- **Urlaubskonto <Jahr>:** große Zahl „30 von 30 Tagen verbleibend“, Balken (genommen dunkelrot, beantragt hellrot), Legende; Jahres-Pfeile; (Chef) Auswahl der Person. Hinweis, wenn kein Anspruch hinterlegt ist.
+- **Neue Abwesenheit** (Chef: oben rechts **„Eintragen für“** – Nachträge für andere, auch rückwirkend):
+  - **Art:** drei große Chips **Urlaub | Krank | Sonstiges**.
+  - **Bereichs-Kalender** (1 oder 2 Monate): erster Tipp = Beginn, zweiter = Ende; Feiertage gelb, bereits Eingetragenes grün; **beim Öffnen ist kein Tag vorausgewählt**.
+  - **Von/Bis** (Texteingabe `TT.MM.JJJJ` + Kalenderpopup), Schalter **Nur ein halber Tag** (nur eintägig), **Notiz** (bei Sonstiges **Pflicht „Begründung“**).
+  - **Zusammenfassung:** „4 Arbeitstage“ + Zeitraum; Hinweise: Wochenenden/Feiertage zählen nicht (mit Namen), „Resturlaub danach“, zu wenig Kontingent (rot, sperrt – für Chef bei Einträgen für andere nur Warnung), Jahreswechsel (rot), bei Krank: Info „Du bist damit krank gemeldet …“, AU-Hinweis ab Schwelle, Hinweis „Du hast in diesem Zeitraum Urlaub – wird gutgeschrieben“; Chef rückwirkend: „Nachtrag für die Vergangenheit“.
+  - **Button:** „Urlaub beantragen“ / „Krankmeldung eintragen“ / „Beantragen“ / „Eintragen“.
+- **Meine Abwesenheiten <Jahr>:** Zeilen mit Symbol, Art, Zeitraum, Notiz, Tage (große Zahl), **Status-Badge** (siehe 5.3) und Aktionen: Chef: **Stornieren** (bei Krank „Krankmeldung zurücknehmen“), **AU bestätigen** / „Bestätigung zurücknehmen“. Mitarbeiter haben **keine** Storno-Schaltfläche.
+- Nach Krankmeldung während Urlaub erscheint ein Toast, wie der Urlaub angepasst wurde.
+![Krank gewählt](screenshots/15-abwesenheiten-krank-gewaehlt.png)
+**API:** `GET /absences/balance`, `GET /absences?year=`, `GET /absences/preview` (live bei jeder Änderung von Von/Bis/halb), `GET /holidays`, `GET /absences?year=&userId=` (grüne Markierung), `POST /absences`, Chef: `POST /absences/{id}/cancel`, `POST /absences/{id}/sick-note`, `GET /users`, `GET /settings` (`sickNoteAfterDays`).
+
+### 3.5 Anträge (Chef)  (`16-antraege.png`)
+![Anträge](screenshots/16-antraege.png)
+Karten in dieser Reihenfolge: **AU ausstehend (n)** (je Person: Zeitraum, Kalendertage, „AU nötig ab dem 4. Krankheitstag“, Button **AU bestätigen**) · **Offene Anträge** (Person, Art, Zeitraum, Tage, Resturlaub, Notiz; Buttons **Genehmigen** und **Ablehnen** → Textfeld „Begründung“) · **Genehmigt – bevorstehend** (Button **Zurücknehmen** mit Rückfrage; Tage werden gutgeschrieben) · **Zuletzt entschieden** (letzte 8). Das Menü-Badge zeigt offene Anträge + ausstehende AUs.
+**API:** `GET /absences?all=true&status=pending|approved|rejected`, `GET /absences/sick-notes`, `POST /absences/{id}/decision`, `POST /absences/{id}/cancel`, `POST /absences/{id}/sick-note`, `GET /absences/balance?userId=`.
+
+### 3.6 Team und Mitarbeiterseite (Chef)  (`17-…` bis `21-…`)
+![Team](screenshots/17-team-uebersicht.png)
+**Team:** Karten-Raster (Avatar mit Initialen, Name, Sollzeit, Rolle, Überstunden, Resturlaub, Status „in Ordnung / AU ausstehend / n Zeithinweise“). Tippen öffnet die Mitarbeiterseite. **API:** `GET /overview/team`, `GET /users`.
+
+![Mitarbeiterseite](screenshots/18-mitarbeiter-ueberblick.png)
+**Mitarbeiterseite `/team/:id`** – *alles über eine Person*:
+- **Kopf:** großer Avatar, Name, Rolle, E-Mail, Bundesland („wie Firma“ falls kein eigenes), Eintrittsdatum, Sollzeit; Buttons **Abwesenheit eintragen** (öffnet Abwesenheiten für diese Person) und **Stammdaten bearbeiten** (öffnet das Bearbeiten-Formular).
+- **Fünf Kennzahlen:** Überstundenkonto, Resturlaub, Krank-Tage des Jahres, AU ausstehend, Zeithinweise (90 Tage).
+- **Reiter:** *Überblick* (Stammdaten & Sollzeit-Verlauf, Urlaubskonto + Ansprüche je Jahr, Auffälligkeiten, Krank-Liste), *Zeiten* (Monat blättern; je Tag Uhrzeiten, Projekt, Pause, Summe, rote Marke bei Verstoß), *Abwesenheiten* (Jahr; Liste mit Status, Eintragen, Stornieren), *Überstunden* (Monatstabelle).
+![Zeiten](screenshots/19-mitarbeiter-zeiten.png) ![Abwesenheiten](screenshots/20-mitarbeiter-abwesenheiten.png) ![Überstunden](screenshots/21-mitarbeiter-ueberstunden.png)
+**API:** `GET /users`, `/absences/balance?userId`, `/reports/overtime?userId`, `/compliance?userId`, `/absences?year&userId`, `/time/entries?…&userId`, `/users/{id}/schedules`, `/users/{id}/entitlements`, `/absences/sick-notes`.
+
+### 3.7 Kontrolle (Chef)  (`22-kontrolle.png`)
+![Kontrolle](screenshots/22-kontrolle.png)
+Vier Kennzahlen (Zeitverstöße 90 Tage, Mitarbeiter mit Auffälligkeiten, AU ausstehend, Mitarbeiter im Minus) · Tabelle **Mitarbeiter im Überblick** (Überstundenkonto, Monatssalden der letzten 6 Monate als farbige Chips, Resturlaub zum Jahresende, Hinweis-Badges; Name verlinkt zur Mitarbeiterseite) · Liste **Zeiteinträge prüfen – Arbeitszeitgesetz** mit Zeitraumwahl (30 Tage / 90 Tage / 12 Monate). **API:** `GET /overview/team`, `GET /compliance`.
+
+### 3.8 Berichte (Chef)  (`23-berichte.png`)
+![Berichte](screenshots/23-berichte.png)
+Filterleiste: **von/bis**, Gruppierung (**nach Projekt / Mitarbeiter / Tag**), Projektfilter (inkl. „Ohne Projekt“, „Gelöschte Projekte“), Mitarbeiterfilter, Button **CSV-Export**. Darunter Kennzahlen (Stunden, Anzahl Gruppen) und Tabelle mit Balken-Anteil; Projekte erscheinen als „Name (archiviert)“/„Name (gelöscht)“. Darunter das **Überstundenkonto** der gewählten Person (Kontostand, Anfangssaldo, Monatstabelle mit Soll/Ist/Saldo). **API:** `GET /reports/summary`, `GET /reports/csv`, `GET /reports/overtime`, `GET /projects`, `GET /users`.
+
+### 3.9 Administration (Chef)
+- **Mitarbeiter** (`24-admin-mitarbeiter.png`, `25-admin-mitarbeiter-bearbeiten.png`): Liste (Avatar, Name, E-Mail, Rolle, „inaktiv“, Bundesland, Sollzeit, **Bearbeiten**), **Neuer Mitarbeiter**. Das **Formular** speichert **alles auf einmal** (Stammdaten, Sollzeit-Verlauf, Urlaubsansprüche) mit einer Speicherleiste („Ungespeicherte Änderungen“ – *Verwerfen* / *Speichern*): Name, E-Mail, Rolle, **Bundesland** (erste Option „Wie die Firma (…)“), Eintrittsdatum, Anfangssaldo Überstunden, Passwort (min. 10), **Sollzeit** je Gültigkeitsdatum als „pro Woche“ oder „pro Monat“ (mehrere Zeilen = Verlauf), **Urlaubstage je Jahr** inkl. Übertrag, „Aktiv“-Schalter (nicht bei sich selbst). **API:** `GET/POST/PATCH /users`, `GET /users/{id}/schedules`, `GET /users/{id}/entitlements`, `GET /states`.
+- **Projekte** (`26-admin-projekte.png`): Liste mit Umbenennen, Archivieren (Schalter), **Löschen** (Rückfrage: „n Zeiten bleiben erhalten als ‚Name (gelöscht)‘“), neues Projekt; ein Speichern für alle Änderungen. **API:** `GET/POST /projects`, `PUT /projects`, `DELETE /projects/{id}`.
+- **Feiertage** (`27-admin-feiertage.png`): Bundesland + Jahr wählen → gesetzliche Feiertage; **betriebliche freie Tage** hinzufügen/löschen. **API:** `GET /holidays`, `POST/DELETE /holidays/company`, `GET /states`.
+- **Allgemein & Sperren** (`28-admin-allgemein-sperren.png`): Firmenname, **Bundesland der Firma** (Standard für alle), **Zeiträume sperren** (Rückwirkungsgrenze „höchstens n Tage“, fest gesperrt bis Datum, „Chef darf trotzdem bearbeiten“), **Krankmeldung** (AU ab n Kalendertagen). Ein Speichern. **API:** `GET/PUT /settings`.
+- **Office 365** (`29-admin-office365.png`): Schalter, Tenant-ID, Client-ID, Client-Secret, Postfach, Buttons **Verbindung testen** und **Jetzt abgleichen**, Schritt-für-Schritt-Anleitung. **API:** `GET/PUT /integrations/m365`, `POST …/test`, `POST …/sync`.
+
+### 3.10 Mein Konto  (`30-konto.png`)
+![Konto](screenshots/30-konto.png)
+Passwort ändern (aktuelles + neues, min. 10 Zeichen). Die Hell/Dunkel-Wahl liegt im Seitenkopf. **API:** `POST /auth/password`, `PUT /auth/theme`, `GET/DELETE /auth/sessions`.
+
+### 3.11 Impressum und Datenschutz  (`90-impressum.png`, `91-datenschutz.png`)
+Öffentlich erreichbar (ohne Anmeldung). Kurze Texte, die App sollte sie als Webansicht/Link bereitstellen (`https://beta.steuer-pause.de/impressum` bzw. `/datenschutz`).
+
+### 3.12 Dunkelmodus und Mobil
+![Dunkel](screenshots/31-dunkelmodus-uebersicht.png) ![Mobil](screenshots/52-mobil-menue.png)
+Die Darstellung (*hell / dunkel / automatisch*) wird **pro Benutzer in der Datenbank** gespeichert (`user.theme`) und gilt auf allen Geräten. Mobil gilt: einspaltig, Kacheln untereinander, Teamkalender horizontal scrollbar, Hamburger-Menü.
+
+## 4. Fachliche Regeln
+
+### 4.1 Zeiten
+- Eintrag = Beginn + Ende (max. 24 h), optional Projekt und Beschreibung. **Kein Timer**.
+- **Keine Doppelbuchung:** Überschneidungen pro Person sind verboten (Anschließen ist erlaubt).
+- **Pause** = Lücke zwischen Einträgen. Beim Erfassen gibt man Pausen an (`breaks`); der Server legt n + 1 Einträge an.
+- **Audit:** Jeder Eintrag speichert Ersteller/Zeit und letzten Bearbeiter/Zeit (wird im Dialog gezeigt).
+- **Sperre:** `effectiveLockedUntil` = Maximum aus *fest gesperrt bis* und *heute − (Rückwirkungsgrenze + 1) Tage*. Gesperrt = nicht anlegen/ändern/löschen/verschieben. Mitarbeiter immer; der Chef nur, wenn „Chef darf trotzdem bearbeiten“ aus ist.
+
+### 4.2 Pausenpflicht nach Arbeitszeitgesetz (Live-Prüfung im Dialog = gleiche Regeln wie der Server)
+Eingabe: Beginn `s`, Ende `e` (Minuten seit 0:00), Pausen `[(at, min)]`.
+1. `e > s`, sonst Fehler „Das Ende muss nach dem Beginn liegen.“
+2. Pausen mit `min > 0` nach `at` sortieren; jede muss nach dem Beginn bzw. der vorherigen Pause **beginnen** und **vor dem Ende enden**; sonst Fehler mit Text.
+3. Aus den Pausen ergeben sich **Abschnitte**. Pausen unter **15 Minuten** unterbrechen nicht (der Abschnitt läuft weiter).
+4. **Fehler (sperrt Speichern):** Ein Abschnitt (Block ohne Pause ≥ 15 Min.) länger als **6 Stunden**. Server: `422`.
+5. **Hinweise (Speichern erlaubt):** Arbeitszeit `w` = Summe der Abschnitte; benötigte Pause `need` = 45 Min. wenn `w > 9 h`, 30 Min. wenn `w > 6 h`, sonst 0; vorhandene Pause (nur Pausen ≥ 15 Min.) kleiner als `need` → „Pause zu kurz“; `w > 10 h` → „Mehr als 10 Stunden“.
+6. Der Server berücksichtigt **zusätzlich bereits vorhandene Einträge desselben Tages** (angrenzende Blöcke zählen zusammen). Fehler des Servers (`422`) deshalb immer anzeigen.
+Zusätzlich meldet `GET /compliance` die Ruhezeit (< 11 h zwischen Tagesende und Beginn am Folgetag).
+
+### 4.3 Abwesenheiten
+- **Arbeitstage** = Mo–Fr minus gesetzliche Feiertage des (wirksamen) Bundeslandes des Mitarbeiters minus betriebliche freie Tage. Halber Tag = 0,5 (nur eintägig).
+- **Urlaub:** Mitarbeiter → `pending`; muss genehmigt werden; Kontingent wird geprüft (Anspruch + Übertrag − genommen − beantragt). Chef-Eintrag für andere → sofort `approved`, Kontingent nur Warnung (Nachträge, auch für Vorjahre, auch bei fehlendem Anspruch → Konto kann negativ werden).
+- **Sonstiges:** Begründung Pflicht. **Krank:** sofort wirksam, keine Genehmigung.
+- Keine Überschneidung mit anderen (offenen/genehmigten) Anträgen; nicht über den Jahreswechsel.
+- **Stornieren:** nur Chef (auch genehmigte); Mitarbeiter nicht.
+- **Krank während Urlaub:** Die Krankheitstage werden aus Urlaub/Sonstigem herausgenommen (storniert, gekürzt oder geteilt) und gutgeschrieben.
+- Ändern sich Feiertage/Bundesland/betriebliche freie Tage, werden die gespeicherten Tage offener/genehmigter Abwesenheiten neu gerechnet.
+
+### 4.4 Krankmeldung und AU
+Status-Anzeige (nur für Chef und die betroffene Person; Kollegen sehen „abwesend“):
+- **Krank gemeldet** – bis einschließlich `sickNoteAfterDays` Kalendertage (Standard 3).
+- **AU ausstehend** – länger; zusammenhängende Meldungen (auch über Wochenenden/Feiertage) zählen als **eine** Krankheit.
+- **AU bestätigt** – der Chef hat den Eingang bestätigt (gilt für die ganze Phase). Diagnosen werden **nie** erfasst.
+Berechnung steht fertig in `sickNote` (`required`, `confirmed`); die App muss nicht selbst rechnen.
+
+### 4.5 Überstundenkonto
+Ab Eintrittsdatum bis heute. **Soll** je Arbeitstag: bei Wochenstunden `Wochenstunden / 5`; bei Monatskontingent `Monatsstunden / Arbeitstage des ganzen Monats` (Eintrittsmonat anteilig, laufender Monat bis heute). Wochenenden, Feiertage und betriebliche freie Tage zählen nicht; **genehmigte** Abwesenheit mindert das Soll. **Ist** = erfasste Stunden. Konto = Anfangssaldo + Summe der Monatssalden. Der **Sollzeit-Verlauf** erlaubt wechselnde Sollzeiten ab Datum.
+
+### 4.6 Feiertage und Bundesland
+Berechnet für alle 16 Länder (Neujahr, Karfreitag, Ostern, 1. Mai, Himmelfahrt, Pfingsten, Fronleichnam, 3. Oktober, Reformationstag, Allerheiligen, Buß- und Bettag, Weihnachten …). Jeder Benutzer hat ein eigenes Bundesland **oder** `null` = das der Firma (`settings.companyState`). Maßgeblich: `effectiveState`.
+
+### 4.7 Office-365-Kalender (optional)
+Genehmigte Abwesenheiten (Krankmeldungen sofort) → ganztägige Termine im gemeinsamen Kalender („Name – Urlaub“; Krank und Sonstiges neutral „Name – abwesend“; nie Notizen). Stornierung entfernt den Termin. Das betrifft nur den Server; die App muss nichts tun.
+
+## 5. Design-System
+
+### 5.1 Marke und Farben
+Marke **Steuer-Pause**, Logo als Vektor (Wortmarke „STEUER PAUSE“ + rotes Zeichen). Primärfarbe **Dunkelrot `#8A100F`**.
+
+| Token | Hell | Dunkel | Verwendung |
+|---|---|---|---|
+| `bg` | `#F7F5F4` | `#110E0E` | Seitenhintergrund |
+| `surface` | `#FFFFFF` | `#1A1616` | Karten, Dialoge |
+| `surface-2` | `#F3EFED` | `#241E1E` | Kacheln, Felder, Tabs |
+| `border` | `#E7E1DF` | `#342B2B` | Linien |
+| `text` | `#1B1415` | `#F2ECEA` | Text |
+| `muted` | `#756B69` | `#A89C99` | Nebentext |
+| `primary` | `#8A100F` | `#B5201E` | Buttons, aktive Navigation, Akzente |
+| `primary-soft` | `#F8E8E7` | `#3B1B1A` | aktiver Menüpunkt, sanfte Flächen |
+| `success` / `-soft` | `#1B7F4B` / `#E3F4EA` | `#4ADE80` / `#12301F` | Urlaub, genehmigt, Plus |
+| `warn` / `-soft` | `#B45309` / `#FDF0DC` | `#FBBF24` / `#3A2C0C` | offen/beantragt, Warnhinweise |
+| `danger` / `-soft` | `#C62828` / `#FDEAEA` | `#FF6B6B` / `#3D1A1A` | Krank/abwesend, Fehler, Minus |
+| `hol` (Feiertag) | `#FDF0C9` | `#4B3D10` | Feiertage im Kalender |
+| `we` (Wochenende) | `#F4F0EE` | `#1D1818` | Wochenende |
+
+**Status-Badges** (Pille, kleine Schrift, 600): *Offen* orange (warn) · *Genehmigt* grün · *Abgelehnt/Storniert* rot/grau · *Krank gemeldet* rot · *AU ausstehend* rot · *AU bestätigt* grün · Rollen: *Chef* dunkelrot (brand), *MA* grau.
+**Kalenderfarben:** Urlaub grün, beantragt grün schraffiert, krank/abwesend **immer rot**, Feiertag gelb.
+**Zahlen:** Minus (Überstunden) rot, Plus grün.
+
+### 5.2 Typografie, Form, Abstände
+- Schrift **Inter** (variable); iOS: **SF Pro** ist ein passender Ersatz. Überschriften fett, enge Laufweite; Nebentexte `muted`.
+- Karten: Radius **14 pt**, 1-px-Rand, weicher Schatten, Innenabstand ca. 18–22 pt. Buttons: Radius ca. 10–12 pt, primär = dunkelrot gefüllt mit weißer Schrift, sekundär = weiß mit Rand, destruktiv = roter Text (`ghost-danger`), kleine Varianten (`sm`).
+- Eingabefelder: Höhe ca. 40–42 pt, Radius 10, Rand `border`, Fokus dunkelrot. Daten als Textfeld im Format `TT.MM.JJJJ` mit Kalender-Popup, Zeiten als `HH:MM`.
+- Icons: **Lucide**-Linienicons (Strichstärke ~1,75). iOS-Entsprechungen: SF Symbols (z. B. `clock`, `calendar`, `person.2`, `checkmark.shield`, `chart.bar`, `gearshape`, `thermometer`, `airplane`).
+- **Mikrointeraktionen:** Dialoge als Overlay mit Unterschatten, Toasts unten rechts (rot bei Fehlern), Speicherleiste unten in Formularen mit „Ungespeicherte Änderungen“, Bestätigungsdialoge vor Löschen/Stornieren.
+
+### 5.3 Komponenten (Mapping auf SwiftUI-Vorschlag)
+| Web | iOS-Vorschlag |
+|---|---|
+| Seitenleiste | `TabView` mit 3 Tabs (Übersicht, Zeit, Abwesenheiten) + für Chefs 4. Tab „Team“ (Anträge, Team, Kontrolle, Berichte, Administration als Liste) und Menü „Mehr“ (Konto, Impressum, Datenschutz, Abmelden) |
+| Wochenkalender (FullCalendar) | eigene Wochenansicht (`ScrollView` + `Canvas`/Grid) oder Tagesansicht auf dem iPhone; Drag/Resize mit Gesten |
+| Karten/Kacheln | `GroupBox`/eigene Card-Views, Radius 14 |
+| Status-Badge | `Text` mit `Capsule`-Hintergrund |
+| Bereichs-Kalender | `MultiDatePicker` oder eigener Monatskalender mit Bereichsauswahl |
+| Dialog „Zeit erfassen“ | Sheet (`.sheet`) mit Formular, roter Kopfbereich wie im Web |
+| Toast | kurze Banner-Einblendung |
+| Speicherleiste | Toolbar-Button „Sichern“ + `.confirmationDialog` bei Verwerfen |
+
+## 6. Datenmodell (Entitäten)
+- **User:** `id`, `email` (eindeutig), `name`, `role` (`chef`|`ma`), `state` (Bundesland oder null), `employmentStart`, `openingOvertimeHours`, `active`, `theme`.
+- **WorkSchedule (Sollzeit-Verlauf):** `userId`, `validFrom`, `weeklyHours` **oder** `monthlyHours`.
+- **VacationEntitlement:** `userId`, `year`, `days`, `carryover`.
+- **TimeEntry:** `id`, `userId`, `projectId?`, `deletedProjectName?`, `description`, `startedAt`, `endedAt`, `createdAt/By`, `updatedAt/By`.
+- **Project:** `id`, `name` (eindeutig), `active`.
+- **Absence:** `id`, `userId`, `type`, `startDate`, `endDate`, `halfDay`, `days`, `status` (`pending`|`approved`|`rejected`|`cancelled`), `note`, `decidedBy/At`, `decisionNote`, AU-Bestätigung (`sickNoteConfirmedAt/By`).
+- **CompanyHoliday:** `id`, `date`, `name`.
+- **Settings (Einzelzeile):** `companyName`, `companyState`, `lockedUntil`, `pastDaysLimit`, `chefBypassLock`, `sickNoteAfterDays`.
+- **Session:** gehasht gespeichert; `kind` (web/app), `label`, `createdAt`, `expiresAt`.
+
+## 7. Empfehlungen für die iOS-App
+
+1. **Zuerst:** Anmeldung (Token im Keychain, Face-ID-Sperre), Übersicht, Zeiterfassung (Tages-/Wochenansicht + Dialog mit Pausen und Live-Prüfung), Abwesenheiten. Danach die Chef-Bereiche.
+2. **Eine Wahrheit:** Fachlogik (Arbeitstage, AU-Status, Soll, Sperre, Verstöße) **nicht nachbauen**, sondern vom Server lesen (`preview`, `sickNote`, `locked`, `warnings`, `/compliance`). Nur die Pausen-Live-Prüfung (4.2) wird lokal wiederholt, damit der Dialog sofort reagiert.
+3. **Zeitzonen:** Kalenderlogik in `Europe/Berlin`; an die API UTC-ISO-Strings senden (`ISO8601DateFormatter` mit Millisekunden).
+4. **Fehler:** `error`-Text 1:1 anzeigen; `401` → Abmelden; `423`/`422`/`409` als normale, erklärende Meldung.
+5. **Nach jeder Änderung** betroffene Daten neu laden (Zeiten, Konto, Überstunden, Teamkalender, Hinweise).
+6. **Datenschutz:** Krankheit/AU nur für Chef und Betroffene anzeigen (Server liefert bereits die richtige Sicht); sensible Bildschirme im App-Switcher unscharf machen; kein Logging von Tokens/Antworten.
+7. **Push-Benachrichtigungen** gibt es noch nicht (z. B. „Antrag genehmigt“ oder „AU ausstehend“) – wäre eine Erweiterung mit APNs; die API müsste dann ein Geräte-Token speichern.
+8. **Barrierefreiheit/Lokalisierung:** Texte sind durchgehend Deutsch; Dynamic Type, VoiceOver-Labels für Icon-Buttons (Web nutzt `aria-label`s wie „Menü öffnen“, „Vorheriger Monat“).

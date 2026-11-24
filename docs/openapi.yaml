@@ -1,0 +1,3762 @@
+openapi: 3.0.3
+info:
+  title: Steuer-Pause Zeit – API
+  version: 1.0.0
+  description: 'REST-API der Zeiterfassungs- und Abwesenheits-App. Alle Pfade liegen unter `/api`. Authentifizierung für Apps:
+    `POST /auth/token`, danach Header `Authorization: Bearer <token>`. Fehlerantworten: `{ "error": "Text" }`. Zeitpunkte
+    sind ISO-8601 in UTC, Kalendertage `YYYY-MM-DD`. Ausführliche Beschreibung: API.md.'
+servers:
+- url: https://beta.steuer-pause.de/api
+  description: Betrieb
+- url: http://localhost:3000/api
+  description: lokale Entwicklung
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Token aus POST /auth/token
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: sid
+      description: nur Web-Oberfläche
+  schemas:
+    Error:
+      type: object
+      required:
+      - error
+      properties:
+        error:
+          type: string
+          description: Deutschsprachige Fehlermeldung, direkt anzeigbar
+paths:
+  /health:
+    get:
+      summary: Erreichbarkeit prüfen
+      description: 'Liefert { "ok": true }, wenn der Server läuft. Zum Testen der Verbindung beim App-Start.
+
+
+        Zugriff: öffentlich'
+      tags:
+      - Authentifizierung & Sitzungen
+      operationId: GET__health
+      security: []
+      responses:
+        '200':
+          description: '{ ok: true }'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+              example:
+                ok: true
+  /auth/token:
+    post:
+      summary: Anmelden (App)
+      description: '**Der Anmeldeweg für die App.** Prüft E-Mail und Passwort und liefert ein **Bearer-Token** (kein Cookie).
+        Das Token ist 256 Bit lang und zufällig, wird serverseitig nur als SHA-256-Hash gespeichert, gilt 30 Tage und **verlängert
+        sich bei Nutzung** (höchstens einmal pro Tag). Das Token ist in der Antwort nur einmal sichtbar und muss im **Keychain**
+        abgelegt werden. Fehlversuche: max. 10 Anmeldeversuche/Minute je IP und nach 5 Fehlversuchen für dieselbe E-Mail-Adresse
+        15 Minuten Sperre (auch für unbekannte Adressen, damit man nicht erkennen kann, ob es eine Adresse gibt).
+
+
+        Zugriff: öffentlich (Rate-Limit)'
+      tags:
+      - Authentifizierung & Sitzungen
+      operationId: POST__auth_token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                  description: Anmelde-E-Mail (Groß-/Kleinschreibung egal)
+                password:
+                  type: string
+                  description: Passwort
+                deviceName:
+                  type: string
+                  description: Anzeigename des Geräts, z. B. „iPhone von Lennart“ (erscheint in der Sitzungsliste)
+              required:
+              - email
+              - password
+            example:
+              email: admin@example.com
+              password: admin-change-me-now
+              deviceName: iPhone von Lennart
+      responses:
+        '200':
+          description: 'token (Bearer-Token, nur hier sichtbar), tokenType = "Bearer", expiresAt (ISO-8601), user (id, name,
+            email, role, state, theme). Header Cache-Control: no-store.'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token:
+                    type: string
+                  tokenType:
+                    type: string
+                  expiresAt:
+                    type: string
+                    format: date-time
+                  user:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      name:
+                        type: string
+                      email:
+                        type: string
+                      role:
+                        type: string
+                      state:
+                        type: string
+                      theme:
+                        type: string
+              example:
+                token: …
+                tokenType: Bearer
+                expiresAt: '2026-12-24T18:19:28.321Z'
+                user:
+                  id: dac06734-58d4-452a-afde-e59a9c9e0bed
+                  name: Administrator
+                  email: admin@example.com
+                  role: chef
+                  state: NW
+                  theme: system
+        '400':
+          description: E-Mail ungültig oder Passwort fehlt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: E-Mail oder Passwort falsch bzw. Benutzer deaktiviert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: zu viele Versuche (IP-Limit oder 5 Fehlversuche für diese E-Mail)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /auth/login:
+    post:
+      summary: Anmelden (Browser, Cookie)
+      description: 'Wie /auth/token, setzt aber das HttpOnly-Cookie sid (14 Tage) statt ein Token zurückzugeben. **Für die
+        App nicht verwenden** – sie nutzt /auth/token. Nur für die Web-Oberfläche.
+
+
+        Zugriff: öffentlich (Rate-Limit)'
+      tags:
+      - Authentifizierung & Sitzungen
+      operationId: POST__auth_login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                password:
+                  type: string
+              required:
+              - email
+              - password
+      responses:
+        '200':
+          description: Der Benutzer (id, name, email, role, state, theme) und das Cookie.
+        '401':
+          description: falsche Zugangsdaten
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: zu viele Versuche
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /auth/me:
+    get:
+      summary: Aktueller Benutzer
+      description: 'Gibt den angemeldeten Benutzer zurück. state ist das **wirksame** Bundesland (eigenes oder das der Firma).
+        Gut als Prüfung, ob das gespeicherte Token noch gültig ist (401 = neu anmelden).
+
+
+        Zugriff: angemeldet'
+      tags:
+      - Authentifizierung & Sitzungen
+      operationId: GET__auth_me
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: id, name, email, role (chef | ma), state (z. B. NW), theme (system | light | dark).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  email:
+                    type: string
+                  name:
+                    type: string
+                  role:
+                    type: string
+                  state:
+                    type: string
+                  theme:
+                    type: string
+              example:
+                id: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                email: eva@example.com
+                name: Eva Kollegin
+                role: ma
+                state: NW
+                theme: system
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /auth/logout:
+    post:
+      summary: Abmelden
+      description: 'Beendet die **aktuelle** Sitzung (das Token wird sofort ungültig). Die App löscht danach das Token aus
+        dem Keychain.
+
+
+        Zugriff: angemeldet'
+      tags:
+      - Authentifizierung & Sitzungen
+      operationId: POST__auth_logout
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: '{ ok: true }'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+              example:
+                ok: true
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /auth/sessions:
+    get:
+      summary: Eigene Sitzungen (Geräte)
+      description: 'Listet alle eigenen Sitzungen (Browser und Apps). current markiert die Sitzung, mit der angefragt wurde.
+        Das Token selbst wird nie ausgegeben. Die id ist der Hash und dient nur zum Beenden.
+
+
+        Zugriff: angemeldet'
+      tags:
+      - Authentifizierung & Sitzungen
+      operationId: GET__auth_sessions
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Array von { id, kind ("web"|"app"), label, createdAt, expiresAt, current }, neueste zuerst.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                    kind:
+                      type: string
+                    label:
+                      type: string
+                    createdAt:
+                      type: string
+                      format: date-time
+                    expiresAt:
+                      type: string
+                      format: date-time
+                    current:
+                      type: boolean
+              example:
+              - id: 72e37aca1a079e6678b0ed1b70e06a6e014f973b2fc31720932398b984a53d58
+                kind: app
+                label: iPhone von Eva
+                createdAt: '2026-11-24T18:19:28.517Z'
+                expiresAt: '2026-12-24T18:19:28.517Z'
+                current: true
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      summary: Alle anderen Sitzungen beenden
+      description: '„Überall abmelden“: beendet alle Sitzungen außer der aktuellen.
+
+
+        Zugriff: angemeldet'
+      tags:
+      - Authentifizierung & Sitzungen
+      operationId: DELETE__auth_sessions
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: '{ ok: true }'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+              example:
+                ok: true
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /auth/sessions/{id}:
+    delete:
+      summary: Eine Sitzung beenden
+      description: 'Beendet eine eigene Sitzung (z. B. ein verlorenes Gerät). Fremde Sitzungen sind nicht erreichbar.
+
+
+        Zugriff: angemeldet'
+      tags:
+      - Authentifizierung & Sitzungen
+      operationId: DELETE__auth_sessions__id
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Sitzungs-ID aus der Liste
+        schema:
+          type: string
+      responses:
+        '200':
+          description: '{ ok: true }'
+        '404':
+          description: Sitzung nicht gefunden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /auth/theme:
+    put:
+      summary: Darstellung speichern
+      description: 'Speichert die gewünschte Darstellung des Benutzers in der Datenbank (gilt auf allen Geräten).
+
+
+        Zugriff: angemeldet'
+      tags:
+      - Authentifizierung & Sitzungen
+      operationId: PUT__auth_theme
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                theme:
+                  type: string
+              required:
+              - theme
+            example:
+              theme: dark
+      responses:
+        '200':
+          description: '{ theme }'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  theme:
+                    type: string
+              example:
+                theme: dark
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /auth/password:
+    post:
+      summary: Eigenes Passwort ändern
+      description: 'Ändert das eigene Passwort. **Alle anderen Sitzungen werden beendet**, die aktuelle bleibt bestehen.
+
+
+        Zugriff: angemeldet'
+      tags:
+      - Authentifizierung & Sitzungen
+      operationId: POST__auth_password
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                current:
+                  type: string
+                  description: aktuelles Passwort
+                next:
+                  type: string
+                  description: neues Passwort
+              required:
+              - current
+              - next
+            example:
+              current: passwort-12345
+              next: neues-passwort-123
+      responses:
+        '200':
+          description: '{ ok: true }'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+              example:
+                ok: true
+        '400':
+          description: aktuelles Passwort falsch / neues zu kurz
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /time/entries:
+    get:
+      summary: Zeiteinträge eines Zeitraums
+      description: 'Liefert die Zeiteinträge **mit Beginn im Zeitraum** [from, to), neueste zuerst. Einträge ohne Ende (Altbestand)
+        werden nicht geliefert. locked sagt, ob der Tag gesperrt ist (siehe Einstellungen/Sperren) – gesperrte Einträge dürfen
+        nicht geändert oder gelöscht werden.
+
+
+        Zugriff: angemeldet (Chef: auch für andere)'
+      tags:
+      - Zeiterfassung
+      operationId: GET__time_entries
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      parameters:
+      - name: from
+        in: query
+        required: true
+        description: Beginn des Zeitraums (inklusive), z. B. Montag 00:00 **Ortszeit** in UTC umgerechnet
+        schema:
+          type: string
+          format: date-time
+      - name: to
+        in: query
+        required: true
+        description: Ende des Zeitraums (exklusive)
+        schema:
+          type: string
+          format: date-time
+      - name: userId
+        in: query
+        required: false
+        description: 'nur Chef: Einträge dieser Person'
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 'Array von Einträgen: id, userId, userName, projectId (oder null), projectName, deletedProjectName
+            (Name eines inzwischen gelöschten Projekts), description, startedAt, endedAt, createdAt, createdByName, updatedAt,
+            updatedByName, locked.'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                    userId:
+                      type: string
+                    userName:
+                      type: string
+                    projectId:
+                      type: string
+                    projectName:
+                      type: string
+                    deletedProjectName:
+                      nullable: true
+                      type: string
+                      description: kann null sein
+                    description:
+                      type: string
+                    startedAt:
+                      type: string
+                      format: date-time
+                    endedAt:
+                      type: string
+                      format: date-time
+                    createdAt:
+                      type: string
+                      format: date-time
+                    createdByName:
+                      type: string
+                    updatedAt:
+                      type: string
+                      format: date-time
+                    updatedByName:
+                      type: string
+                    locked:
+                      type: boolean
+              example:
+              - id: 3cf14fff-5b63-4492-92ae-76fd9567c4fe
+                userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                userName: Eva Kollegin
+                projectId: 1b23b4da-5935-4548-9565-e0ea1d8060ca
+                projectName: Jahresabschluss
+                deletedProjectName: null
+                description: Bilanz Mandant Meier
+                startedAt: '2026-11-23T12:30:00.000Z'
+                endedAt: '2026-11-23T16:30:00.000Z'
+                createdAt: '2026-11-24T18:19:28.530Z'
+                createdByName: Eva Kollegin
+                updatedAt: '2026-11-24T18:19:28.530Z'
+                updatedByName: Eva Kollegin
+                locked: false
+              - id: 81832d4f-bd35-4685-aeac-96d244d45079
+                userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                userName: Eva Kollegin
+                projectId: 1b23b4da-5935-4548-9565-e0ea1d8060ca
+                projectName: Jahresabschluss
+                deletedProjectName: null
+                description: Bilanz Mandant Meier
+                startedAt: '2026-11-23T08:00:00.000Z'
+                endedAt: '2026-11-23T12:00:00.000Z'
+                createdAt: '2026-11-24T18:19:28.530Z'
+                createdByName: Eva Kollegin
+                updatedAt: '2026-11-24T18:19:28.530Z'
+                updatedByName: Eva Kollegin
+                locked: false
+        '403':
+          description: userId einer anderen Person ohne Chef-Recht
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      summary: Zeit erfassen
+      description: 'Legt einen Zeiteintrag an. **Pausen:** Mit breaks (oder dem alten Einzelpaar breakAt + breakMinutes) wird
+        der Zeitraum in **n + 1 Einträge** geteilt – die Pause ist die Lücke dazwischen. Regeln: Ende nach Beginn, max. 24
+        h; **keine Überschneidung** mit anderen Zeiten derselben Person (409); der Tag darf nicht gesperrt sein (423); **mehr
+        als 6 Stunden am Stück ohne Pause (Pausen unter 15 Minuten zählen nicht) werden abgelehnt (422)**. Weitere Verstöße
+        (Pause kürzer als 30 Min. ab 6 h bzw. 45 Min. ab 9 h, mehr als 10 h/Tag) werden gespeichert, aber in warnings gemeldet
+        – die App soll sie anzeigen. Zeiten sind ISO-8601 in UTC; die App rechnet aus der Ortszeit um.
+
+
+        Zugriff: angemeldet (Chef: auch für andere)'
+      tags:
+      - Zeiterfassung
+      operationId: POST__time_entries
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                startedAt:
+                  type: string
+                  format: date-time
+                  description: Beginn
+                endedAt:
+                  type: string
+                  format: date-time
+                  description: Ende (nach Beginn, max. 24 h)
+                projectId:
+                  type: string
+                  format: uuid
+                  description: optionales Projekt (aktiv)
+                description:
+                  type: string
+                  description: Beschreibung
+                breaks:
+                  type: string
+                  format: date-time
+                  description: Pausen innerhalb von Beginn/Ende, aufsteigend ohne Überschneidung
+                userId:
+                  type: string
+                  format: uuid
+                  description: 'nur Chef: für diese Person erfassen'
+              required:
+              - startedAt
+              - endedAt
+            example:
+              projectId: 1b23b4da-5935-4548-9565-e0ea1d8060ca
+              description: Bilanz Mandant Meier
+              startedAt: '2026-11-23T08:00:00.000Z'
+              endedAt: '2026-11-23T16:30:00.000Z'
+              breaks:
+              - at: '2026-11-23T12:00:00.000Z'
+                minutes: 30
+      responses:
+        '201':
+          description: '201: der erste Eintrag plus parts (alle entstandenen Einträge) und warnings (Array von Texten).'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  userId:
+                    type: string
+                  projectId:
+                    type: string
+                  deletedProjectName:
+                    nullable: true
+                    type: string
+                    description: kann null sein
+                  description:
+                    type: string
+                  startedAt:
+                    type: string
+                    format: date-time
+                  endedAt:
+                    type: string
+                    format: date-time
+                  createdAt:
+                    type: string
+                    format: date-time
+                  createdBy:
+                    type: string
+                  updatedAt:
+                    type: string
+                    format: date-time
+                  updatedBy:
+                    type: string
+                  parts:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        userId:
+                          type: string
+                        projectId:
+                          type: string
+                        deletedProjectName:
+                          nullable: true
+                          type: string
+                          description: kann null sein
+                        description:
+                          type: string
+                        startedAt:
+                          type: string
+                          format: date-time
+                        endedAt:
+                          type: string
+                          format: date-time
+                        createdAt:
+                          type: string
+                          format: date-time
+                        createdBy:
+                          type: string
+                        updatedAt:
+                          type: string
+                          format: date-time
+                        updatedBy:
+                          type: string
+                  warnings:
+                    type: array
+                    items: {}
+              example:
+                id: 81832d4f-bd35-4685-aeac-96d244d45079
+                userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                projectId: 1b23b4da-5935-4548-9565-e0ea1d8060ca
+                deletedProjectName: null
+                description: Bilanz Mandant Meier
+                startedAt: '2026-11-23T08:00:00.000Z'
+                endedAt: '2026-11-23T12:00:00.000Z'
+                createdAt: '2026-11-24T18:19:28.530Z'
+                createdBy: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                updatedAt: '2026-11-24T18:19:28.530Z'
+                updatedBy: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                parts:
+                - id: 81832d4f-bd35-4685-aeac-96d244d45079
+                  userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                  projectId: 1b23b4da-5935-4548-9565-e0ea1d8060ca
+                  deletedProjectName: null
+                  description: Bilanz Mandant Meier
+                  startedAt: '2026-11-23T08:00:00.000Z'
+                  endedAt: '2026-11-23T12:00:00.000Z'
+                  createdAt: '2026-11-24T18:19:28.530Z'
+                  createdBy: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                  updatedAt: '2026-11-24T18:19:28.530Z'
+                  updatedBy: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                - id: 3cf14fff-5b63-4492-92ae-76fd9567c4fe
+                  userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                  projectId: 1b23b4da-5935-4548-9565-e0ea1d8060ca
+                  deletedProjectName: null
+                  description: Bilanz Mandant Meier
+                  startedAt: '2026-11-23T12:30:00.000Z'
+                  endedAt: '2026-11-23T16:30:00.000Z'
+                  createdAt: '2026-11-24T18:19:28.530Z'
+                  createdBy: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                  updatedAt: '2026-11-24T18:19:28.530Z'
+                  updatedBy: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                warnings: []
+        '400':
+          description: Pause liegt nicht zwischen Beginn und Ende / Validierung
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: für andere ohne Chef-Recht
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Überschneidung mit vorhandener Zeit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: über 6 Std. am Stück ohne Pause
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '423':
+          description: Zeitraum gesperrt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /time/entries/{id}:
+    patch:
+      summary: Zeiteintrag ändern
+      description: 'Ändert Beginn, Ende, Projekt oder Beschreibung. Fehlende Felder bleiben unverändert. Mit breaks wird der
+        Eintrag geteilt (der erste Teil behält die id, weitere werden neu angelegt). Gleiche Prüfungen wie beim Anlegen (Überschneidung,
+        Sperre, Pausenpflicht). Der Kalender nutzt das auch für Drag-&-Drop (nur Beginn/Ende, **innerhalb desselben Tages**).
+
+
+        Zugriff: angemeldet (nur eigene; Chef alle)'
+      tags:
+      - Zeiterfassung
+      operationId: PATCH__time_entries__id
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Eintrag
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                startedAt:
+                  type: string
+                  format: date-time
+                endedAt:
+                  type: string
+                  format: date-time
+                projectId:
+                  type: string
+                  format: uuid
+                  description: '`null` = kein Projekt'
+                description:
+                  type: string
+                breaks:
+                  type: string
+            example:
+              description: Bilanz Mandant Meier – geändert
+      responses:
+        '200':
+          description: Der geänderte Eintrag mit parts und warnings.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  userId:
+                    type: string
+                  projectId:
+                    type: string
+                  deletedProjectName:
+                    nullable: true
+                    type: string
+                    description: kann null sein
+                  description:
+                    type: string
+                  startedAt:
+                    type: string
+                    format: date-time
+                  endedAt:
+                    type: string
+                    format: date-time
+                  createdAt:
+                    type: string
+                    format: date-time
+                  createdBy:
+                    type: string
+                  updatedAt:
+                    type: string
+                    format: date-time
+                  updatedBy:
+                    type: string
+                  parts:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        userId:
+                          type: string
+                        projectId:
+                          type: string
+                        deletedProjectName:
+                          nullable: true
+                          type: string
+                          description: kann null sein
+                        description:
+                          type: string
+                        startedAt:
+                          type: string
+                          format: date-time
+                        endedAt:
+                          type: string
+                          format: date-time
+                        createdAt:
+                          type: string
+                          format: date-time
+                        createdBy:
+                          type: string
+                        updatedAt:
+                          type: string
+                          format: date-time
+                        updatedBy:
+                          type: string
+                  warnings:
+                    type: array
+                    items: {}
+              example:
+                id: 81832d4f-bd35-4685-aeac-96d244d45079
+                userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                projectId: 1b23b4da-5935-4548-9565-e0ea1d8060ca
+                deletedProjectName: null
+                description: Bilanz Mandant Meier – geändert
+                startedAt: '2026-11-23T08:00:00.000Z'
+                endedAt: '2026-11-23T12:00:00.000Z'
+                createdAt: '2026-11-24T18:19:28.530Z'
+                createdBy: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                updatedAt: '2026-11-24T18:19:28.602Z'
+                updatedBy: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                parts:
+                - id: 81832d4f-bd35-4685-aeac-96d244d45079
+                  userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                  projectId: 1b23b4da-5935-4548-9565-e0ea1d8060ca
+                  deletedProjectName: null
+                  description: Bilanz Mandant Meier – geändert
+                  startedAt: '2026-11-23T08:00:00.000Z'
+                  endedAt: '2026-11-23T12:00:00.000Z'
+                  createdAt: '2026-11-24T18:19:28.530Z'
+                  createdBy: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                  updatedAt: '2026-11-24T18:19:28.602Z'
+                  updatedBy: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                warnings: []
+        '404':
+          description: nicht gefunden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: fremder Eintrag
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Überschneidung
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: über 6 Std. ohne Pause
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '423':
+          description: gesperrt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      summary: Zeiteintrag löschen
+      description: 'Löscht einen Eintrag (endgültig). Gesperrte Tage sind nicht löschbar.
+
+
+        Zugriff: angemeldet (nur eigene; Chef alle)'
+      tags:
+      - Zeiterfassung
+      operationId: DELETE__time_entries__id
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Eintrag
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: '{ ok: true }'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+              example:
+                ok: true
+        '404':
+          description: nicht gefunden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '423':
+          description: gesperrt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /absences:
+    get:
+      summary: Abwesenheiten auflisten
+      description: 'Standardmäßig die **eigenen** Abwesenheiten. Chef kann mit all=true alle bzw. mit userId die einer Person
+        abrufen. sickNote ist nur bei Krankmeldungen gefüllt und nur für Chef und die Person selbst sichtbar.
+
+
+        Zugriff: angemeldet (Chef: auch alle)'
+      tags:
+      - Abwesenheiten
+      operationId: GET__absences
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      parameters:
+      - name: year
+        in: query
+        required: false
+        description: nur Abwesenheiten, die dieses Jahr berühren
+        schema:
+          type: number
+      - name: status
+        in: query
+        required: false
+        description: Filter
+        schema:
+          type: string
+      - name: userId
+        in: query
+        required: false
+        description: nur Chef
+        schema:
+          type: string
+          format: uuid
+      - name: all
+        in: query
+        required: false
+        description: 'nur Chef: alle Personen'
+        schema:
+          type: string
+          enum:
+          - 'true'
+          - 'false'
+      responses:
+        '200':
+          description: 'Array: id, userId, userName, type (vacation | sick | other), startDate, endDate (YYYY-MM-DD), halfDay,
+            days (Arbeitstage, 0.5 bei halbem Tag), status, note, decidedAt, decisionNote, createdAt, sickNote (null oder
+            { required, confirmed, confirmedAt, confirmedByName, periodStart, periodEnd, calendarDays, afterDays }).'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                    userId:
+                      type: string
+                    userName:
+                      type: string
+                    type:
+                      type: string
+                    startDate:
+                      type: string
+                      format: date
+                    endDate:
+                      type: string
+                      format: date
+                    halfDay:
+                      type: boolean
+                    days:
+                      type: integer
+                    status:
+                      type: string
+                    note:
+                      type: string
+                    decidedAt:
+                      nullable: true
+                      type: string
+                      description: kann null sein
+                    decisionNote:
+                      nullable: true
+                      type: string
+                      description: kann null sein
+                    createdAt:
+                      type: string
+                      format: date-time
+                    sickNote:
+                      nullable: true
+                      type: string
+                      description: kann null sein
+              example:
+              - id: cd1a51ce-5acf-4859-9b94-cb28bd9cd79e
+                userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                userName: Eva Kollegin
+                type: vacation
+                startDate: '2026-12-14'
+                endDate: '2026-12-18'
+                halfDay: false
+                days: 5
+                status: pending
+                note: Weihnachtsurlaub
+                decidedAt: null
+                decisionNote: null
+                createdAt: '2026-11-24T18:19:28.633Z'
+                sickNote: null
+              - id: 4b70e9cf-94be-49a5-bbff-0611d870b7c4
+                userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                userName: Eva Kollegin
+                type: other
+                startDate: '2026-12-10'
+                endDate: '2026-12-10'
+                halfDay: false
+                days: 1
+                status: pending
+                note: Umzug
+                decidedAt: null
+                decisionNote: null
+                createdAt: '2026-11-24T18:19:28.646Z'
+                sickNote: null
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      summary: Abwesenheit beantragen / eintragen
+      description: 'Legt eine Abwesenheit an. **Urlaub** von Mitarbeitern wird pending (muss genehmigt werden), **Krankmeldungen**
+        und **Einträge des Chefs für andere** sind sofort approved. days wird serverseitig gerechnet (Mo–Fr ohne gesetzliche
+        Feiertage des Bundeslandes und betriebliche freie Tage). Regeln: nicht über den Jahreswechsel; kein Überschneiden
+        mit anderen Anträgen; Urlaub nur im Rahmen des Kontingents (für den Chef bei Einträgen für andere nur ein Hinweis);
+        „Sonstiges“ braucht eine Begründung (note, min. 3 Zeichen); halber Tag nur bei eintägigen Anträgen. **Krank während
+        Urlaub:** Die Krankheitstage werden aus geplantem Urlaub/Sonstigem herausgenommen (Urlaub wird gekürzt, geteilt oder
+        storniert, die Tage werden gutgeschrieben) – das steht in adjusted.
+
+
+        Zugriff: angemeldet (Chef: auch für andere)'
+      tags:
+      - Abwesenheiten
+      operationId: POST__absences
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                type:
+                  type: string
+                  description: Standard `vacation`
+                startDate:
+                  type: string
+                  format: date
+                endDate:
+                  type: string
+                  format: date
+                  description: nicht vor Beginn, gleiches Jahr
+                halfDay:
+                  type: boolean
+                  description: halber Tag (nur eintägig)
+                note:
+                  type: string
+                  description: Notiz; bei `other` Pflicht
+                userId:
+                  type: string
+                  format: uuid
+                  description: 'nur Chef: für diese Person'
+              required:
+              - startDate
+              - endDate
+            example:
+              type: vacation
+              startDate: '2026-12-14'
+              endDate: '2026-12-18'
+              note: Weihnachtsurlaub
+      responses:
+        '201':
+          description: '201: die Abwesenheit (Felder wie in der Liste, plus decidedBy, …) und adjusted (Array von { id, type,
+            from, to, action ("cancelled"|"shortened"|"split"), freedDays }, nur bei Krankmeldungen gefüllt).'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  userId:
+                    type: string
+                  type:
+                    type: string
+                  startDate:
+                    type: string
+                    format: date
+                  endDate:
+                    type: string
+                    format: date
+                  halfDay:
+                    type: boolean
+                  days:
+                    type: integer
+                  status:
+                    type: string
+                  note:
+                    type: string
+                  decidedBy:
+                    nullable: true
+                    type: string
+                    description: kann null sein
+                  decidedAt:
+                    nullable: true
+                    type: string
+                    description: kann null sein
+                  decisionNote:
+                    nullable: true
+                    type: string
+                    description: kann null sein
+                  sickNoteConfirmedAt:
+                    nullable: true
+                    type: string
+                    description: kann null sein
+                  sickNoteConfirmedBy:
+                    nullable: true
+                    type: string
+                    description: kann null sein
+                  createdAt:
+                    type: string
+                    format: date-time
+                  adjusted:
+                    type: array
+                    items: {}
+              example:
+                id: cd1a51ce-5acf-4859-9b94-cb28bd9cd79e
+                userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                type: vacation
+                startDate: '2026-12-14'
+                endDate: '2026-12-18'
+                halfDay: false
+                days: 5
+                status: pending
+                note: Weihnachtsurlaub
+                decidedBy: null
+                decidedAt: null
+                decisionNote: null
+                sickNoteConfirmedAt: null
+                sickNoteConfirmedBy: null
+                createdAt: '2026-11-24T18:19:28.633Z'
+                adjusted: []
+        '400':
+          description: Validierung / kein Arbeitstag im Zeitraum / Kontingent überschritten / Begründung fehlt / Jahreswechsel
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: für andere ohne Chef-Recht
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Überschneidung mit bestehendem Antrag
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /absences/preview:
+    get:
+      summary: Vorschau der Arbeitstage
+      description: 'Rechnet live, wie viele Arbeitstage ein Zeitraum hat (ohne etwas zu speichern) – für die Live-Anzeige
+        im Formular. holidays sind die im Zeitraum liegenden Feiertage, die **nicht** mitgezählt werden. overlapDays sind
+        bereits geplante Urlaubs-/Abwesenheitstage in diesem Zeitraum (wichtig bei Krankmeldung: sie werden gutgeschrieben).
+
+
+        Zugriff: angemeldet (Chef: auch für andere)'
+      tags:
+      - Abwesenheiten
+      operationId: GET__absences_preview
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      parameters:
+      - name: from
+        in: query
+        required: true
+        description: ''
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: true
+        description: ''
+        schema:
+          type: string
+          format: date
+      - name: halfDay
+        in: query
+        required: false
+        description: Standard false
+        schema:
+          type: string
+          enum:
+          - 'true'
+          - 'false'
+      - name: userId
+        in: query
+        required: false
+        description: nur Chef
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: '{ days, calendarDays, holidays: [{ date, name }], endDate, overlapDays }'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  days:
+                    type: integer
+                  calendarDays:
+                    type: integer
+                  holidays:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        date:
+                          type: string
+                          format: date
+                        name:
+                          type: string
+                  endDate:
+                    type: string
+                    format: date
+                  overlapDays:
+                    type: integer
+              example:
+                days: 7
+                calendarDays: 11
+                holidays:
+                - date: '2026-12-24'
+                  name: Heiligabend (Betriebsruhe)
+                - date: '2026-12-25'
+                  name: 1. Weihnachtstag
+                endDate: '2026-12-31'
+                overlapDays: 0
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /absences/balance:
+    get:
+      summary: Urlaubskonto
+      description: 'Urlaubskonto eines Jahres: Anspruch + Übertrag − genommene (genehmigt) − beantragte (offen) = verbleibend.
+        Kann bei Nachträgen des Chefs negativ sein.
+
+
+        Zugriff: angemeldet (Chef: auch für andere)'
+      tags:
+      - Abwesenheiten
+      operationId: GET__absences_balance
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      parameters:
+      - name: year
+        in: query
+        required: true
+        description: ''
+        schema:
+          type: number
+      - name: userId
+        in: query
+        required: false
+        description: nur Chef
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: '{ year, entitlement, carryover, taken, pending, remaining } (Tage, auch halbe).'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  year:
+                    type: integer
+                  entitlement:
+                    type: integer
+                  carryover:
+                    type: integer
+                  taken:
+                    type: integer
+                  pending:
+                    type: integer
+                  remaining:
+                    type: integer
+              example:
+                year: 2026
+                entitlement: 30
+                carryover: 3
+                taken: 5
+                pending: 5
+                remaining: 23
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /absences/team:
+    get:
+      summary: Teamkalender
+      description: 'Alle offenen und genehmigten Abwesenheiten im Zeitraum – für den Kalender „Wer ist wann da?“. **Datenschutz:**
+        Für Mitarbeiter erscheint die Krankheit anderer Personen als type: "other" (nur „abwesend“, ohne Grund und ohne sickNote).
+        Chef und die betroffene Person selbst sehen sick.
+
+
+        Zugriff: angemeldet'
+      tags:
+      - Abwesenheiten
+      operationId: GET__absences_team
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      parameters:
+      - name: from
+        in: query
+        required: true
+        description: ''
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: true
+        description: ''
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: 'Array: id, userId, userName, startDate, endDate, halfDay, status (pending|approved), type, sickNote.'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                    userId:
+                      type: string
+                    userName:
+                      type: string
+                    startDate:
+                      type: string
+                      format: date
+                    endDate:
+                      type: string
+                      format: date
+                    halfDay:
+                      type: boolean
+                    status:
+                      type: string
+                    type:
+                      type: string
+                    sickNote:
+                      nullable: true
+                      type: string
+                      description: kann null sein
+              example:
+              - id: 4d2749d1-72f4-42ce-aac8-9a88b6f605f5
+                userId: e6fdbccc-544f-4bb3-bd74-30defaaaff3b
+                userName: Lisa Süd
+                startDate: '2026-11-23'
+                endDate: '2026-11-27'
+                halfDay: false
+                status: approved
+                type: other
+                sickNote: null
+              - id: d1486a8b-7509-4672-9c67-552e08ab7525
+                userId: 9883b098-5203-4fad-aa4b-d8ddf18808f5
+                userName: Max Muster
+                startDate: '2026-11-30'
+                endDate: '2026-12-02'
+                halfDay: false
+                status: pending
+                type: vacation
+                sickNote: null
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /absences/sick-notes:
+    get:
+      summary: Ausstehende AUs (Chef)
+      description: 'Krankheitsphasen, für die laut Einstellung eine ärztliche Bescheinigung (AU) nötig ist, aber noch nicht
+        als eingegangen bestätigt wurde. Zusammenhängende Meldungen (auch über Wochenenden/Feiertage) zählen als eine Phase.
+
+
+        Zugriff: Chef'
+      tags:
+      - Abwesenheiten
+      operationId: GET__absences_sick_notes
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Array { absenceId, userId, userName, start, end, calendarDays, afterDays }, neueste zuerst.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    absenceId:
+                      type: string
+                    userId:
+                      type: string
+                    userName:
+                      type: string
+                    start:
+                      type: string
+                      format: date
+                    end:
+                      type: string
+                      format: date
+                    calendarDays:
+                      type: integer
+                    afterDays:
+                      type: integer
+              example:
+              - absenceId: 4d2749d1-72f4-42ce-aac8-9a88b6f605f5
+                userId: e6fdbccc-544f-4bb3-bd74-30defaaaff3b
+                userName: Lisa Süd
+                start: '2026-11-23'
+                end: '2026-11-27'
+                calendarDays: 5
+                afterDays: 3
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /absences/{id}/sick-note:
+    post:
+      summary: AU bestätigen / zurücknehmen (Chef)
+      description: 'Bestätigt (oder widerruft), dass die AU vorliegt. Gilt für die ganze Krankheitsphase. Danach zeigt der
+        Status „AU bestätigt“.
+
+
+        Zugriff: Chef'
+      tags:
+      - Abwesenheiten
+      operationId: POST__absences__id__sick_note
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: eine Krankmeldung der Phase
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                received:
+                  type: boolean
+                  description: '`true` = AU liegt vor, `false` = zurücknehmen'
+              required:
+              - received
+            example:
+              received: true
+      responses:
+        '200':
+          description: '{ ok: true, absences: <Anzahl der betroffenen Meldungen> }'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  absences:
+                    type: integer
+              example:
+                ok: true
+                absences: 1
+        '404':
+          description: Krankmeldung nicht gefunden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Meldung nicht mehr aktiv
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /absences/{id}/decision:
+    post:
+      summary: Antrag genehmigen / ablehnen (Chef)
+      description: 'Entscheidet über einen offenen (pending) Antrag.
+
+
+        Zugriff: Chef'
+      tags:
+      - Abwesenheiten
+      operationId: POST__absences__id__decision
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Antrag
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                approve:
+                  type: boolean
+                note:
+                  type: string
+                  description: Begründung/Antwort an den Mitarbeiter
+              required:
+              - approve
+            example:
+              approve: true
+              note: Viel Erholung!
+      responses:
+        '200':
+          description: Die aktualisierte Abwesenheit.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  userId:
+                    type: string
+                  type:
+                    type: string
+                  startDate:
+                    type: string
+                    format: date
+                  endDate:
+                    type: string
+                    format: date
+                  halfDay:
+                    type: boolean
+                  days:
+                    type: integer
+                  status:
+                    type: string
+                  note:
+                    type: string
+                  decidedBy:
+                    type: string
+                  decidedAt:
+                    type: string
+                    format: date-time
+                  decisionNote:
+                    type: string
+                  sickNoteConfirmedAt:
+                    nullable: true
+                    type: string
+                    description: kann null sein
+                  sickNoteConfirmedBy:
+                    nullable: true
+                    type: string
+                    description: kann null sein
+                  createdAt:
+                    type: string
+                    format: date-time
+              example:
+                id: cd1a51ce-5acf-4859-9b94-cb28bd9cd79e
+                userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                type: vacation
+                startDate: '2026-12-14'
+                endDate: '2026-12-18'
+                halfDay: false
+                days: 5
+                status: approved
+                note: Weihnachtsurlaub
+                decidedBy: dac06734-58d4-452a-afde-e59a9c9e0bed
+                decidedAt: '2026-11-24T18:19:28.779Z'
+                decisionNote: Viel Erholung!
+                sickNoteConfirmedAt: null
+                sickNoteConfirmedBy: null
+                createdAt: '2026-11-24T18:19:28.633Z'
+        '404':
+          description: nicht gefunden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: bereits entschieden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /absences/{id}/cancel:
+    post:
+      summary: Stornieren / zurücknehmen (Chef)
+      description: 'Storniert einen offenen **oder genehmigten** Antrag (auch Krankmeldungen). **Mitarbeiter dürfen das nicht**
+        (403). Die Tage werden gutgeschrieben; ein Termin im Office-365-Kalender wird entfernt.
+
+
+        Zugriff: Chef'
+      tags:
+      - Abwesenheiten
+      operationId: POST__absences__id__cancel
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Antrag
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 'Die Abwesenheit mit status: "cancelled".'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  userId:
+                    type: string
+                  type:
+                    type: string
+                  startDate:
+                    type: string
+                    format: date
+                  endDate:
+                    type: string
+                    format: date
+                  halfDay:
+                    type: boolean
+                  days:
+                    type: integer
+                  status:
+                    type: string
+                  note:
+                    type: string
+                  decidedBy:
+                    type: string
+                  decidedAt:
+                    type: string
+                    format: date-time
+                  decisionNote:
+                    type: string
+                  sickNoteConfirmedAt:
+                    nullable: true
+                    type: string
+                    description: kann null sein
+                  sickNoteConfirmedBy:
+                    nullable: true
+                    type: string
+                    description: kann null sein
+                  createdAt:
+                    type: string
+                    format: date-time
+              example:
+                id: cd1a51ce-5acf-4859-9b94-cb28bd9cd79e
+                userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                type: vacation
+                startDate: '2026-12-14'
+                endDate: '2026-12-18'
+                halfDay: false
+                days: 5
+                status: cancelled
+                note: Weihnachtsurlaub
+                decidedBy: dac06734-58d4-452a-afde-e59a9c9e0bed
+                decidedAt: '2026-11-24T18:19:28.779Z'
+                decisionNote: Viel Erholung!
+                sickNoteConfirmedAt: null
+                sickNoteConfirmedBy: null
+                createdAt: '2026-11-24T18:19:28.633Z'
+        '403':
+          description: kein Chef
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: nicht gefunden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: bereits storniert/abgelehnt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /reports/summary:
+    get:
+      summary: Stunden auswerten
+      description: 'Summiert Stunden eines Zeitraums, gruppiert nach Projekt, Person oder Tag. Gelöschte/archivierte Projekte
+        erscheinen als „Name (gelöscht)“ / „Name (archiviert)“.
+
+
+        Zugriff: angemeldet (Mitarbeiter: nur eigene)'
+      tags:
+      - Auswertungen & Kontrolle
+      operationId: GET__reports_summary
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      parameters:
+      - name: from
+        in: query
+        required: true
+        description: ''
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: true
+        description: inklusive
+        schema:
+          type: string
+          format: date
+      - name: groupBy
+        in: query
+        required: false
+        description: Standard `project`
+        schema:
+          type: string
+      - name: userId
+        in: query
+        required: false
+        description: nur Chef
+        schema:
+          type: string
+          format: uuid
+      - name: projectId
+        in: query
+        required: false
+        description: Filter
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: '{ groups: [{ key, label, hours }], totals: { hours } } (Stunden mit 2 Nachkommastellen).'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  groups:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        key:
+                          type: string
+                        label:
+                          type: string
+                        hours:
+                          type: integer
+                  totals:
+                    type: object
+                    properties:
+                      hours:
+                        type: number
+              example:
+                groups:
+                - key: 1b23b4da-5935-4548-9565-e0ea1d8060ca
+                  label: Jahresabschluss
+                  hours: 24
+                - key: edc4dbc4-142b-4acc-badf-df14ec903216
+                  label: Lohnbuchhaltung
+                  hours: 16
+                totals:
+                  hours: 47.17
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /reports/csv:
+    get:
+      summary: CSV-Export
+      description: 'Alle Zeiteinträge des Zeitraums als CSV (Semikolon, UTF-8 mit BOM, deutsches Zahlenformat; Excel-tauglich).
+        Header Content-Disposition: attachment. Spalten: Datum, Mitarbeiter, Projekt, Beschreibung, Beginn, Ende, Stunden.
+        In der App z. B. über das Share-Sheet teilen.
+
+
+        Zugriff: angemeldet (Mitarbeiter: nur eigene)'
+      tags:
+      - Auswertungen & Kontrolle
+      operationId: GET__reports_csv
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      parameters:
+      - name: from
+        in: query
+        required: true
+        description: ''
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: true
+        description: ''
+        schema:
+          type: string
+          format: date
+      - name: userId
+        in: query
+        required: false
+        description: nur Chef
+        schema:
+          type: string
+          format: uuid
+      - name: projectId
+        in: query
+        required: false
+        description: ''
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: text/csv
+          content:
+            text/csv:
+              schema:
+                type: string
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /reports/overtime:
+    get:
+      summary: Überstundenkonto
+      description: 'Monat für Monat: Soll (Arbeitstage × Tagessoll laut Sollzeit-Verlauf, ohne Wochenenden, Feiertage, betriebliche
+        freie Tage; bei Monatskontingent anteilig; Abwesenheit mindert das Soll), Ist (erfasste Stunden), Saldo und laufender
+        Kontostand inkl. Anfangssaldo. Der laufende Monat zählt bis heute.
+
+
+        Zugriff: angemeldet (Chef: auch für andere)'
+      tags:
+      - Auswertungen & Kontrolle
+      operationId: GET__reports_overtime
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      parameters:
+      - name: userId
+        in: query
+        required: false
+        description: nur Chef
+        schema:
+          type: string
+          format: uuid
+      - name: through
+        in: query
+        required: false
+        description: bis zu diesem Tag (höchstens heute)
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: '{ userId, userName, openingHours, through, months: [{ month (YYYY-MM), workingDays, absenceDays, targetHours,
+            actualHours, balanceHours, cumulativeHours }], balanceHours }'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  userId:
+                    type: string
+                  userName:
+                    type: string
+                  openingHours:
+                    type: integer
+                  through:
+                    type: string
+                    format: date
+                  months:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        month:
+                          type: string
+                        workingDays:
+                          type: integer
+                        absenceDays:
+                          type: integer
+                        targetHours:
+                          type: integer
+                        actualHours:
+                          type: integer
+                        balanceHours:
+                          type: integer
+                        cumulativeHours:
+                          type: integer
+                  balanceHours:
+                    type: number
+              example:
+                userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                userName: Eva Kollegin
+                openingHours: 0
+                through: '2026-11-24'
+                months:
+                - month: 2026-01
+                  workingDays: 20
+                  absenceDays: 0
+                  targetHours: 160
+                  actualHours: 0
+                  balanceHours: -160
+                  cumulativeHours: -160
+                - month: 2026-02
+                  workingDays: 20
+                  absenceDays: 0
+                  targetHours: 160
+                  actualHours: 0
+                  balanceHours: -160
+                  cumulativeHours: -320
+                balanceHours: -1560.83
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /compliance:
+    get:
+      summary: Zeitverstöße nach Arbeitszeitgesetz
+      description: 'Prüft die Zeiten nach dem Arbeitszeitgesetz: Pause (mehr als 6 h → 30 Min., mehr als 9 h → 45 Min.; Pausen
+        ab 15 Min.), nicht über 6 h am Stück, höchstens 10 h/Tag, mindestens 11 h Ruhezeit zwischen zwei Tagen. Die Pause
+        ergibt sich aus Lücken zwischen den Einträgen eines Tages.
+
+
+        Zugriff: angemeldet (Mitarbeiter: nur eigene; Chef: alle)'
+      tags:
+      - Auswertungen & Kontrolle
+      operationId: GET__compliance
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      parameters:
+      - name: from
+        in: query
+        required: false
+        description: 'Standard: heute − 90 Tage'
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: false
+        description: 'Standard: heute'
+        schema:
+          type: string
+          format: date
+      - name: userId
+        in: query
+        required: false
+        description: nur Chef
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: '{ from, to, issues: [{ userId, userName, date, code, message, workHours }] }; code ∈ no_break, break_short,
+            long_stretch, max_hours, rest_short.'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  from:
+                    type: string
+                    format: date
+                  to:
+                    type: string
+                    format: date
+                  issues:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        userId:
+                          type: string
+                        userName:
+                          type: string
+                        date:
+                          type: string
+                          format: date
+                        code:
+                          type: string
+                        message:
+                          type: string
+                        workHours:
+                          type: number
+              example:
+                from: '2026-10-01'
+                to: '2026-11-30'
+                issues:
+                - userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                  userName: Eva Kollegin
+                  date: '2026-11-20'
+                  code: break_short
+                  message: 'Pause zu kurz: 20 statt mindestens 30 Minuten bei 7:10 h Arbeitszeit'
+                  workHours: 7.17
+        '403':
+          description: userId einer anderen Person ohne Chef-Recht
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /overview/team:
+    get:
+      summary: Teamübersicht (Chef)
+      description: 'Pro aktivem Mitarbeiter: Überstundenkonto (aktuell und letzte Monate), Urlaubskonto des laufenden Jahres,
+        Zahl ausstehender AUs und der Zeitverstöße der letzten 90 Tage. Datengrundlage der Seiten „Team“ und „Kontrolle“.
+
+
+        Zugriff: Chef'
+      tags:
+      - Auswertungen & Kontrolle
+      operationId: GET__overview_team
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      parameters:
+      - name: months
+        in: query
+        required: false
+        description: Anzahl Monate Verlauf, Standard 6
+        schema:
+          type: number
+      responses:
+        '200':
+          description: '{ year, today, users: [{ id, name, role, overtime: { balanceHours, months: [{ month, balanceHours,
+            cumulativeHours }] }, vacation: { year, entitlement, carryover, taken, pending, remaining }, sickNotesMissing,
+            issueCount, issuesByCode }] }'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  year:
+                    type: integer
+                  today:
+                    type: string
+                    format: date
+                  users:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        name:
+                          type: string
+                        role:
+                          type: string
+                        overtime:
+                          type: object
+                          properties:
+                            balanceHours:
+                              type: integer
+                            months:
+                              type: array
+                              items:
+                                type: object
+                                properties:
+                                  month:
+                                    type: string
+                                  balanceHours:
+                                    type: integer
+                                  cumulativeHours:
+                                    type: integer
+                        vacation:
+                          type: object
+                          properties:
+                            year:
+                              type: integer
+                            entitlement:
+                              type: integer
+                            carryover:
+                              type: integer
+                            taken:
+                              type: integer
+                            pending:
+                              type: integer
+                            remaining:
+                              type: integer
+                        sickNotesMissing:
+                          type: integer
+                        issueCount:
+                          type: integer
+                        issuesByCode:
+                          type: object
+                          properties: {}
+              example:
+                year: 2026
+                today: '2026-11-24'
+                users:
+                - id: dac06734-58d4-452a-afde-e59a9c9e0bed
+                  name: Administrator
+                  role: chef
+                  overtime:
+                    balanceHours: -8
+                    months:
+                    - month: 2026-11
+                      balanceHours: -8
+                      cumulativeHours: -8
+                  vacation:
+                    year: 2026
+                    entitlement: 30
+                    carryover: 0
+                    taken: 0
+                    pending: 0
+                    remaining: 30
+                  sickNotesMissing: 0
+                  issueCount: 0
+                  issuesByCode: {}
+                - id: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                  name: Eva Kollegin
+                  role: ma
+                  overtime:
+                    balanceHours: -1560.83
+                    months:
+                    - month: 2026-09
+                      balanceHours: -140.8
+                      cumulativeHours: -1358.4
+                    - month: 2026-10
+                      balanceHours: -140.8
+                      cumulativeHours: -1499.2
+                  vacation:
+                    year: 2026
+                    entitlement: 30
+                    carryover: 3
+                    taken: 5
+                    pending: 0
+                    remaining: 28
+                  sickNotesMissing: 0
+                  issueCount: 1
+                  issuesByCode:
+                    break_short: 1
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /users:
+    get:
+      summary: Benutzer auflisten
+      description: 'Chef: alle Benutzer mit vollen Stammdaten. **Mitarbeiter** bekommen von Kollegen nur id, name, active
+        (für den Teamkalender), von sich selbst die vollen Daten. state ist das **eigene** Bundesland (null = wie die Firma),
+        effectiveState das tatsächlich geltende. weeklyHours/monthlyHours: aktuelle Sollzeit (genau eines von beiden gesetzt).
+
+
+        Zugriff: angemeldet'
+      tags:
+      - Benutzer, Sollzeit & Urlaubsanspruch
+      operationId: GET__users
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Array { id, email, name, role, state, effectiveState, employmentStart, openingOvertimeHours, active,
+            weeklyHours, monthlyHours }
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                    name:
+                      type: string
+                    active:
+                      type: boolean
+              example:
+              - id: dac06734-58d4-452a-afde-e59a9c9e0bed
+                name: Administrator
+                active: true
+              - id: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                email: eva@example.com
+                name: Eva Kollegin
+                role: ma
+                state: null
+                employmentStart: '2026-01-05'
+                openingOvertimeHours: 0
+                active: true
+                effectiveState: NW
+                weeklyHours: 32
+                monthlyHours: null
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      summary: Mitarbeiter anlegen (Chef)
+      description: 'Legt einen Benutzer an inkl. erster Sollzeit (gültig ab Eintritt) und Urlaubsanspruch für das laufende
+        Jahr.
+
+
+        Zugriff: Chef'
+      tags:
+      - Benutzer, Sollzeit & Urlaubsanspruch
+      operationId: POST__users
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                  description: eindeutig
+                name:
+                  type: string
+                role:
+                  type: string
+                state:
+                  type: string
+                  description: '`null` = wie die Firma'
+                employmentStart:
+                  type: string
+                  format: date
+                  description: Start des Überstundenkontos
+                password:
+                  type: string
+                  description: Start-Passwort
+                weeklyHours:
+                  type: number
+                  description: 'Wochenstunden (Standard 40) – oder:'
+                monthlyHours:
+                  type: number
+                  description: Monatsstunden (Monatskontingent); nicht beides
+                vacationDays:
+                  type: number
+                  description: Urlaubstage laufendes Jahr, Standard 30
+                openingOvertimeHours:
+                  type: number
+                  description: Anfangssaldo, Standard 0
+                active:
+                  type: boolean
+                  description: Standard true
+              required:
+              - email
+              - name
+              - role
+              - state
+              - employmentStart
+              - password
+            example:
+              email: eva@example.com
+              name: Eva Kollegin
+              role: ma
+              state: null
+              employmentStart: '2026-01-05'
+              weeklyHours: 40
+              password: passwort-12345
+      responses:
+        '201':
+          description: '201: der Benutzer.'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  email:
+                    type: string
+                  name:
+                    type: string
+                  role:
+                    type: string
+                  state:
+                    nullable: true
+                    type: string
+                    description: kann null sein
+                  employmentStart:
+                    type: string
+                    format: date
+                  openingOvertimeHours:
+                    type: integer
+                  active:
+                    type: boolean
+                  effectiveState:
+                    type: string
+                  weeklyHours:
+                    type: integer
+                  monthlyHours:
+                    nullable: true
+                    type: string
+                    description: kann null sein
+              example:
+                id: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                email: eva@example.com
+                name: Eva Kollegin
+                role: ma
+                state: null
+                employmentStart: '2026-01-05'
+                openingOvertimeHours: 0
+                active: true
+                effectiveState: NW
+                weeklyHours: 40
+                monthlyHours: null
+        '400':
+          description: Validierung
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: E-Mail bereits vergeben
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /users/{id}:
+    patch:
+      summary: Mitarbeiter ändern – alles in einem Aufruf (Chef)
+      description: 'Ändert Stammdaten und optional **den kompletten Sollzeit-Verlauf** (schedules ersetzt die Liste) sowie
+        Urlaubsansprüche je Jahr (entitlements) – alles in **einer Transaktion** (ganz oder gar nicht). Man kann sich nicht
+        selbst deaktivieren oder herabstufen. Ein neues Passwort beendet die Sitzungen der Person.
+
+
+        Zugriff: Chef'
+      tags:
+      - Benutzer, Sollzeit & Urlaubsanspruch
+      operationId: PATCH__users__id
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: ''
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                  description: alle optional
+                name:
+                  type: string
+                  description: alle optional
+                role:
+                  type: string
+                  description: alle optional
+                state:
+                  type: string
+                  description: alle optional
+                employmentStart:
+                  type: string
+                  description: alle optional
+                openingOvertimeHours:
+                  type: string
+                  description: alle optional
+                active:
+                  type: string
+                  description: alle optional
+                password:
+                  type: string
+                  description: neues Passwort
+                schedules:
+                  type: string
+                  description: vollständiger Verlauf, min. 1 Eintrag, jedes Datum einmal
+                entitlements:
+                  type: string
+                  description: Ansprüche je Jahr (aktualisieren/ergänzen)
+            example:
+              name: Lisa Süd
+              state: null
+              schedules:
+              - validFrom: '2026-01-05'
+                weeklyHours: 30
+              entitlements:
+              - year: 2026
+                days: 28
+                carryover: 0
+      responses:
+        '200':
+          description: Der Benutzer.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  email:
+                    type: string
+                  name:
+                    type: string
+                  role:
+                    type: string
+                  state:
+                    nullable: true
+                    type: string
+                    description: kann null sein
+                  employmentStart:
+                    type: string
+                    format: date
+                  openingOvertimeHours:
+                    type: integer
+                  active:
+                    type: boolean
+                  effectiveState:
+                    type: string
+                  weeklyHours:
+                    type: integer
+                  monthlyHours:
+                    nullable: true
+                    type: string
+                    description: kann null sein
+              example:
+                id: e6fdbccc-544f-4bb3-bd74-30defaaaff3b
+                email: lisa@example.com
+                name: Lisa Süd
+                role: ma
+                state: null
+                employmentStart: '2026-01-05'
+                openingOvertimeHours: 0
+                active: true
+                effectiveState: NW
+                weeklyHours: 30
+                monthlyHours: null
+        '400':
+          description: Validierung / Selbstschutz
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: nicht gefunden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: E-Mail vergeben
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /users/{id}/schedules:
+    get:
+      summary: Sollzeit-Verlauf
+      description: 'Sollzeit mit Gültigkeitsbeginn, aufsteigend. Pro Eintrag genau eines von weeklyHours/monthlyHours.
+
+
+        Zugriff: angemeldet (eigene; Chef alle)'
+      tags:
+      - Benutzer, Sollzeit & Urlaubsanspruch
+      operationId: GET__users__id__schedules
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: ''
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Array { userId, validFrom, weeklyHours, monthlyHours }
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    userId:
+                      type: string
+                    validFrom:
+                      type: string
+                      format: date
+                    weeklyHours:
+                      type: integer
+                    monthlyHours:
+                      nullable: true
+                      type: string
+                      description: kann null sein
+              example:
+              - userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                validFrom: '2026-01-05'
+                weeklyHours: 40
+                monthlyHours: null
+              - userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                validFrom: '2026-07-01'
+                weeklyHours: 32
+                monthlyHours: null
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /users/{id}/schedules/{validFrom}:
+    put:
+      summary: Sollzeit setzen (Chef)
+      description: 'Legt die Sollzeit ab einem Datum an oder ersetzt sie (einzeln; in der Oberfläche wird meist PATCH /users/{id}
+        genutzt).
+
+
+        Zugriff: Chef'
+      tags:
+      - Benutzer, Sollzeit & Urlaubsanspruch
+      operationId: PUT__users__id__schedules__validFrom
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: ''
+        schema:
+          type: string
+          format: uuid
+      - name: validFrom
+        in: path
+        required: true
+        description: ''
+        schema:
+          type: string
+          format: date
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                weeklyHours:
+                  type: number
+                  description: oder
+                monthlyHours:
+                  type: number
+                  description: genau eines von beiden
+            example:
+              weeklyHours: 32
+      responses:
+        '200':
+          description: Der Eintrag.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  userId:
+                    type: string
+                  validFrom:
+                    type: string
+                    format: date
+                  weeklyHours:
+                    type: integer
+                  monthlyHours:
+                    nullable: true
+                    type: string
+                    description: kann null sein
+              example:
+                userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                validFrom: '2026-07-01'
+                weeklyHours: 32
+                monthlyHours: null
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /users/{id}/entitlements:
+    get:
+      summary: Urlaubsansprüche je Jahr
+      description: 'Ansprüche und Übertrag je Jahr.
+
+
+        Zugriff: angemeldet (eigene; Chef alle)'
+      tags:
+      - Benutzer, Sollzeit & Urlaubsanspruch
+      operationId: GET__users__id__entitlements
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: ''
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Array { userId, year, days, carryover }
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    userId:
+                      type: string
+                    year:
+                      type: integer
+                    days:
+                      type: integer
+                    carryover:
+                      type: integer
+              example:
+              - userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                year: 2026
+                days: 30
+                carryover: 3
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /users/{id}/entitlements/{year}:
+    put:
+      summary: Urlaubsanspruch setzen (Chef)
+      description: 'Setzt Anspruch und Übertrag eines Jahres.
+
+
+        Zugriff: Chef'
+      tags:
+      - Benutzer, Sollzeit & Urlaubsanspruch
+      operationId: PUT__users__id__entitlements__year
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: ''
+        schema:
+          type: string
+          format: uuid
+      - name: year
+        in: path
+        required: true
+        description: ''
+        schema:
+          type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                days:
+                  type: number
+                  description: Urlaubstage
+                carryover:
+                  type: number
+                  description: Übertrag aus dem Vorjahr, Standard 0
+              required:
+              - days
+            example:
+              days: 30
+              carryover: 3
+      responses:
+        '200':
+          description: Der Eintrag.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  userId:
+                    type: string
+                  year:
+                    type: integer
+                  days:
+                    type: integer
+                  carryover:
+                    type: integer
+              example:
+                userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                year: 2026
+                days: 30
+                carryover: 3
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /projects:
+    get:
+      summary: Projekte
+      description: 'Alle Projekte (aktiv und archiviert). Projekte sind **optional** – Zeiten können ohne Projekt erfasst
+        werden. Für die Auswahl beim Erfassen nur active: true anbieten. entryCount = Zahl gebuchter Zeiten.
+
+
+        Zugriff: angemeldet'
+      tags:
+      - Projekte, Feiertage & Einstellungen
+      operationId: GET__projects
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Array { id, name, active, entryCount }
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                    name:
+                      type: string
+                    active:
+                      type: boolean
+                    entryCount:
+                      type: integer
+              example:
+              - id: 1b23b4da-5935-4548-9565-e0ea1d8060ca
+                name: Jahresabschluss
+                active: true
+                entryCount: 6
+              - id: edc4dbc4-142b-4acc-badf-df14ec903216
+                name: Lohnbuchhaltung
+                active: true
+                entryCount: 4
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      summary: Projekt anlegen (Chef)
+      description: 'Name eindeutig (Groß-/Kleinschreibung egal).
+
+
+        Zugriff: Chef'
+      tags:
+      - Projekte, Feiertage & Einstellungen
+      operationId: POST__projects
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+              required:
+              - name
+            example:
+              name: Jahresabschluss
+      responses:
+        '201':
+          description: '201: das Projekt.'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  name:
+                    type: string
+                  active:
+                    type: boolean
+                  createdAt:
+                    type: string
+                    format: date-time
+              example:
+                id: 1b23b4da-5935-4548-9565-e0ea1d8060ca
+                name: Jahresabschluss
+                active: true
+                createdAt: '2026-11-24T18:19:28.483Z'
+        '409':
+          description: Name vergeben
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    put:
+      summary: Mehrere Projekte in einem Schritt ändern (Chef)
+      description: 'Ganz oder gar nicht (eine Transaktion) – für „ein Speichern“.
+
+
+        Zugriff: Chef'
+      tags:
+      - Projekte, Feiertage & Einstellungen
+      operationId: PUT__projects
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                changes:
+                  type: string
+                  description: min. 1 Eintrag
+              required:
+              - changes
+            example:
+              changes:
+              - id: edc4dbc4-142b-4acc-badf-df14ec903216
+                name: Lohn & Gehalt
+                active: true
+      responses:
+        '200':
+          description: '{ ok, changed }'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  changed:
+                    type: integer
+              example:
+                ok: true
+                changed: 1
+        '409':
+          description: doppelter Name
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /projects/{id}:
+    patch:
+      summary: Projekt ändern/archivieren (Chef)
+      description: 'Umbenennen oder archivieren (active: false).
+
+
+        Zugriff: Chef'
+      tags:
+      - Projekte, Feiertage & Einstellungen
+      operationId: PATCH__projects__id
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: ''
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                active:
+                  type: boolean
+            example:
+              active: false
+      responses:
+        '200':
+          description: Das Projekt.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  name:
+                    type: string
+                  active:
+                    type: boolean
+                  createdAt:
+                    type: string
+                    format: date-time
+              example:
+                id: edc4dbc4-142b-4acc-badf-df14ec903216
+                name: Lohnbuchhaltung
+                active: false
+                createdAt: '2026-11-24T18:19:28.494Z'
+        '404':
+          description: nicht gefunden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Name vergeben
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      summary: Projekt löschen (Chef)
+      description: 'Löscht das Projekt endgültig. Bereits gebuchte Zeiten bleiben erhalten, verlieren die Zuordnung, behalten
+        den Namen in deletedProjectName und erscheinen in Berichten als „Name (gelöscht)“.
+
+
+        Zugriff: Chef'
+      tags:
+      - Projekte, Feiertage & Einstellungen
+      operationId: DELETE__projects__id
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: ''
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: '{ ok, entries } (Zahl betroffener Zeiten)'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  entries:
+                    type: integer
+              example:
+                ok: true
+                entries: 0
+        '404':
+          description: nicht gefunden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /states:
+    get:
+      summary: Bundesländer
+      description: 'Die 16 Bundesländer mit Kürzel (BW, BY, BE, BB, HB, HH, HE, MV, NI, NW, RP, SL, SN, ST, SH, TH).
+
+
+        Zugriff: angemeldet'
+      tags:
+      - Projekte, Feiertage & Einstellungen
+      operationId: GET__states
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Array { code, name }
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    code:
+                      type: string
+                    name:
+                      type: string
+              example:
+              - code: BW
+                name: Baden-Württemberg
+              - code: BY
+                name: Bayern
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /holidays:
+    get:
+      summary: Feiertage
+      description: 'Gesetzliche Feiertage eines Jahres für ein Bundesland (berechnet, ohne externe Quelle) plus betriebliche
+        freie Tage (Brückentage, Betriebsferien). Ohne state gilt das wirksame Bundesland des Benutzers. Betriebliche Tage
+        haben kind: "company" und eine id.
+
+
+        Zugriff: angemeldet'
+      tags:
+      - Projekte, Feiertage & Einstellungen
+      operationId: GET__holidays
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      parameters:
+      - name: year
+        in: query
+        required: true
+        description: ''
+        schema:
+          type: number
+      - name: state
+        in: query
+        required: false
+        description: 'Standard: eigenes wirksames Bundesland'
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Array { date, name, kind ("statutory"|"company"), id? }, nach Datum sortiert.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    date:
+                      type: string
+                      format: date
+                    name:
+                      type: string
+                    kind:
+                      type: string
+              example:
+              - date: '2026-01-01'
+                name: Neujahr
+                kind: statutory
+              - date: '2026-04-03'
+                name: Karfreitag
+                kind: statutory
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /holidays/company:
+    post:
+      summary: Betrieblichen freien Tag anlegen (Chef)
+      description: 'Legt einen freien Tag für alle an (oder ändert den Namen). Die Tage bestehender Abwesenheiten werden neu
+        gerechnet.
+
+
+        Zugriff: Chef'
+      tags:
+      - Projekte, Feiertage & Einstellungen
+      operationId: POST__holidays_company
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                date:
+                  type: string
+                  format: date
+                name:
+                  type: string
+              required:
+              - date
+              - name
+            example:
+              date: '2026-12-24'
+              name: Heiligabend (Betriebsruhe)
+      responses:
+        '201':
+          description: '201: { id, date, name }'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  date:
+                    type: string
+                    format: date
+                  name:
+                    type: string
+              example:
+                id: a6440f36-614e-4804-a8a2-13ff30a803eb
+                date: '2026-12-24'
+                name: Heiligabend (Betriebsruhe)
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /holidays/company/{id}:
+    delete:
+      summary: Betrieblichen freien Tag löschen (Chef)
+      description: 'Löscht den Tag; die Tage bestehender Abwesenheiten werden neu gerechnet.
+
+
+        Zugriff: Chef'
+      tags:
+      - Projekte, Feiertage & Einstellungen
+      operationId: DELETE__holidays_company__id
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: ''
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: '{ ok: true }'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+              example:
+                ok: true
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /settings:
+    get:
+      summary: Einstellungen lesen
+      description: 'Firmenweite Einstellungen. Alle Benutzer dürfen sie lesen, weil die Oberfläche z. B. die Sperre anzeigt.
+        effectiveLockedUntil ist das Datum, bis einschließlich dessen Zeiten gesperrt sind (Maximum aus lockedUntil und der
+        Rückwirkungsgrenze pastDaysLimit); null = nichts gesperrt.
+
+
+        Zugriff: angemeldet'
+      tags:
+      - Projekte, Feiertage & Einstellungen
+      operationId: GET__settings
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: '{ id, lockedUntil, pastDaysLimit, chefBypassLock, companyName, companyState, sickNoteAfterDays, effectiveLockedUntil
+            }'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                  lockedUntil:
+                    nullable: true
+                    type: string
+                    description: kann null sein
+                  pastDaysLimit:
+                    nullable: true
+                    type: string
+                    description: kann null sein
+                  chefBypassLock:
+                    type: boolean
+                  companyName:
+                    type: string
+                  companyState:
+                    type: string
+                  sickNoteAfterDays:
+                    type: integer
+                  effectiveLockedUntil:
+                    nullable: true
+                    type: string
+                    description: kann null sein
+              example:
+                id: 1
+                lockedUntil: null
+                pastDaysLimit: null
+                chefBypassLock: false
+                companyName: Steuer-Pause
+                companyState: NW
+                sickNoteAfterDays: 3
+                effectiveLockedUntil: null
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    put:
+      summary: Einstellungen speichern (Chef)
+      description: 'Alle Felder optional (nur gesendete werden geändert). Eine Änderung von companyState rechnet die Tage
+        bestehender Abwesenheiten neu.
+
+
+        Zugriff: Chef'
+      tags:
+      - Projekte, Feiertage & Einstellungen
+      operationId: PUT__settings
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                companyName:
+                  type: string
+                  description: Firmenname
+                companyState:
+                  type: string
+                  description: Bundesland der Firma = Standard für die Feiertage aller Mitarbeiter ohne eigenes
+                lockedUntil:
+                  type: string
+                  format: date
+                  description: Zeiten bis einschließlich diesem Tag sperren
+                pastDaysLimit:
+                  type: number
+                  description: nur die letzten N Tage dürfen bearbeitet werden; `null` = unbegrenzt
+                chefBypassLock:
+                  type: boolean
+                  description: Chef darf trotz Sperre bearbeiten
+                sickNoteAfterDays:
+                  type: number
+                  description: AU nötig, wenn die Krankheit länger als so viele Kalendertage dauert; `null` = nie
+            example:
+              companyName: Pause Steuerberatungsgesellschaft mbH
+              companyState: BE
+              pastDaysLimit: 7
+              lockedUntil: null
+              chefBypassLock: false
+              sickNoteAfterDays: 3
+      responses:
+        '200':
+          description: Die Einstellungen (wie GET).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                  lockedUntil:
+                    nullable: true
+                    type: string
+                    description: kann null sein
+                  pastDaysLimit:
+                    type: integer
+                  chefBypassLock:
+                    type: boolean
+                  companyName:
+                    type: string
+                  companyState:
+                    type: string
+                  sickNoteAfterDays:
+                    type: integer
+                  effectiveLockedUntil:
+                    type: string
+                    format: date
+              example:
+                id: 1
+                lockedUntil: null
+                pastDaysLimit: 7
+                chefBypassLock: false
+                companyName: Pause Steuerberatungsgesellschaft mbH
+                companyState: BE
+                sickNoteAfterDays: 3
+                effectiveLockedUntil: '2026-11-16'
+        '403':
+          description: kein Chef
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /integrations/m365:
+    get:
+      summary: 'Office-365-Anbindung: Status (Chef)'
+      description: 'Status der optionalen Kalender-Anbindung (Microsoft Graph). Das Client-Secret wird nie ausgeliefert (hasSecret).
+        Genehmigte Abwesenheiten erscheinen als ganztägige Termine in einem gemeinsamen Kalender („Name – Urlaub“, sonst „Name
+        – abwesend“).
+
+
+        Zugriff: Chef'
+      tags:
+      - Projekte, Feiertage & Einstellungen
+      operationId: GET__integrations_m365
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: '{ enabled, tenantId, clientId, hasSecret, mailbox, lastSyncAt, lastError, eventCount }'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  enabled:
+                    type: boolean
+                  tenantId:
+                    type: string
+                  clientId:
+                    type: string
+                  hasSecret:
+                    type: boolean
+                  mailbox:
+                    type: string
+                  lastSyncAt:
+                    nullable: true
+                    type: string
+                    description: kann null sein
+                  lastError:
+                    nullable: true
+                    type: string
+                    description: kann null sein
+                  eventCount:
+                    type: integer
+              example:
+                enabled: false
+                tenantId: ''
+                clientId: ''
+                hasSecret: false
+                mailbox: ''
+                lastSyncAt: null
+                lastError: null
+                eventCount: 0
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    put:
+      summary: Office-365-Anbindung speichern (Chef)
+      description: 'Speichert die Zugangsdaten (Secret verschlüsselt, AES-256-GCM). Leeres/fehlendes clientSecret behält das
+        vorhandene.
+
+
+        Zugriff: Chef'
+      tags:
+      - Projekte, Feiertage & Einstellungen
+      operationId: PUT__integrations_m365
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled:
+                  type: boolean
+                tenantId:
+                  type: string
+                  description: Verzeichnis-ID
+                clientId:
+                  type: string
+                  description: Anwendungs-ID
+                clientSecret:
+                  type: string
+                  description: nur bei Änderung
+                mailbox:
+                  type: string
+                  description: Postfach des Shared-Kalenders
+              required:
+              - enabled
+              - tenantId
+              - clientId
+              - mailbox
+      responses:
+        '200':
+          description: Status (wie GET).
+        '400':
+          description: Pflichtfelder fehlen
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /integrations/m365/test:
+    post:
+      summary: Office-365-Verbindung testen (Chef)
+      description: 'Prüft Anmeldung und Zugriff auf den Kalender.
+
+
+        Zugriff: Chef'
+      tags:
+      - Projekte, Feiertage & Einstellungen
+      operationId: POST__integrations_m365_test
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: '{ ok, message?, calendarName? }'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  message:
+                    type: string
+              example:
+                ok: false
+                message: Bitte zuerst alle Felder ausfüllen, die Anbindung aktivieren und speichern.
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /integrations/m365/sync:
+    post:
+      summary: Office-365-Abgleich starten (Chef)
+      description: 'Gleicht alle Abwesenheiten mit dem Kalender ab (läuft zusätzlich stündlich automatisch).
+
+
+        Zugriff: Chef'
+      tags:
+      - Projekte, Feiertage & Einstellungen
+      operationId: POST__integrations_m365_sync
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: '{ created, updated, deleted, unchanged, failed, error, status }'
+        '400':
+          description: Anbindung nicht aktiv
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
