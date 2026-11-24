@@ -1,0 +1,43 @@
+# Produktion (z. B. Coolify → "Docker Compose"): App + PostgreSQL in einem Stack.
+# Pflicht-Variablen (in Coolify unter "Environment Variables"):
+#   POSTGRES_PASSWORD   – nur Buchstaben/Ziffern (kommt in eine URL), z. B.  openssl rand -hex 24
+#   SECRETS_KEY         – verschlüsselt das Office-365-Secret, z. B.  openssl rand -base64 48
+#   ADMIN_PASSWORD      – Start-Passwort des ersten Admins (danach in der App ändern)
+# Optional: ADMIN_EMAIL, ADMIN_STATE (Bundesland der Firma, z. B. NW), APP_TIMEZONE
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://zeit:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt}@db:5432/zeit
+      SECRETS_KEY: ${SECRETS_KEY:?SECRETS_KEY fehlt}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD fehlt}
+      ADMIN_STATE: ${ADMIN_STATE:-NW}
+      APP_TIMEZONE: ${APP_TIMEZONE:-Europe/Berlin}
+    expose:
+      - "3000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: zeit
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt}
+      POSTGRES_DB: zeit
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U zeit -d zeit"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:

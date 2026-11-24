@@ -81,3 +81,23 @@ Migrationen werden beim Start automatisch ausgeführt; nach Schema-Änderungen `
 - Jeder Chef genehmigt alle Anträge (bewusst keine Teams); ein Chef darf auch eigene Anträge genehmigen.
 - Das Überstundenkonto zählt den laufenden Monat nur bis heute; Zeiten vor dem Eintrittsdatum zählen nicht.
 - Kein E-Mail-Versand, kein Passwort-Reset per Mail (der Chef setzt Passwörter zurück).
+
+## Betrieb mit Docker / Coolify
+
+Der Container enthält Frontend und Server (ein Prozess, Port 3000). Beim Start laufen die Datenbank-Migrationen automatisch, und beim allerersten Start wird der Admin angelegt.
+
+**Variante A – Docker Compose (einfachste, App + PostgreSQL in einem Stack)**
+1. In Coolify: *New Resource → Docker Compose*, GitHub-Repo wählen, Branch angeben, **Base Directory `/app`**, Compose-Datei **`/docker-compose.prod.yml`**.
+2. Unter *Environment Variables* setzen: `POSTGRES_PASSWORD` (nur Buchstaben/Ziffern, `openssl rand -hex 24`), `SECRETS_KEY` (`openssl rand -base64 48`), `ADMIN_PASSWORD` (Start-Passwort). Optional: `ADMIN_EMAIL`, `ADMIN_STATE` (Bundesland der Firma, z. B. `NW`), `APP_TIMEZONE`.
+3. Beim Service `app` die **Domain** eintragen (z. B. `https://zeit.example.de:3000` – der Port gibt den Container-Port an). HTTPS holt Coolify automatisch.
+4. Deploy. Anmelden mit `ADMIN_EMAIL` / `ADMIN_PASSWORD`, dann das Passwort in der App ändern.
+
+**Variante B – nur die App (Dockerfile) + Coolify-PostgreSQL**
+Neue Ressource *Dockerfile*, Base Directory `/app`, Port `3000`; eine PostgreSQL-Datenbank in Coolify anlegen und deren interne URL als `DATABASE_URL` setzen; dazu `SECRETS_KEY`, `ADMIN_PASSWORD`.
+
+**Wichtig**
+- Die Daten liegen in der PostgreSQL (Volume `pgdata`). Aktiviere in Coolify die automatischen **Backups** der Datenbank.
+- Ohne `DATABASE_URL` läuft eine eingebettete Datenbank unter `/data/pglite` – dann ein Volume auf `/data` legen (nur für kleine Tests empfohlen).
+- Das Login-Cookie ist in Produktion „secure“: die App muss über **HTTPS** erreichbar sein (Coolify erledigt das mit der Domain).
+- `SECRETS_KEY` nach dem ersten Start nicht mehr ändern, sonst lässt sich das gespeicherte Office-365-Secret nicht mehr entschlüsseln.
+- Updates: neuen Stand pushen, in Coolify *Redeploy* – Migrationen laufen beim Start.
