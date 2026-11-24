@@ -126,9 +126,9 @@ paths:
               example:
                 token: …
                 tokenType: Bearer
-                expiresAt: '2026-12-24T18:19:28.321Z'
+                expiresAt: '2026-12-24T18:43:35.685Z'
                 user:
-                  id: dac06734-58d4-452a-afde-e59a9c9e0bed
+                  id: ac84cd14-b880-4742-8ec9-c84833fc0612
                   name: Administrator
                   email: admin@example.com
                   role: chef
@@ -228,7 +228,7 @@ paths:
                   theme:
                     type: string
               example:
-                id: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                id: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
                 email: eva@example.com
                 name: Eva Kollegin
                 role: ma
@@ -311,11 +311,11 @@ paths:
                     current:
                       type: boolean
               example:
-              - id: 72e37aca1a079e6678b0ed1b70e06a6e014f973b2fc31720932398b984a53d58
+              - id: 1c8936a6e4d48d6787e3a90ed0f6105f0a932b6b416c9df748a924a51cd66170
                 kind: app
                 label: iPhone von Eva
-                createdAt: '2026-11-24T18:19:28.517Z'
-                expiresAt: '2026-12-24T18:19:28.517Z'
+                createdAt: '2026-11-24T18:43:35.975Z'
+                expiresAt: '2026-12-24T18:43:35.975Z'
                 current: true
         '401':
           description: nicht angemeldet / Token ungültig
@@ -572,32 +572,32 @@ paths:
                     locked:
                       type: boolean
               example:
-              - id: 3cf14fff-5b63-4492-92ae-76fd9567c4fe
-                userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+              - id: 2c1f2a41-9b9d-4897-9aac-080ba2a1a630
+                userId: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
                 userName: Eva Kollegin
-                projectId: 1b23b4da-5935-4548-9565-e0ea1d8060ca
+                projectId: 5de1acc3-d99d-4f32-a186-e77316921de3
                 projectName: Jahresabschluss
                 deletedProjectName: null
                 description: Bilanz Mandant Meier
                 startedAt: '2026-11-23T12:30:00.000Z'
                 endedAt: '2026-11-23T16:30:00.000Z'
-                createdAt: '2026-11-24T18:19:28.530Z'
+                createdAt: '2026-11-24T18:43:35.992Z'
                 createdByName: Eva Kollegin
-                updatedAt: '2026-11-24T18:19:28.530Z'
+                updatedAt: '2026-11-24T18:43:35.992Z'
                 updatedByName: Eva Kollegin
                 locked: false
-              - id: 81832d4f-bd35-4685-aeac-96d244d45079
-                userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+              - id: 308032f3-a999-4aeb-a8f4-80a6d1e4b42c
+                userId: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
                 userName: Eva Kollegin
-                projectId: 1b23b4da-5935-4548-9565-e0ea1d8060ca
+                projectId: 5de1acc3-d99d-4f32-a186-e77316921de3
                 projectName: Jahresabschluss
                 deletedProjectName: null
                 description: Bilanz Mandant Meier
                 startedAt: '2026-11-23T08:00:00.000Z'
                 endedAt: '2026-11-23T12:00:00.000Z'
-                createdAt: '2026-11-24T18:19:28.530Z'
+                createdAt: '2026-11-24T18:43:35.992Z'
                 createdByName: Eva Kollegin
-                updatedAt: '2026-11-24T18:19:28.530Z'
+                updatedAt: '2026-11-24T18:43:35.992Z'
                 updatedByName: Eva Kollegin
                 locked: false
         '403':
@@ -663,7 +663,7 @@ paths:
               - startedAt
               - endedAt
             example:
-              projectId: 1b23b4da-5935-4548-9565-e0ea1d8060ca
+              projectId: 5de1acc3-d99d-4f32-a186-e77316921de3
               description: Bilanz Mandant Meier
               startedAt: '2026-11-23T08:00:00.000Z'
               endedAt: '2026-11-23T16:30:00.000Z'
@@ -743,40 +743,40 @@ paths:
                     type: array
                     items: {}
               example:
-                id: 81832d4f-bd35-4685-aeac-96d244d45079
-                userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
-                projectId: 1b23b4da-5935-4548-9565-e0ea1d8060ca
+                id: 308032f3-a999-4aeb-a8f4-80a6d1e4b42c
+                userId: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
+                projectId: 5de1acc3-d99d-4f32-a186-e77316921de3
                 deletedProjectName: null
                 description: Bilanz Mandant Meier
                 startedAt: '2026-11-23T08:00:00.000Z'
                 endedAt: '2026-11-23T12:00:00.000Z'
-                createdAt: '2026-11-24T18:19:28.530Z'
-                createdBy: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
-                updatedAt: '2026-11-24T18:19:28.530Z'
-                updatedBy: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                createdAt: '2026-11-24T18:43:35.992Z'
+                createdBy: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
+                updatedAt: '2026-11-24T18:43:35.992Z'
+                updatedBy: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
                 parts:
-                - id: 81832d4f-bd35-4685-aeac-96d244d45079
-                  userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
-                  projectId: 1b23b4da-5935-4548-9565-e0ea1d8060ca
+                - id: 308032f3-a999-4aeb-a8f4-80a6d1e4b42c
+                  userId: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
+                  projectId: 5de1acc3-d99d-4f32-a186-e77316921de3
                   deletedProjectName: null
                   description: Bilanz Mandant Meier
                   startedAt: '2026-11-23T08:00:00.000Z'
                   endedAt: '2026-11-23T12:00:00.000Z'
-                  createdAt: '2026-11-24T18:19:28.530Z'
-                  createdBy: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
-                  updatedAt: '2026-11-24T18:19:28.530Z'
-                  updatedBy: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
-                - id: 3cf14fff-5b63-4492-92ae-76fd9567c4fe
-                  userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
-                  projectId: 1b23b4da-5935-4548-9565-e0ea1d8060ca
+                  createdAt: '2026-11-24T18:43:35.992Z'
+                  createdBy: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
+                  updatedAt: '2026-11-24T18:43:35.992Z'
+                  updatedBy: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
+                - id: 2c1f2a41-9b9d-4897-9aac-080ba2a1a630
+                  userId: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
+                  projectId: 5de1acc3-d99d-4f32-a186-e77316921de3
                   deletedProjectName: null
                   description: Bilanz Mandant Meier
                   startedAt: '2026-11-23T12:30:00.000Z'
                   endedAt: '2026-11-23T16:30:00.000Z'
-                  createdAt: '2026-11-24T18:19:28.530Z'
-                  createdBy: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
-                  updatedAt: '2026-11-24T18:19:28.530Z'
-                  updatedBy: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                  createdAt: '2026-11-24T18:43:35.992Z'
+                  createdBy: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
+                  updatedAt: '2026-11-24T18:43:35.992Z'
+                  updatedBy: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
                 warnings: []
         '400':
           description: Pause liegt nicht zwischen Beginn und Ende / Validierung
@@ -933,29 +933,29 @@ paths:
                     type: array
                     items: {}
               example:
-                id: 81832d4f-bd35-4685-aeac-96d244d45079
-                userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
-                projectId: 1b23b4da-5935-4548-9565-e0ea1d8060ca
+                id: 308032f3-a999-4aeb-a8f4-80a6d1e4b42c
+                userId: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
+                projectId: 5de1acc3-d99d-4f32-a186-e77316921de3
                 deletedProjectName: null
                 description: Bilanz Mandant Meier – geändert
                 startedAt: '2026-11-23T08:00:00.000Z'
                 endedAt: '2026-11-23T12:00:00.000Z'
-                createdAt: '2026-11-24T18:19:28.530Z'
-                createdBy: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
-                updatedAt: '2026-11-24T18:19:28.602Z'
-                updatedBy: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                createdAt: '2026-11-24T18:43:35.992Z'
+                createdBy: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
+                updatedAt: '2026-11-24T18:43:36.079Z'
+                updatedBy: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
                 parts:
-                - id: 81832d4f-bd35-4685-aeac-96d244d45079
-                  userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
-                  projectId: 1b23b4da-5935-4548-9565-e0ea1d8060ca
+                - id: 308032f3-a999-4aeb-a8f4-80a6d1e4b42c
+                  userId: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
+                  projectId: 5de1acc3-d99d-4f32-a186-e77316921de3
                   deletedProjectName: null
                   description: Bilanz Mandant Meier – geändert
                   startedAt: '2026-11-23T08:00:00.000Z'
                   endedAt: '2026-11-23T12:00:00.000Z'
-                  createdAt: '2026-11-24T18:19:28.530Z'
-                  createdBy: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
-                  updatedAt: '2026-11-24T18:19:28.602Z'
-                  updatedBy: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                  createdAt: '2026-11-24T18:43:35.992Z'
+                  createdBy: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
+                  updatedAt: '2026-11-24T18:43:36.079Z'
+                  updatedBy: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
                 warnings: []
         '404':
           description: nicht gefunden
@@ -1136,8 +1136,8 @@ paths:
                       type: string
                       description: kann null sein
               example:
-              - id: cd1a51ce-5acf-4859-9b94-cb28bd9cd79e
-                userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+              - id: af772eee-7021-4506-9bbb-0177047f2717
+                userId: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
                 userName: Eva Kollegin
                 type: vacation
                 startDate: '2026-12-14'
@@ -1148,10 +1148,10 @@ paths:
                 note: Weihnachtsurlaub
                 decidedAt: null
                 decisionNote: null
-                createdAt: '2026-11-24T18:19:28.633Z'
+                createdAt: '2026-11-24T18:43:36.108Z'
                 sickNote: null
-              - id: 4b70e9cf-94be-49a5-bbff-0611d870b7c4
-                userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+              - id: eee639ff-e227-41ea-8e88-6acea5ea2c09
+                userId: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
                 userName: Eva Kollegin
                 type: other
                 startDate: '2026-12-10'
@@ -1162,7 +1162,7 @@ paths:
                 note: Umzug
                 decidedAt: null
                 decisionNote: null
-                createdAt: '2026-11-24T18:19:28.646Z'
+                createdAt: '2026-11-24T18:43:36.121Z'
                 sickNote: null
         '401':
           description: nicht angemeldet / Token ungültig
@@ -1173,12 +1173,13 @@ paths:
     post:
       summary: Abwesenheit beantragen / eintragen
       description: 'Legt eine Abwesenheit an. **Urlaub** von Mitarbeitern wird pending (muss genehmigt werden), **Krankmeldungen**
-        und **Einträge des Chefs für andere** sind sofort approved. days wird serverseitig gerechnet (Mo–Fr ohne gesetzliche
-        Feiertage des Bundeslandes und betriebliche freie Tage). Regeln: nicht über den Jahreswechsel; kein Überschneiden
-        mit anderen Anträgen; Urlaub nur im Rahmen des Kontingents (für den Chef bei Einträgen für andere nur ein Hinweis);
-        „Sonstiges“ braucht eine Begründung (note, min. 3 Zeichen); halber Tag nur bei eintägigen Anträgen. **Krank während
-        Urlaub:** Die Krankheitstage werden aus geplantem Urlaub/Sonstigem herausgenommen (Urlaub wird gekürzt, geteilt oder
-        storniert, die Tage werden gutgeschrieben) – das steht in adjusted.
+        und **Einträge des Chefs für andere** sind sofort approved. days wird serverseitig gerechnet: nur die **Arbeitstage
+        der Person** (bei Teilzeit z. B. nur Di–Fr; Standard Mo–Fr) ohne gesetzliche Feiertage des Bundeslandes und betriebliche
+        freie Tage. Regeln: nicht über den Jahreswechsel; kein Überschneiden mit anderen Anträgen; Urlaub nur im Rahmen des
+        Kontingents (für den Chef bei Einträgen für andere nur ein Hinweis); „Sonstiges“ braucht eine Begründung (note, min.
+        3 Zeichen); halber Tag nur bei eintägigen Anträgen. **Krank während Urlaub:** Die Krankheitstage werden aus geplantem
+        Urlaub/Sonstigem herausgenommen (Urlaub wird gekürzt, geteilt oder storniert, die Tage werden gutgeschrieben) – das
+        steht in adjusted.
 
 
         Zugriff: angemeldet (Chef: auch für andere)'
@@ -1219,10 +1220,10 @@ paths:
               - startDate
               - endDate
             example:
+              userId: dec171f8-b6ee-4543-a8f7-bf44c22239bf
               type: vacation
-              startDate: '2026-12-14'
-              endDate: '2026-12-18'
-              note: Weihnachtsurlaub
+              startDate: '2026-12-07'
+              endDate: '2026-12-23'
       responses:
         '201':
           description: '201: die Abwesenheit (Felder wie in der Liste, plus decidedBy, …) und adjusted (Array von { id, type,
@@ -1251,15 +1252,14 @@ paths:
                   status:
                     type: string
                   note:
+                    nullable: true
                     type: string
+                    description: kann null sein
                   decidedBy:
-                    nullable: true
                     type: string
-                    description: kann null sein
                   decidedAt:
-                    nullable: true
                     type: string
-                    description: kann null sein
+                    format: date-time
                   decisionNote:
                     nullable: true
                     type: string
@@ -1279,21 +1279,21 @@ paths:
                     type: array
                     items: {}
               example:
-                id: cd1a51ce-5acf-4859-9b94-cb28bd9cd79e
-                userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                id: 247c3015-ec19-4b79-8658-eee98394b7c9
+                userId: dec171f8-b6ee-4543-a8f7-bf44c22239bf
                 type: vacation
-                startDate: '2026-12-14'
-                endDate: '2026-12-18'
+                startDate: '2026-12-07'
+                endDate: '2026-12-23'
                 halfDay: false
-                days: 5
-                status: pending
-                note: Weihnachtsurlaub
-                decidedBy: null
-                decidedAt: null
+                days: 10
+                status: approved
+                note: null
+                decidedBy: ac84cd14-b880-4742-8ec9-c84833fc0612
+                decidedAt: '2026-11-24T18:43:35.873Z'
                 decisionNote: null
                 sickNoteConfirmedAt: null
                 sickNoteConfirmedBy: null
-                createdAt: '2026-11-24T18:19:28.633Z'
+                createdAt: '2026-11-24T18:43:35.873Z'
                 adjusted: []
         '400':
           description: Validierung / kein Arbeitstag im Zeitraum / Kontingent überschritten / Begründung fehlt / Jahreswechsel
@@ -1367,7 +1367,9 @@ paths:
           format: uuid
       responses:
         '200':
-          description: '{ days, calendarDays, holidays: [{ date, name }], endDate, overlapDays }'
+          description: '{ days, calendarDays, holidays: [{ date, name }], endDate, overlapDays, workdays, workdaysLabel }.
+            days zählt nur die Arbeitstage der Person (Teilzeit!); holidays nur Feiertage, die auf einen Arbeitstag der Person
+            fallen; workdays/workdaysLabel = ihre Arbeitstage am Beginn des Zeitraums.'
           content:
             application/json:
               schema:
@@ -1379,29 +1381,24 @@ paths:
                     type: integer
                   holidays:
                     type: array
-                    items:
-                      type: object
-                      properties:
-                        date:
-                          type: string
-                          format: date
-                        name:
-                          type: string
+                    items: {}
                   endDate:
                     type: string
                     format: date
                   overlapDays:
                     type: integer
+                  workdays:
+                    type: string
+                  workdaysLabel:
+                    type: string
               example:
-                days: 7
-                calendarDays: 11
-                holidays:
-                - date: '2026-12-24'
-                  name: Heiligabend (Betriebsruhe)
-                - date: '2026-12-25'
-                  name: 1. Weihnachtstag
-                endDate: '2026-12-31'
+                days: 10
+                calendarDays: 17
+                holidays: []
+                endDate: '2026-12-23'
                 overlapDays: 0
+                workdays: '2345'
+                workdaysLabel: Di–Fr
         '401':
           description: nicht angemeldet / Token ungültig
           content:
@@ -1532,8 +1529,8 @@ paths:
                       type: string
                       description: kann null sein
               example:
-              - id: 4d2749d1-72f4-42ce-aac8-9a88b6f605f5
-                userId: e6fdbccc-544f-4bb3-bd74-30defaaaff3b
+              - id: fbbcc044-d9d2-4378-a0ed-d3cf4f79f1dd
+                userId: 244ea168-5da7-4161-88a3-b3f7051725f8
                 userName: Lisa Süd
                 startDate: '2026-11-23'
                 endDate: '2026-11-27'
@@ -1541,8 +1538,8 @@ paths:
                 status: approved
                 type: other
                 sickNote: null
-              - id: d1486a8b-7509-4672-9c67-552e08ab7525
-                userId: 9883b098-5203-4fad-aa4b-d8ddf18808f5
+              - id: 872210c9-dd1a-4c2a-b342-12d79a0e95ef
+                userId: bad79829-1d7d-40ac-ab00-4c3b99c0c0e4
                 userName: Max Muster
                 startDate: '2026-11-30'
                 endDate: '2026-12-02'
@@ -1597,8 +1594,8 @@ paths:
                     afterDays:
                       type: integer
               example:
-              - absenceId: 4d2749d1-72f4-42ce-aac8-9a88b6f605f5
-                userId: e6fdbccc-544f-4bb3-bd74-30defaaaff3b
+              - absenceId: fbbcc044-d9d2-4378-a0ed-d3cf4f79f1dd
+                userId: 244ea168-5da7-4161-88a3-b3f7051725f8
                 userName: Lisa Süd
                 start: '2026-11-23'
                 end: '2026-11-27'
@@ -1764,8 +1761,8 @@ paths:
                     type: string
                     format: date-time
               example:
-                id: cd1a51ce-5acf-4859-9b94-cb28bd9cd79e
-                userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                id: af772eee-7021-4506-9bbb-0177047f2717
+                userId: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
                 type: vacation
                 startDate: '2026-12-14'
                 endDate: '2026-12-18'
@@ -1773,12 +1770,12 @@ paths:
                 days: 5
                 status: approved
                 note: Weihnachtsurlaub
-                decidedBy: dac06734-58d4-452a-afde-e59a9c9e0bed
-                decidedAt: '2026-11-24T18:19:28.779Z'
+                decidedBy: ac84cd14-b880-4742-8ec9-c84833fc0612
+                decidedAt: '2026-11-24T18:43:36.301Z'
                 decisionNote: Viel Erholung!
                 sickNoteConfirmedAt: null
                 sickNoteConfirmedBy: null
-                createdAt: '2026-11-24T18:19:28.633Z'
+                createdAt: '2026-11-24T18:43:36.108Z'
         '404':
           description: nicht gefunden
           content:
@@ -1866,8 +1863,8 @@ paths:
                     type: string
                     format: date-time
               example:
-                id: cd1a51ce-5acf-4859-9b94-cb28bd9cd79e
-                userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                id: af772eee-7021-4506-9bbb-0177047f2717
+                userId: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
                 type: vacation
                 startDate: '2026-12-14'
                 endDate: '2026-12-18'
@@ -1875,12 +1872,12 @@ paths:
                 days: 5
                 status: cancelled
                 note: Weihnachtsurlaub
-                decidedBy: dac06734-58d4-452a-afde-e59a9c9e0bed
-                decidedAt: '2026-11-24T18:19:28.779Z'
+                decidedBy: ac84cd14-b880-4742-8ec9-c84833fc0612
+                decidedAt: '2026-11-24T18:43:36.301Z'
                 decisionNote: Viel Erholung!
                 sickNoteConfirmedAt: null
                 sickNoteConfirmedBy: null
-                createdAt: '2026-11-24T18:19:28.633Z'
+                createdAt: '2026-11-24T18:43:36.108Z'
         '403':
           description: kein Chef
           content:
@@ -1980,10 +1977,10 @@ paths:
                         type: number
               example:
                 groups:
-                - key: 1b23b4da-5935-4548-9565-e0ea1d8060ca
+                - key: 5de1acc3-d99d-4f32-a186-e77316921de3
                   label: Jahresabschluss
                   hours: 24
-                - key: edc4dbc4-142b-4acc-badf-df14ec903216
+                - key: 72d3f808-effa-45ec-ba90-e8b087de628b
                   label: Lohnbuchhaltung
                   hours: 16
                 totals:
@@ -2054,8 +2051,9 @@ paths:
   /reports/overtime:
     get:
       summary: Überstundenkonto
-      description: 'Monat für Monat: Soll (Arbeitstage × Tagessoll laut Sollzeit-Verlauf, ohne Wochenenden, Feiertage, betriebliche
-        freie Tage; bei Monatskontingent anteilig; Abwesenheit mindert das Soll), Ist (erfasste Stunden), Saldo und laufender
+      description: 'Monat für Monat: Soll (nur an den Arbeitstagen der Person: Wochenstunden ÷ Anzahl der Arbeitstage pro
+        Woche, ohne Feiertage und betriebliche freie Tage; bei Monatskontingent anteilig; Abwesenheit mindert das Soll – an
+        freien Wochentagen gibt es kein Soll, **Arbeit dort zählt als Plusstunden**), Ist (erfasste Stunden), Saldo und laufender
         Kontostand inkl. Anfangssaldo. Der laufende Monat zählt bis heute.
 
 
@@ -2121,7 +2119,7 @@ paths:
                   balanceHours:
                     type: number
               example:
-                userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                userId: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
                 userName: Eva Kollegin
                 openingHours: 0
                 through: '2026-11-24'
@@ -2221,7 +2219,7 @@ paths:
                 from: '2026-10-01'
                 to: '2026-11-30'
                 issues:
-                - userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                - userId: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
                   userName: Eva Kollegin
                   date: '2026-11-20'
                   code: break_short
@@ -2328,7 +2326,7 @@ paths:
                 year: 2026
                 today: '2026-11-24'
                 users:
-                - id: dac06734-58d4-452a-afde-e59a9c9e0bed
+                - id: ac84cd14-b880-4742-8ec9-c84833fc0612
                   name: Administrator
                   role: chef
                   overtime:
@@ -2347,29 +2345,28 @@ paths:
                   sickNotesMissing: 0
                   issueCount: 0
                   issuesByCode: {}
-                - id: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
-                  name: Eva Kollegin
+                - id: dec171f8-b6ee-4543-a8f7-bf44c22239bf
+                  name: Anna Teilzeit
                   role: ma
                   overtime:
-                    balanceHours: -1560.83
+                    balanceHours: -1448
                     months:
                     - month: 2026-09
-                      balanceHours: -140.8
-                      cumulativeHours: -1358.4
+                      balanceHours: -144
+                      cumulativeHours: -1200
                     - month: 2026-10
-                      balanceHours: -140.8
-                      cumulativeHours: -1499.2
+                      balanceHours: -144
+                      cumulativeHours: -1344
                   vacation:
                     year: 2026
-                    entitlement: 30
-                    carryover: 3
-                    taken: 5
+                    entitlement: 24
+                    carryover: 0
+                    taken: 10
                     pending: 0
-                    remaining: 28
+                    remaining: 14
                   sickNotesMissing: 0
-                  issueCount: 1
-                  issuesByCode:
-                    break_short: 1
+                  issueCount: 0
+                  issuesByCode: {}
         '401':
           description: nicht angemeldet / Token ungültig
           content:
@@ -2394,7 +2391,8 @@ paths:
       responses:
         '200':
           description: Array { id, email, name, role, state, effectiveState, employmentStart, openingOvertimeHours, active,
-            weeklyHours, monthlyHours }
+            weeklyHours, monthlyHours, workdays, workdaysLabel }. workdays = aktuelle Arbeitstage (z. B. 2345), workdaysLabel
+            = lesbar („Di–Fr“).
           content:
             application/json:
               schema:
@@ -2409,20 +2407,12 @@ paths:
                     active:
                       type: boolean
               example:
-              - id: dac06734-58d4-452a-afde-e59a9c9e0bed
+              - id: ac84cd14-b880-4742-8ec9-c84833fc0612
                 name: Administrator
                 active: true
-              - id: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
-                email: eva@example.com
-                name: Eva Kollegin
-                role: ma
-                state: null
-                employmentStart: '2026-01-05'
-                openingOvertimeHours: 0
+              - id: dec171f8-b6ee-4543-a8f7-bf44c22239bf
+                name: Anna Teilzeit
                 active: true
-                effectiveState: NW
-                weeklyHours: 32
-                monthlyHours: null
         '401':
           description: nicht angemeldet / Token ungültig
           content:
@@ -2472,6 +2462,10 @@ paths:
                 monthlyHours:
                   type: number
                   description: Monatsstunden (Monatskontingent); nicht beides
+                workdays:
+                  type: string
+                  description: '**Arbeitstage (Teilzeit)** als ISO-Wochentage: `1` = Mo … `7` = So, z. B. `2345` = Di–Fr.
+                    Standard `12345` (Mo–Fr). Urlaub, Krankheit und Soll zählen nur an diesen Tagen.'
                 vacationDays:
                   type: number
                   description: Urlaubstage laufendes Jahr, Standard 30
@@ -2531,8 +2525,12 @@ paths:
                     nullable: true
                     type: string
                     description: kann null sein
+                  workdays:
+                    type: string
+                  workdaysLabel:
+                    type: string
               example:
-                id: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                id: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
                 email: eva@example.com
                 name: Eva Kollegin
                 role: ma
@@ -2543,6 +2541,8 @@ paths:
                 effectiveState: NW
                 weeklyHours: 40
                 monthlyHours: null
+                workdays: '12345'
+                workdaysLabel: Mo–Fr
         '400':
           description: Validierung
           content:
@@ -2555,6 +2555,58 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '401':
+          description: nicht angemeldet / Token ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /users/workdays:
+    get:
+      summary: Arbeitstage aller Benutzer
+      description: 'Die Arbeitstage (nur Wochentage, **keine Stunden**) aller aktiven Benutzer über die Zeit – für Anzeigen
+        wie „arbeitet nicht (Teilzeit)“ im Teamkalender. Pro Benutzer eine Liste von Gültigkeitsständen: Es gilt der letzte
+        Eintrag mit validFrom ≤ Datum (vor dem ersten gilt der erste). Wochentage als Ziffern 1 (Mo) … 7 (So).
+
+
+        Zugriff: angemeldet'
+      tags:
+      - Benutzer, Sollzeit & Urlaubsanspruch
+      operationId: GET__users_workdays
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: 'Array { userId, schedule: [{ validFrom, workdays }] }'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    userId:
+                      type: string
+                    schedule:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          validFrom:
+                            type: string
+                            format: date
+                          workdays:
+                            type: string
+              example:
+              - userId: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
+                schedule:
+                - validFrom: '2026-01-05'
+                  workdays: '12345'
+              - userId: bad79829-1d7d-40ac-ab00-4c3b99c0c0e4
+                schedule:
+                - validFrom: '2026-01-05'
+                  workdays: '12345'
         '401':
           description: nicht angemeldet / Token ungültig
           content:
@@ -2617,7 +2669,8 @@ paths:
                   description: neues Passwort
                 schedules:
                   type: string
-                  description: vollständiger Verlauf, min. 1 Eintrag, jedes Datum einmal
+                  description: vollständiger Verlauf, min. 1 Eintrag, jedes Datum einmal; `workdays` (Standard `12345`) =
+                    Arbeitstage ab diesem Datum
                 entitlements:
                   type: string
                   description: Ansprüche je Jahr (aktualisieren/ergänzen)
@@ -2666,8 +2719,12 @@ paths:
                     nullable: true
                     type: string
                     description: kann null sein
+                  workdays:
+                    type: string
+                  workdaysLabel:
+                    type: string
               example:
-                id: e6fdbccc-544f-4bb3-bd74-30defaaaff3b
+                id: 244ea168-5da7-4161-88a3-b3f7051725f8
                 email: lisa@example.com
                 name: Lisa Süd
                 role: ma
@@ -2678,6 +2735,8 @@ paths:
                 effectiveState: NW
                 weeklyHours: 30
                 monthlyHours: null
+                workdays: '12345'
+                workdaysLabel: Mo–Fr
         '400':
           description: Validierung / Selbstschutz
           content:
@@ -2705,7 +2764,8 @@ paths:
   /users/{id}/schedules:
     get:
       summary: Sollzeit-Verlauf
-      description: 'Sollzeit mit Gültigkeitsbeginn, aufsteigend. Pro Eintrag genau eines von weeklyHours/monthlyHours.
+      description: 'Sollzeit mit Gültigkeitsbeginn, aufsteigend. Pro Eintrag genau eines von weeklyHours/monthlyHours; workdays
+        = Arbeitstage ab diesem Datum (Teilzeit).
 
 
         Zugriff: angemeldet (eigene; Chef alle)'
@@ -2725,7 +2785,7 @@ paths:
           format: uuid
       responses:
         '200':
-          description: Array { userId, validFrom, weeklyHours, monthlyHours }
+          description: Array { userId, validFrom, weeklyHours, monthlyHours, workdays }
           content:
             application/json:
               schema:
@@ -2744,15 +2804,19 @@ paths:
                       nullable: true
                       type: string
                       description: kann null sein
+                    workdays:
+                      type: string
               example:
-              - userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+              - userId: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
                 validFrom: '2026-01-05'
                 weeklyHours: 40
                 monthlyHours: null
-              - userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                workdays: '12345'
+              - userId: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
                 validFrom: '2026-07-01'
                 weeklyHours: 32
                 monthlyHours: null
+                workdays: '12345'
         '401':
           description: nicht angemeldet / Token ungültig
           content:
@@ -2801,11 +2865,14 @@ paths:
                 monthlyHours:
                   type: number
                   description: genau eines von beiden
+                workdays:
+                  type: string
+                  description: Arbeitstage ab diesem Datum (Standard `12345`)
             example:
               weeklyHours: 32
       responses:
         '200':
-          description: Der Eintrag.
+          description: Der Eintrag. Die Tage bestehender Abwesenheiten werden neu gerechnet.
           content:
             application/json:
               schema:
@@ -2822,11 +2889,14 @@ paths:
                     nullable: true
                     type: string
                     description: kann null sein
+                  workdays:
+                    type: string
               example:
-                userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                userId: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
                 validFrom: '2026-07-01'
                 weeklyHours: 32
                 monthlyHours: null
+                workdays: '12345'
         '401':
           description: nicht angemeldet / Token ungültig
           content:
@@ -2873,7 +2943,7 @@ paths:
                     carryover:
                       type: integer
               example:
-              - userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+              - userId: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
                 year: 2026
                 days: 30
                 carryover: 3
@@ -2926,8 +2996,7 @@ paths:
               required:
               - days
             example:
-              days: 30
-              carryover: 3
+              days: 24
       responses:
         '200':
           description: Der Eintrag.
@@ -2945,10 +3014,10 @@ paths:
                   carryover:
                     type: integer
               example:
-                userId: 2a93ca2f-f7cc-4a57-830a-f01366795ef0
+                userId: dec171f8-b6ee-4543-a8f7-bf44c22239bf
                 year: 2026
-                days: 30
-                carryover: 3
+                days: 24
+                carryover: 0
         '401':
           description: nicht angemeldet / Token ungültig
           content:
@@ -2988,11 +3057,11 @@ paths:
                     entryCount:
                       type: integer
               example:
-              - id: 1b23b4da-5935-4548-9565-e0ea1d8060ca
+              - id: 5de1acc3-d99d-4f32-a186-e77316921de3
                 name: Jahresabschluss
                 active: true
                 entryCount: 6
-              - id: edc4dbc4-142b-4acc-badf-df14ec903216
+              - id: 72d3f808-effa-45ec-ba90-e8b087de628b
                 name: Lohnbuchhaltung
                 active: true
                 entryCount: 4
@@ -3045,10 +3114,10 @@ paths:
                     type: string
                     format: date-time
               example:
-                id: 1b23b4da-5935-4548-9565-e0ea1d8060ca
+                id: 5de1acc3-d99d-4f32-a186-e77316921de3
                 name: Jahresabschluss
                 active: true
-                createdAt: '2026-11-24T18:19:28.483Z'
+                createdAt: '2026-11-24T18:43:35.942Z'
         '409':
           description: Name vergeben
           content:
@@ -3087,7 +3156,7 @@ paths:
               - changes
             example:
               changes:
-              - id: edc4dbc4-142b-4acc-badf-df14ec903216
+              - id: 72d3f808-effa-45ec-ba90-e8b087de628b
                 name: Lohn & Gehalt
                 active: true
       responses:
@@ -3169,10 +3238,10 @@ paths:
                     type: string
                     format: date-time
               example:
-                id: edc4dbc4-142b-4acc-badf-df14ec903216
+                id: 72d3f808-effa-45ec-ba90-e8b087de628b
                 name: Lohnbuchhaltung
                 active: false
-                createdAt: '2026-11-24T18:19:28.494Z'
+                createdAt: '2026-11-24T18:43:35.948Z'
         '404':
           description: nicht gefunden
           content:
@@ -3383,7 +3452,7 @@ paths:
                   name:
                     type: string
               example:
-                id: a6440f36-614e-4804-a8a2-13ff30a803eb
+                id: ea890333-4bb0-42d5-af01-f9b713357782
                 date: '2026-12-24'
                 name: Heiligabend (Betriebsruhe)
         '401':

@@ -57,8 +57,8 @@ Zweigeteilt: links dunkelroter Willkommensbereich mit Logo und drei Vorteilen, r
 ![Übersicht Chef](screenshots/10-chef-uebersicht.png)
 - **Begrüßung** („Guten Morgen/Tag/Abend, Eva!“) mit „Heute 8:15 h erfasst · diese Woche 16:15 von 32 h“ und Button **Zeit erfassen**.
 - **Vier Kacheln:** *Heute* (Stunden), *Diese Woche · Soll* (Stunden + Fortschrittsbalken), *Überstundenkonto* (rot bei Minus, grün bei Plus), *Resturlaub <Jahr>* (Tage).
-- **Team: wer ist wann da?** – Monatstabelle, eine Zeile pro Kollege, eine Spalte pro Tag. Farben: Urlaub **grün**, beantragt **grün schraffiert**, krank/abwesend **rot** (Mitarbeiter sehen für Kollegen nur „abwesend“), Feiertag **gelb**, Wochenende grau, heute roter Rahmen. Chef sieht zusätzlich ein rotes **„!“** bei „AU ausstehend“. Monat blättern mit Pfeilen.
-- **Diese Woche:** Balkendiagramm je Wochentag mit gestrichelter Linie = Tagessoll (bei Monatskontingent ohne Linie).
+- **Team: wer ist wann da?** – Monatstabelle, eine Zeile pro Kollege, eine Spalte pro Tag. Farben: Urlaub **grün**, beantragt **grün schraffiert**, krank/abwesend **rot** (Mitarbeiter sehen für Kollegen nur „abwesend“), Feiertag **gelb**, Wochenende grau, **freier Wochentag (Teilzeit) grau schraffiert**, heute roter Rahmen. Chef sieht zusätzlich ein rotes **„!“** bei „AU ausstehend“. Monat blättern mit Pfeilen.
+- **Diese Woche:** Balkendiagramm je Wochentag mit gestrichelter Linie = Tagessoll (Wochenstunden ÷ Arbeitstage; bei Monatskontingent ohne Linie). Freie Wochentage (Teilzeit) sind schraffiert und mit „frei“ beschriftet.
 - **Meine Anträge:** Chips *offen / genehmigt / abgelehnt / n krank gemeldet* und die aktuellen Anträge mit Status-Badge; bei Ablehnung die Begründung.
 - **Meine Zeiten prüfen:** Hinweise zu den letzten 30 Tagen nach Arbeitszeitgesetz (oder „Keine Auffälligkeiten“).
 - **Heute abwesend:** Wer heute fehlt (Badge „Urlaub“ grün / „Abwesend“ rot; Chef sieht „Krank“).
@@ -115,7 +115,7 @@ Karten in dieser Reihenfolge: **AU ausstehend (n)** (je Person: Zeitraum, Kalend
 **Team:** Karten-Raster (Avatar mit Initialen, Name, Sollzeit, Rolle, Überstunden, Resturlaub, Status „in Ordnung / AU ausstehend / n Zeithinweise“). Tippen öffnet die Mitarbeiterseite. **API:** `GET /overview/team`, `GET /users`.
 
 ![Mitarbeiterseite](screenshots/18-mitarbeiter-ueberblick.png)
-**Mitarbeiterseite `/team/:id`** – *alles über eine Person*:
+**Mitarbeiterseite `/team/:id`** – *alles über eine Person* (zeigt auch die Arbeitstage, z. B. „Di–Fr“):
 - **Kopf:** großer Avatar, Name, Rolle, E-Mail, Bundesland („wie Firma“ falls kein eigenes), Eintrittsdatum, Sollzeit; Buttons **Abwesenheit eintragen** (öffnet Abwesenheiten für diese Person) und **Stammdaten bearbeiten** (öffnet das Bearbeiten-Formular).
 - **Fünf Kennzahlen:** Überstundenkonto, Resturlaub, Krank-Tage des Jahres, AU ausstehend, Zeithinweise (90 Tage).
 - **Reiter:** *Überblick* (Stammdaten & Sollzeit-Verlauf, Urlaubskonto + Ansprüche je Jahr, Auffälligkeiten, Krank-Liste), *Zeiten* (Monat blättern; je Tag Uhrzeiten, Projekt, Pause, Summe, rote Marke bei Verstoß), *Abwesenheiten* (Jahr; Liste mit Status, Eintragen, Stornieren), *Überstunden* (Monatstabelle).
@@ -131,7 +131,7 @@ Vier Kennzahlen (Zeitverstöße 90 Tage, Mitarbeiter mit Auffälligkeiten, AU au
 Filterleiste: **von/bis**, Gruppierung (**nach Projekt / Mitarbeiter / Tag**), Projektfilter (inkl. „Ohne Projekt“, „Gelöschte Projekte“), Mitarbeiterfilter, Button **CSV-Export**. Darunter Kennzahlen (Stunden, Anzahl Gruppen) und Tabelle mit Balken-Anteil; Projekte erscheinen als „Name (archiviert)“/„Name (gelöscht)“. Darunter das **Überstundenkonto** der gewählten Person (Kontostand, Anfangssaldo, Monatstabelle mit Soll/Ist/Saldo). **API:** `GET /reports/summary`, `GET /reports/csv`, `GET /reports/overtime`, `GET /projects`, `GET /users`.
 
 ### 3.9 Administration (Chef)
-- **Mitarbeiter** (`24-admin-mitarbeiter.png`, `25-admin-mitarbeiter-bearbeiten.png`): Liste (Avatar, Name, E-Mail, Rolle, „inaktiv“, Bundesland, Sollzeit, **Bearbeiten**), **Neuer Mitarbeiter**. Das **Formular** speichert **alles auf einmal** (Stammdaten, Sollzeit-Verlauf, Urlaubsansprüche) mit einer Speicherleiste („Ungespeicherte Änderungen“ – *Verwerfen* / *Speichern*): Name, E-Mail, Rolle, **Bundesland** (erste Option „Wie die Firma (…)“), Eintrittsdatum, Anfangssaldo Überstunden, Passwort (min. 10), **Sollzeit** je Gültigkeitsdatum als „pro Woche“ oder „pro Monat“ (mehrere Zeilen = Verlauf), **Urlaubstage je Jahr** inkl. Übertrag, „Aktiv“-Schalter (nicht bei sich selbst). **API:** `GET/POST/PATCH /users`, `GET /users/{id}/schedules`, `GET /users/{id}/entitlements`, `GET /states`.
+- **Mitarbeiter** (`24-admin-mitarbeiter.png`, `25-admin-mitarbeiter-bearbeiten.png`): Liste (Avatar, Name, E-Mail, Rolle, „inaktiv“, Bundesland, Sollzeit, **Bearbeiten**), **Neuer Mitarbeiter**. Das **Formular** speichert **alles auf einmal** (Stammdaten, Sollzeit-Verlauf, Urlaubsansprüche) mit einer Speicherleiste („Ungespeicherte Änderungen“ – *Verwerfen* / *Speichern*): Name, E-Mail, Rolle, **Bundesland** (erste Option „Wie die Firma (…)“), Eintrittsdatum, Anfangssaldo Überstunden, Passwort (min. 10), **Sollzeit** je Gültigkeitsdatum als „pro Woche“ oder „pro Monat“ (mehrere Zeilen = Verlauf) **mit Arbeitstagen Mo–So** (Chips; Standard Mo–Fr; mindestens ein Tag), **Urlaubstage je Jahr** inkl. Übertrag, „Aktiv“-Schalter (nicht bei sich selbst). **API:** `GET/POST/PATCH /users`, `GET /users/{id}/schedules`, `GET /users/{id}/entitlements`, `GET /states`.
 - **Projekte** (`26-admin-projekte.png`): Liste mit Umbenennen, Archivieren (Schalter), **Löschen** (Rückfrage: „n Zeiten bleiben erhalten als ‚Name (gelöscht)‘“), neues Projekt; ein Speichern für alle Änderungen. **API:** `GET/POST /projects`, `PUT /projects`, `DELETE /projects/{id}`.
 - **Feiertage** (`27-admin-feiertage.png`): Bundesland + Jahr wählen → gesetzliche Feiertage; **betriebliche freie Tage** hinzufügen/löschen. **API:** `GET /holidays`, `POST/DELETE /holidays/company`, `GET /states`.
 - **Allgemein & Sperren** (`28-admin-allgemein-sperren.png`): Firmenname, **Bundesland der Firma** (Standard für alle), **Zeiträume sperren** (Rückwirkungsgrenze „höchstens n Tage“, fest gesperrt bis Datum, „Chef darf trotzdem bearbeiten“), **Krankmeldung** (AU ab n Kalendertagen). Ein Speichern. **API:** `GET/PUT /settings`.
@@ -168,12 +168,12 @@ Eingabe: Beginn `s`, Ende `e` (Minuten seit 0:00), Pausen `[(at, min)]`.
 Zusätzlich meldet `GET /compliance` die Ruhezeit (< 11 h zwischen Tagesende und Beginn am Folgetag).
 
 ### 4.3 Abwesenheiten
-- **Arbeitstage** = Mo–Fr minus gesetzliche Feiertage des (wirksamen) Bundeslandes des Mitarbeiters minus betriebliche freie Tage. Halber Tag = 0,5 (nur eintägig).
+- **Arbeitstage** = die **Arbeitstage der Person** (Standard Mo–Fr; bei **Teilzeit** z. B. nur Di–Fr, siehe 4.5a) minus gesetzliche Feiertage des (wirksamen) Bundeslandes minus betriebliche freie Tage. Halber Tag = 0,5 (nur eintägig). Beispiel: Wer nur Di–Fr arbeitet, verbraucht für drei Urlaubswochen 12 statt 15 Tage.
 - **Urlaub:** Mitarbeiter → `pending`; muss genehmigt werden; Kontingent wird geprüft (Anspruch + Übertrag − genommen − beantragt). Chef-Eintrag für andere → sofort `approved`, Kontingent nur Warnung (Nachträge, auch für Vorjahre, auch bei fehlendem Anspruch → Konto kann negativ werden).
 - **Sonstiges:** Begründung Pflicht. **Krank:** sofort wirksam, keine Genehmigung.
 - Keine Überschneidung mit anderen (offenen/genehmigten) Anträgen; nicht über den Jahreswechsel.
 - **Stornieren:** nur Chef (auch genehmigte); Mitarbeiter nicht.
-- **Krank während Urlaub:** Die Krankheitstage werden aus Urlaub/Sonstigem herausgenommen (storniert, gekürzt oder geteilt) und gutgeschrieben.
+- **Krank während Urlaub:** Meldet sich jemand krank, obwohl Urlaub eingetragen ist, wird **aus diesen Tagen Krankheit**: Die Krankheitstage werden aus dem Urlaub herausgenommen (Urlaub wird storniert, gekürzt oder geteilt – Status und Genehmigung bleiben), als **Krank** eingetragen und die Urlaubstage **sofort gutgeschrieben**. Gilt für Meldungen des Mitarbeiters und für Einträge des Chefs, nur an Arbeitstagen der Person.
 - Ändern sich Feiertage/Bundesland/betriebliche freie Tage, werden die gespeicherten Tage offener/genehmigter Abwesenheiten neu gerechnet.
 
 ### 4.4 Krankmeldung und AU
@@ -184,7 +184,23 @@ Status-Anzeige (nur für Chef und die betroffene Person; Kollegen sehen „abwes
 Berechnung steht fertig in `sickNote` (`required`, `confirmed`); die App muss nicht selbst rechnen.
 
 ### 4.5 Überstundenkonto
-Ab Eintrittsdatum bis heute. **Soll** je Arbeitstag: bei Wochenstunden `Wochenstunden / 5`; bei Monatskontingent `Monatsstunden / Arbeitstage des ganzen Monats` (Eintrittsmonat anteilig, laufender Monat bis heute). Wochenenden, Feiertage und betriebliche freie Tage zählen nicht; **genehmigte** Abwesenheit mindert das Soll. **Ist** = erfasste Stunden. Konto = Anfangssaldo + Summe der Monatssalden. Der **Sollzeit-Verlauf** erlaubt wechselnde Sollzeiten ab Datum.
+Ab Eintrittsdatum bis heute. **Soll** je Arbeitstag **der Person**: bei Wochenstunden `Wochenstunden / Anzahl der Arbeitstage pro Woche` (Vollzeit 5, Di–Fr 4); bei Monatskontingent `Monatsstunden / Arbeitstage des ganzen Monats` (Eintrittsmonat anteilig, laufender Monat bis heute). Wochenenden, freie Wochentage der Person (Teilzeit), Feiertage und betriebliche freie Tage haben **kein Soll**; **genehmigte** Abwesenheit mindert das Soll. Wer an einem freien Wochentag arbeitet, bekommt dafür **Plusstunden** (Ist ohne Soll). **Ist** = erfasste Stunden. Konto = Anfangssaldo + Summe der Monatssalden. Der **Sollzeit-Verlauf** erlaubt wechselnde Sollzeiten ab Datum.
+
+### 4.5a Teilzeit: individuelle Arbeitstage
+Manche Mitarbeiter arbeiten nur bestimmte Wochentage (Beispiel: nur **Di–Fr**) und haben deshalb **weniger Urlaubstage**. Die Arbeitstage stehen **pro Sollzeit-Eintrag** (also mit Gültigkeitsdatum; bei Änderungen entsteht ein neuer Eintrag) als ISO-Wochentage `1` (Mo) … `7` (So), Standard `12345`, Teilzeit z. B. `2345`.
+- **Urlaub, Krankheit, Sonstiges:** `days` zählt nur Tage, die Arbeitstage der Person sind (Preview, Antrag, Konto). Eine Abwesenheit, die nur freie Tage enthält, ist ungültig („enthält keine Arbeitstage“).
+- **Urlaubsanspruch:** wird weiterhin **je Jahr manuell** gesetzt. Empfehlung: anteilig zum Vollzeit-Anspruch (`Vollzeit × Arbeitstage ÷ 5`, z. B. 30 × 4 ÷ 5 = **24 Tage**). Das Formular zeigt dazu einen Hinweis.
+- **Soll/Überstunden:** `Wochenstunden ÷ Arbeitstage` je Arbeitstag; an freien Wochentagen kein Soll → **Arbeit dort = Plusstunden**. Beim Erfassen an einem freien Tag zeigt der Dialog einen Hinweis.
+- **Feiertage** auf einen freien Wochentag (z. B. Ostermontag bei Di–Fr) verbrauchen nichts und werden im Preview nicht aufgeführt.
+- **Krankheitsphasen** (AU-Berechnung) laufen über freie Wochentage hinweg zusammen (Fr krank, Mo frei, Di krank = eine Krankheit).
+- **Anzeige:** Im Teamkalender sind freie Wochentage **grau schraffiert** („arbeitet nicht (Teilzeit)“, keine Abwesenheit, nicht rot); in der Wochenansicht der Zeiterfassung ebenso hinterlegt; im Bereichs-Kalender der Abwesenheiten ausgegraut; auf der Übersicht zeigt „Diese Woche“ den freien Tag als „frei“ und das Tagessoll nach Arbeitstagen.
+- **API:** `workdays` in `POST/PATCH /users`, `GET/PUT /users/{id}/schedules…`, `GET /users` (aktuell), `GET /users/workdays` (alle, für Kalender), `GET /absences/preview` (`workdays`, `workdaysLabel`).
+
+![Teilzeit anlegen](screenshots/60-teilzeit-neuer-mitarbeiter.png)
+![Urlaubsvorschau Teilzeit](screenshots/61-teilzeit-urlaub-vorschau.png)
+![Teamkalender Teilzeit](screenshots/62-teilzeit-teamkalender.png)
+![Übersicht Teilzeit](screenshots/63-teilzeit-uebersicht-anna.png)
+![Zeiterfassung Teilzeit](screenshots/64-teilzeit-zeiterfassung-anna.png)
 
 ### 4.6 Feiertage und Bundesland
 Berechnet für alle 16 Länder (Neujahr, Karfreitag, Ostern, 1. Mai, Himmelfahrt, Pfingsten, Fronleichnam, 3. Oktober, Reformationstag, Allerheiligen, Buß- und Bettag, Weihnachten …). Jeder Benutzer hat ein eigenes Bundesland **oder** `null` = das der Firma (`settings.companyState`). Maßgeblich: `effectiveState`.
@@ -238,7 +254,7 @@ Marke **Steuer-Pause**, Logo als Vektor (Wortmarke „STEUER PAUSE“ + rotes Ze
 
 ## 6. Datenmodell (Entitäten)
 - **User:** `id`, `email` (eindeutig), `name`, `role` (`chef`|`ma`), `state` (Bundesland oder null), `employmentStart`, `openingOvertimeHours`, `active`, `theme`.
-- **WorkSchedule (Sollzeit-Verlauf):** `userId`, `validFrom`, `weeklyHours` **oder** `monthlyHours`.
+- **WorkSchedule (Sollzeit-Verlauf):** `userId`, `validFrom`, `weeklyHours` **oder** `monthlyHours`, `workdays` (Ziffern 1–7, Standard `12345`).
 - **VacationEntitlement:** `userId`, `year`, `days`, `carryover`.
 - **TimeEntry:** `id`, `userId`, `projectId?`, `deletedProjectName?`, `description`, `startedAt`, `endedAt`, `createdAt/By`, `updatedAt/By`.
 - **Project:** `id`, `name` (eindeutig), `active`.

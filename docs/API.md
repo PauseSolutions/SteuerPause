@@ -89,9 +89,10 @@ Ausführlich in `APP.md`. Für die API besonders relevant:
 - **Arbeitszeit** besteht aus Einträgen mit Beginn und Ende. Keine Überschneidungen pro Person (`409`). Max. 24 h pro Eintrag.
 - **Pausenpflicht (Arbeitszeitgesetz):** Mehr als 6 Stunden am Stück ohne Pause (Lücken unter 15 Minuten zählen nicht) → `422`, wird nicht gespeichert. Zu kurze Pause (30 Min. ab 6 h, 45 Min. ab 9 h), mehr als 10 h/Tag und weniger als 11 h Ruhezeit werden gespeichert und als `warnings`/in `/compliance` gemeldet.
 - **Sperre:** Zeiten bis `effectiveLockedUntil` (aus `/settings`) sind gesperrt (`423` beim Ändern/Anlegen/Löschen; `locked: true` in der Liste).
-- **Abwesenheiten:** `days` zählt Arbeitstage (Mo–Fr ohne gesetzliche Feiertage des Bundeslandes und betriebliche freie Tage). Urlaub von Mitarbeitern wird `pending`, Krankmeldungen und Einträge des Chefs sind sofort `approved`.
+- **Abwesenheiten:** `days` zählt die **Arbeitstage der Person** (Standard Mo–Fr; bei **Teilzeit** nur ihre Wochentage, z. B. Di–Fr – dann zählen 3 Urlaubswochen nur 12 statt 15 Tage), ohne gesetzliche Feiertage des Bundeslandes und betriebliche freie Tage. Urlaub von Mitarbeitern wird `pending`, Krankmeldungen und Einträge des Chefs sind sofort `approved`.
 - **Krankmeldung** wird nie „genehmigt“: Anzeige „Krank gemeldet“; dauert sie länger als `sickNoteAfterDays` Kalendertage → „AU ausstehend“, nach Bestätigung durch den Chef → „AU bestätigt“. Berechnung der Anzeige siehe `sickNote` in der Abwesenheit.
 - **Krank während Urlaub:** Urlaub wird um die Krankheitstage gekürzt/geteilt/storniert und gutgeschrieben (Antwortfeld `adjusted`).
+- **Teilzeit (Arbeitstage):** Jeder Sollzeit-Eintrag hat `workdays` (`1` = Mo … `7` = So, Standard `12345`, z. B. `2345` = Di–Fr). Das Soll pro Tag ist Wochenstunden ÷ Anzahl der Arbeitstage; an freien Wochentagen gibt es kein Soll (Arbeit dort = Plusstunden). `GET /users/workdays` liefert die Wochentage aller Benutzer für Kalenderanzeigen (z. B. „arbeitet nicht“).
 - **Bundesland:** Jeder Benutzer hat ein eigenes Bundesland oder `null` (= das der Firma, `companyState` in den Einstellungen). Maßgeblich ist `effectiveState`.
 
 ## 5. Statuscodes
@@ -167,6 +168,7 @@ Validierungsfehler (`400`) haben das Format `"feld: Meldung"`, z. B. `"startDate
 **Benutzer, Sollzeit & Urlaubsanspruch**
 
 - `GET /users` – Benutzer auflisten
+- `GET /users/workdays` – Arbeitstage aller Benutzer
 - `POST /users` – Mitarbeiter anlegen (Chef)
 - `PATCH /users/{id}` – Mitarbeiter ändern – alles in einem Aufruf (Chef)
 - `GET /users/{id}/schedules` – Sollzeit-Verlauf
@@ -265,9 +267,9 @@ Antwort `200`:
 {
   "token": "…",
   "tokenType": "Bearer",
-  "expiresAt": "2026-12-24T18:19:28.321Z",
+  "expiresAt": "2026-12-24T18:43:35.685Z",
   "user": {
-    "id": "dac06734-58d4-452a-afde-e59a9c9e0bed",
+    "id": "ac84cd14-b880-4742-8ec9-c84833fc0612",
     "name": "Administrator",
     "email": "admin@example.com",
     "role": "chef",
@@ -297,7 +299,7 @@ Fehlerbeispiel `401` (Fehlversuche):
 Fehlerbeispiel `429` (gesperrt nach 5 Fehlversuchen):
 ```json
 {
-  "error": "Rate limit exceeded, retry in 1 minute"
+  "error": "Rate limit exceeded, retry in 59 seconds"
 }
 ```
 
@@ -344,7 +346,7 @@ Gibt den angemeldeten Benutzer zurück. `state` ist das **wirksame** Bundesland 
 Antwort `200`:
 ```json
 {
-  "id": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+  "id": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4",
   "email": "eva@example.com",
   "name": "Eva Kollegin",
   "role": "ma",
@@ -398,11 +400,11 @@ Antwort `200`:
 ```json
 [
   {
-    "id": "72e37aca1a079e6678b0ed1b70e06a6e014f973b2fc31720932398b984a53d58",
+    "id": "1c8936a6e4d48d6787e3a90ed0f6105f0a932b6b416c9df748a924a51cd66170",
     "kind": "app",
     "label": "iPhone von Eva",
-    "createdAt": "2026-11-24T18:19:28.517Z",
-    "expiresAt": "2026-12-24T18:19:28.517Z",
+    "createdAt": "2026-11-24T18:43:35.975Z",
+    "expiresAt": "2026-12-24T18:43:35.975Z",
     "current": true
   }
 ]
@@ -574,34 +576,34 @@ Antwort `200`:
 ```json
 [
   {
-    "id": "3cf14fff-5b63-4492-92ae-76fd9567c4fe",
-    "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+    "id": "2c1f2a41-9b9d-4897-9aac-080ba2a1a630",
+    "userId": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4",
     "userName": "Eva Kollegin",
-    "projectId": "1b23b4da-5935-4548-9565-e0ea1d8060ca",
+    "projectId": "5de1acc3-d99d-4f32-a186-e77316921de3",
     "projectName": "Jahresabschluss",
     "deletedProjectName": null,
     "description": "Bilanz Mandant Meier",
     "startedAt": "2026-11-23T12:30:00.000Z",
     "endedAt": "2026-11-23T16:30:00.000Z",
-    "createdAt": "2026-11-24T18:19:28.530Z",
+    "createdAt": "2026-11-24T18:43:35.992Z",
     "createdByName": "Eva Kollegin",
-    "updatedAt": "2026-11-24T18:19:28.530Z",
+    "updatedAt": "2026-11-24T18:43:35.992Z",
     "updatedByName": "Eva Kollegin",
     "locked": false
   },
   {
-    "id": "81832d4f-bd35-4685-aeac-96d244d45079",
-    "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+    "id": "308032f3-a999-4aeb-a8f4-80a6d1e4b42c",
+    "userId": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4",
     "userName": "Eva Kollegin",
-    "projectId": "1b23b4da-5935-4548-9565-e0ea1d8060ca",
+    "projectId": "5de1acc3-d99d-4f32-a186-e77316921de3",
     "projectName": "Jahresabschluss",
     "deletedProjectName": null,
     "description": "Bilanz Mandant Meier",
     "startedAt": "2026-11-23T08:00:00.000Z",
     "endedAt": "2026-11-23T12:00:00.000Z",
-    "createdAt": "2026-11-24T18:19:28.530Z",
+    "createdAt": "2026-11-24T18:43:35.992Z",
     "createdByName": "Eva Kollegin",
-    "updatedAt": "2026-11-24T18:19:28.530Z",
+    "updatedAt": "2026-11-24T18:43:35.992Z",
     "updatedByName": "Eva Kollegin",
     "locked": false
   }
@@ -642,7 +644,7 @@ Legt einen Zeiteintrag an. **Pausen:** Mit `breaks` (oder dem alten Einzelpaar `
 Request:
 ```json
 {
-  "projectId": "1b23b4da-5935-4548-9565-e0ea1d8060ca",
+  "projectId": "5de1acc3-d99d-4f32-a186-e77316921de3",
   "description": "Bilanz Mandant Meier",
   "startedAt": "2026-11-23T08:00:00.000Z",
   "endedAt": "2026-11-23T16:30:00.000Z",
@@ -659,43 +661,43 @@ Request:
 Antwort `201`:
 ```json
 {
-  "id": "81832d4f-bd35-4685-aeac-96d244d45079",
-  "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
-  "projectId": "1b23b4da-5935-4548-9565-e0ea1d8060ca",
+  "id": "308032f3-a999-4aeb-a8f4-80a6d1e4b42c",
+  "userId": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4",
+  "projectId": "5de1acc3-d99d-4f32-a186-e77316921de3",
   "deletedProjectName": null,
   "description": "Bilanz Mandant Meier",
   "startedAt": "2026-11-23T08:00:00.000Z",
   "endedAt": "2026-11-23T12:00:00.000Z",
-  "createdAt": "2026-11-24T18:19:28.530Z",
-  "createdBy": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
-  "updatedAt": "2026-11-24T18:19:28.530Z",
-  "updatedBy": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+  "createdAt": "2026-11-24T18:43:35.992Z",
+  "createdBy": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4",
+  "updatedAt": "2026-11-24T18:43:35.992Z",
+  "updatedBy": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4",
   "parts": [
     {
-      "id": "81832d4f-bd35-4685-aeac-96d244d45079",
-      "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
-      "projectId": "1b23b4da-5935-4548-9565-e0ea1d8060ca",
+      "id": "308032f3-a999-4aeb-a8f4-80a6d1e4b42c",
+      "userId": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4",
+      "projectId": "5de1acc3-d99d-4f32-a186-e77316921de3",
       "deletedProjectName": null,
       "description": "Bilanz Mandant Meier",
       "startedAt": "2026-11-23T08:00:00.000Z",
       "endedAt": "2026-11-23T12:00:00.000Z",
-      "createdAt": "2026-11-24T18:19:28.530Z",
-      "createdBy": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
-      "updatedAt": "2026-11-24T18:19:28.530Z",
-      "updatedBy": "2a93ca2f-f7cc-4a57-830a-f01366795ef0"
+      "createdAt": "2026-11-24T18:43:35.992Z",
+      "createdBy": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4",
+      "updatedAt": "2026-11-24T18:43:35.992Z",
+      "updatedBy": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4"
     },
     {
-      "id": "3cf14fff-5b63-4492-92ae-76fd9567c4fe",
-      "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
-      "projectId": "1b23b4da-5935-4548-9565-e0ea1d8060ca",
+      "id": "2c1f2a41-9b9d-4897-9aac-080ba2a1a630",
+      "userId": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4",
+      "projectId": "5de1acc3-d99d-4f32-a186-e77316921de3",
       "deletedProjectName": null,
       "description": "Bilanz Mandant Meier",
       "startedAt": "2026-11-23T12:30:00.000Z",
       "endedAt": "2026-11-23T16:30:00.000Z",
-      "createdAt": "2026-11-24T18:19:28.530Z",
-      "createdBy": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
-      "updatedAt": "2026-11-24T18:19:28.530Z",
-      "updatedBy": "2a93ca2f-f7cc-4a57-830a-f01366795ef0"
+      "createdAt": "2026-11-24T18:43:35.992Z",
+      "createdBy": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4",
+      "updatedAt": "2026-11-24T18:43:35.992Z",
+      "updatedBy": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4"
     }
   ],
   "warnings": []
@@ -751,7 +753,7 @@ Fehlerbeispiel `423` (Fehler: Zeitraum gesperrt (Rückwirkungsgrenze)):
 **Fehler:** `404` nicht gefunden; `403` fremder Eintrag; `409` Überschneidung; `422` über 6 Std. ohne Pause; `423` gesperrt
 
 
-**Beispiel** – `PATCH /api/time/entries/81832d4f-bd35-4685-aeac-96d244d45079` (Eintrag ändern)
+**Beispiel** – `PATCH /api/time/entries/308032f3-a999-4aeb-a8f4-80a6d1e4b42c` (Eintrag ändern)
 
 
 Request:
@@ -765,30 +767,30 @@ Request:
 Antwort `200`:
 ```json
 {
-  "id": "81832d4f-bd35-4685-aeac-96d244d45079",
-  "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
-  "projectId": "1b23b4da-5935-4548-9565-e0ea1d8060ca",
+  "id": "308032f3-a999-4aeb-a8f4-80a6d1e4b42c",
+  "userId": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4",
+  "projectId": "5de1acc3-d99d-4f32-a186-e77316921de3",
   "deletedProjectName": null,
   "description": "Bilanz Mandant Meier – geändert",
   "startedAt": "2026-11-23T08:00:00.000Z",
   "endedAt": "2026-11-23T12:00:00.000Z",
-  "createdAt": "2026-11-24T18:19:28.530Z",
-  "createdBy": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
-  "updatedAt": "2026-11-24T18:19:28.602Z",
-  "updatedBy": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+  "createdAt": "2026-11-24T18:43:35.992Z",
+  "createdBy": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4",
+  "updatedAt": "2026-11-24T18:43:36.079Z",
+  "updatedBy": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4",
   "parts": [
     {
-      "id": "81832d4f-bd35-4685-aeac-96d244d45079",
-      "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
-      "projectId": "1b23b4da-5935-4548-9565-e0ea1d8060ca",
+      "id": "308032f3-a999-4aeb-a8f4-80a6d1e4b42c",
+      "userId": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4",
+      "projectId": "5de1acc3-d99d-4f32-a186-e77316921de3",
       "deletedProjectName": null,
       "description": "Bilanz Mandant Meier – geändert",
       "startedAt": "2026-11-23T08:00:00.000Z",
       "endedAt": "2026-11-23T12:00:00.000Z",
-      "createdAt": "2026-11-24T18:19:28.530Z",
-      "createdBy": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
-      "updatedAt": "2026-11-24T18:19:28.602Z",
-      "updatedBy": "2a93ca2f-f7cc-4a57-830a-f01366795ef0"
+      "createdAt": "2026-11-24T18:43:35.992Z",
+      "createdBy": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4",
+      "updatedAt": "2026-11-24T18:43:36.079Z",
+      "updatedBy": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4"
     }
   ],
   "warnings": []
@@ -818,7 +820,7 @@ Löscht einen Eintrag (endgültig). Gesperrte Tage sind nicht löschbar.
 **Fehler:** `404` nicht gefunden; `423` gesperrt
 
 
-**Beispiel** – `DELETE /api/time/entries/c16bc32c-cb31-402e-89b1-544974cb8bdd`
+**Beispiel** – `DELETE /api/time/entries/44c14640-2b07-4afd-bfbe-109adb2af248`
 
 
 Antwort `200`:
@@ -865,8 +867,8 @@ Antwort `200`:
 ```json
 [
   {
-    "id": "cd1a51ce-5acf-4859-9b94-cb28bd9cd79e",
-    "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+    "id": "af772eee-7021-4506-9bbb-0177047f2717",
+    "userId": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4",
     "userName": "Eva Kollegin",
     "type": "vacation",
     "startDate": "2026-12-14",
@@ -877,12 +879,12 @@ Antwort `200`:
     "note": "Weihnachtsurlaub",
     "decidedAt": null,
     "decisionNote": null,
-    "createdAt": "2026-11-24T18:19:28.633Z",
+    "createdAt": "2026-11-24T18:43:36.108Z",
     "sickNote": null
   },
   {
-    "id": "4b70e9cf-94be-49a5-bbff-0611d870b7c4",
-    "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+    "id": "eee639ff-e227-41ea-8e88-6acea5ea2c09",
+    "userId": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4",
     "userName": "Eva Kollegin",
     "type": "other",
     "startDate": "2026-12-10",
@@ -893,7 +895,7 @@ Antwort `200`:
     "note": "Umzug",
     "decidedAt": null,
     "decisionNote": null,
-    "createdAt": "2026-11-24T18:19:28.646Z",
+    "createdAt": "2026-11-24T18:43:36.121Z",
     "sickNote": null
   }
 ]
@@ -904,7 +906,7 @@ Antwort `200`:
 
 **Zugriff:** angemeldet (Chef: auch für andere)
 
-Legt eine Abwesenheit an. **Urlaub** von Mitarbeitern wird `pending` (muss genehmigt werden), **Krankmeldungen** und **Einträge des Chefs für andere** sind sofort `approved`. `days` wird serverseitig gerechnet (Mo–Fr ohne gesetzliche Feiertage des Bundeslandes und betriebliche freie Tage). Regeln: nicht über den Jahreswechsel; kein Überschneiden mit anderen Anträgen; Urlaub nur im Rahmen des Kontingents (für den Chef bei Einträgen für andere nur ein Hinweis); „Sonstiges“ braucht eine Begründung (`note`, min. 3 Zeichen); halber Tag nur bei eintägigen Anträgen. **Krank während Urlaub:** Die Krankheitstage werden aus geplantem Urlaub/Sonstigem herausgenommen (Urlaub wird gekürzt, geteilt oder storniert, die Tage werden gutgeschrieben) – das steht in `adjusted`.
+Legt eine Abwesenheit an. **Urlaub** von Mitarbeitern wird `pending` (muss genehmigt werden), **Krankmeldungen** und **Einträge des Chefs für andere** sind sofort `approved`. `days` wird serverseitig gerechnet: nur die **Arbeitstage der Person** (bei Teilzeit z. B. nur Di–Fr; Standard Mo–Fr) ohne gesetzliche Feiertage des Bundeslandes und betriebliche freie Tage. Regeln: nicht über den Jahreswechsel; kein Überschneiden mit anderen Anträgen; Urlaub nur im Rahmen des Kontingents (für den Chef bei Einträgen für andere nur ein Hinweis); „Sonstiges“ braucht eine Begründung (`note`, min. 3 Zeichen); halber Tag nur bei eintägigen Anträgen. **Krank während Urlaub:** Die Krankheitstage werden aus geplantem Urlaub/Sonstigem herausgenommen (Urlaub wird gekürzt, geteilt oder storniert, die Tage werden gutgeschrieben) – das steht in `adjusted`.
 
 
 
@@ -927,16 +929,16 @@ Legt eine Abwesenheit an. **Urlaub** von Mitarbeitern wird `pending` (muss geneh
 **Fehler:** `400` Validierung / kein Arbeitstag im Zeitraum / Kontingent überschritten / Begründung fehlt / Jahreswechsel; `403` für andere ohne Chef-Recht; `409` Überschneidung mit bestehendem Antrag
 
 
-**Beispiel** – `POST /api/absences` (Urlaub beantragen (wird „pending“))
+**Beispiel** – `POST /api/absences` (Urlaub für Teilzeit-Mitarbeiterin (zählt nur Di–Fr))
 
 
 Request:
 ```json
 {
+  "userId": "dec171f8-b6ee-4543-a8f7-bf44c22239bf",
   "type": "vacation",
-  "startDate": "2026-12-14",
-  "endDate": "2026-12-18",
-  "note": "Weihnachtsurlaub"
+  "startDate": "2026-12-07",
+  "endDate": "2026-12-23"
 }
 ```
 
@@ -944,21 +946,21 @@ Request:
 Antwort `201`:
 ```json
 {
-  "id": "cd1a51ce-5acf-4859-9b94-cb28bd9cd79e",
-  "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+  "id": "247c3015-ec19-4b79-8658-eee98394b7c9",
+  "userId": "dec171f8-b6ee-4543-a8f7-bf44c22239bf",
   "type": "vacation",
-  "startDate": "2026-12-14",
-  "endDate": "2026-12-18",
+  "startDate": "2026-12-07",
+  "endDate": "2026-12-23",
   "halfDay": false,
-  "days": 5,
-  "status": "pending",
-  "note": "Weihnachtsurlaub",
-  "decidedBy": null,
-  "decidedAt": null,
+  "days": 10,
+  "status": "approved",
+  "note": null,
+  "decidedBy": "ac84cd14-b880-4742-8ec9-c84833fc0612",
+  "decidedAt": "2026-11-24T18:43:35.873Z",
   "decisionNote": null,
   "sickNoteConfirmedAt": null,
   "sickNoteConfirmedBy": null,
-  "createdAt": "2026-11-24T18:19:28.633Z",
+  "createdAt": "2026-11-24T18:43:35.873Z",
   "adjusted": []
 }
 ```
@@ -991,29 +993,22 @@ Rechnet live, wie viele Arbeitstage ein Zeitraum hat (ohne etwas zu speichern) �
 
 
 
-**Antwort:** `{ days, calendarDays, holidays: [{ date, name }], endDate, overlapDays }`
+**Antwort:** `{ days, calendarDays, holidays: [{ date, name }], endDate, overlapDays, workdays, workdaysLabel }`. `days` zählt nur die Arbeitstage der Person (Teilzeit!); `holidays` nur Feiertage, die auf einen Arbeitstag der Person fallen; `workdays`/`workdaysLabel` = ihre Arbeitstage am Beginn des Zeitraums.
 
 
-**Beispiel** – `GET /api/absences/preview?from=2026-12-21&to=2026-12-31&halfDay=false` (Vorschau (Feiertage zählen nicht))
+**Beispiel** – `GET /api/absences/preview?from=2026-12-07&to=2026-12-23&halfDay=false&userId=dec171f8-b6ee-4543-a8f7-bf44c22239bf` (Vorschau Teilzeit (Di–Fr): 2,5 Wochen = 10 statt 13 Tage)
 
 
 Antwort `200`:
 ```json
 {
-  "days": 7,
-  "calendarDays": 11,
-  "holidays": [
-    {
-      "date": "2026-12-24",
-      "name": "Heiligabend (Betriebsruhe)"
-    },
-    {
-      "date": "2026-12-25",
-      "name": "1. Weihnachtstag"
-    }
-  ],
-  "endDate": "2026-12-31",
-  "overlapDays": 0
+  "days": 10,
+  "calendarDays": 17,
+  "holidays": [],
+  "endDate": "2026-12-23",
+  "overlapDays": 0,
+  "workdays": "2345",
+  "workdaysLabel": "Di–Fr"
 }
 ```
 
@@ -1081,8 +1076,8 @@ Antwort `200`:
 ```json
 [
   {
-    "id": "4d2749d1-72f4-42ce-aac8-9a88b6f605f5",
-    "userId": "e6fdbccc-544f-4bb3-bd74-30defaaaff3b",
+    "id": "fbbcc044-d9d2-4378-a0ed-d3cf4f79f1dd",
+    "userId": "244ea168-5da7-4161-88a3-b3f7051725f8",
     "userName": "Lisa Süd",
     "startDate": "2026-11-23",
     "endDate": "2026-11-27",
@@ -1092,8 +1087,8 @@ Antwort `200`:
     "sickNote": null
   },
   {
-    "id": "d1486a8b-7509-4672-9c67-552e08ab7525",
-    "userId": "9883b098-5203-4fad-aa4b-d8ddf18808f5",
+    "id": "872210c9-dd1a-4c2a-b342-12d79a0e95ef",
+    "userId": "bad79829-1d7d-40ac-ab00-4c3b99c0c0e4",
     "userName": "Max Muster",
     "startDate": "2026-11-30",
     "endDate": "2026-12-02",
@@ -1126,8 +1121,8 @@ Antwort `200`:
 ```json
 [
   {
-    "absenceId": "4d2749d1-72f4-42ce-aac8-9a88b6f605f5",
-    "userId": "e6fdbccc-544f-4bb3-bd74-30defaaaff3b",
+    "absenceId": "fbbcc044-d9d2-4378-a0ed-d3cf4f79f1dd",
+    "userId": "244ea168-5da7-4161-88a3-b3f7051725f8",
     "userName": "Lisa Süd",
     "start": "2026-11-23",
     "end": "2026-11-27",
@@ -1166,7 +1161,7 @@ Bestätigt (oder widerruft), dass die AU vorliegt. Gilt für die ganze Krankheit
 **Fehler:** `404` Krankmeldung nicht gefunden; `409` Meldung nicht mehr aktiv
 
 
-**Beispiel** – `POST /api/absences/4d2749d1-72f4-42ce-aac8-9a88b6f605f5/sick-note` (AU bestätigen)
+**Beispiel** – `POST /api/absences/fbbcc044-d9d2-4378-a0ed-d3cf4f79f1dd/sick-note` (AU bestätigen)
 
 
 Request:
@@ -1215,7 +1210,7 @@ Entscheidet über einen offenen (`pending`) Antrag.
 **Fehler:** `404` nicht gefunden; `409` bereits entschieden
 
 
-**Beispiel** – `POST /api/absences/cd1a51ce-5acf-4859-9b94-cb28bd9cd79e/decision` (Antrag genehmigen)
+**Beispiel** – `POST /api/absences/af772eee-7021-4506-9bbb-0177047f2717/decision` (Antrag genehmigen)
 
 
 Request:
@@ -1230,8 +1225,8 @@ Request:
 Antwort `200`:
 ```json
 {
-  "id": "cd1a51ce-5acf-4859-9b94-cb28bd9cd79e",
-  "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+  "id": "af772eee-7021-4506-9bbb-0177047f2717",
+  "userId": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4",
   "type": "vacation",
   "startDate": "2026-12-14",
   "endDate": "2026-12-18",
@@ -1239,12 +1234,12 @@ Antwort `200`:
   "days": 5,
   "status": "approved",
   "note": "Weihnachtsurlaub",
-  "decidedBy": "dac06734-58d4-452a-afde-e59a9c9e0bed",
-  "decidedAt": "2026-11-24T18:19:28.779Z",
+  "decidedBy": "ac84cd14-b880-4742-8ec9-c84833fc0612",
+  "decidedAt": "2026-11-24T18:43:36.301Z",
   "decisionNote": "Viel Erholung!",
   "sickNoteConfirmedAt": null,
   "sickNoteConfirmedBy": null,
-  "createdAt": "2026-11-24T18:19:28.633Z"
+  "createdAt": "2026-11-24T18:43:36.108Z"
 }
 ```
 
@@ -1271,14 +1266,14 @@ Storniert einen offenen **oder genehmigten** Antrag (auch Krankmeldungen). **Mit
 **Fehler:** `403` kein Chef; `404` nicht gefunden; `409` bereits storniert/abgelehnt
 
 
-**Beispiel** – `POST /api/absences/cd1a51ce-5acf-4859-9b94-cb28bd9cd79e/cancel` (Chef storniert)
+**Beispiel** – `POST /api/absences/af772eee-7021-4506-9bbb-0177047f2717/cancel` (Chef storniert)
 
 
 Antwort `200`:
 ```json
 {
-  "id": "cd1a51ce-5acf-4859-9b94-cb28bd9cd79e",
-  "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+  "id": "af772eee-7021-4506-9bbb-0177047f2717",
+  "userId": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4",
   "type": "vacation",
   "startDate": "2026-12-14",
   "endDate": "2026-12-18",
@@ -1286,12 +1281,12 @@ Antwort `200`:
   "days": 5,
   "status": "cancelled",
   "note": "Weihnachtsurlaub",
-  "decidedBy": "dac06734-58d4-452a-afde-e59a9c9e0bed",
-  "decidedAt": "2026-11-24T18:19:28.779Z",
+  "decidedBy": "ac84cd14-b880-4742-8ec9-c84833fc0612",
+  "decidedAt": "2026-11-24T18:43:36.301Z",
   "decisionNote": "Viel Erholung!",
   "sickNoteConfirmedAt": null,
   "sickNoteConfirmedBy": null,
-  "createdAt": "2026-11-24T18:19:28.633Z"
+  "createdAt": "2026-11-24T18:43:36.108Z"
 }
 ```
 
@@ -1342,12 +1337,12 @@ Antwort `200`:
 {
   "groups": [
     {
-      "key": "1b23b4da-5935-4548-9565-e0ea1d8060ca",
+      "key": "5de1acc3-d99d-4f32-a186-e77316921de3",
       "label": "Jahresabschluss",
       "hours": 24
     },
     {
-      "key": "edc4dbc4-142b-4acc-badf-df14ec903216",
+      "key": "72d3f808-effa-45ec-ba90-e8b087de628b",
       "label": "Lohnbuchhaltung",
       "hours": 16
     }
@@ -1399,7 +1394,7 @@ Datum;Mitarbeiter;Projekt;Beschreibung;Beginn;Ende;Stunden
 
 **Zugriff:** angemeldet (Chef: auch für andere)
 
-Monat für Monat: Soll (Arbeitstage × Tagessoll laut Sollzeit-Verlauf, ohne Wochenenden, Feiertage, betriebliche freie Tage; bei Monatskontingent anteilig; Abwesenheit mindert das Soll), Ist (erfasste Stunden), Saldo und laufender Kontostand inkl. Anfangssaldo. Der laufende Monat zählt bis heute.
+Monat für Monat: Soll (nur an den Arbeitstagen der Person: Wochenstunden ÷ Anzahl der Arbeitstage pro Woche, ohne Feiertage und betriebliche freie Tage; bei Monatskontingent anteilig; Abwesenheit mindert das Soll – an freien Wochentagen gibt es kein Soll, **Arbeit dort zählt als Plusstunden**), Ist (erfasste Stunden), Saldo und laufender Kontostand inkl. Anfangssaldo. Der laufende Monat zählt bis heute.
 
 
 
@@ -1421,7 +1416,7 @@ Monat für Monat: Soll (Arbeitstage × Tagessoll laut Sollzeit-Verlauf, ohne Woc
 Antwort `200`:
 ```json
 {
-  "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+  "userId": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4",
   "userName": "Eva Kollegin",
   "openingHours": 0,
   "through": "2026-11-24",
@@ -1484,7 +1479,7 @@ Antwort `200`:
   "to": "2026-11-30",
   "issues": [
     {
-      "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+      "userId": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4",
       "userName": "Eva Kollegin",
       "date": "2026-11-20",
       "code": "break_short",
@@ -1525,7 +1520,7 @@ Antwort `200`:
   "today": "2026-11-24",
   "users": [
     {
-      "id": "dac06734-58d4-452a-afde-e59a9c9e0bed",
+      "id": "ac84cd14-b880-4742-8ec9-c84833fc0612",
       "name": "Administrator",
       "role": "chef",
       "overtime": {
@@ -1551,37 +1546,35 @@ Antwort `200`:
       "issuesByCode": {}
     },
     {
-      "id": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
-      "name": "Eva Kollegin",
+      "id": "dec171f8-b6ee-4543-a8f7-bf44c22239bf",
+      "name": "Anna Teilzeit",
       "role": "ma",
       "overtime": {
-        "balanceHours": -1560.83,
+        "balanceHours": -1448,
         "months": [
           {
             "month": "2026-09",
-            "balanceHours": -140.8,
-            "cumulativeHours": -1358.4
+            "balanceHours": -144,
+            "cumulativeHours": -1200
           },
           {
             "month": "2026-10",
-            "balanceHours": -140.8,
-            "cumulativeHours": -1499.2
+            "balanceHours": -144,
+            "cumulativeHours": -1344
           }
         ]
       },
       "vacation": {
         "year": 2026,
-        "entitlement": 30,
-        "carryover": 3,
-        "taken": 5,
+        "entitlement": 24,
+        "carryover": 0,
+        "taken": 10,
         "pending": 0,
-        "remaining": 28
+        "remaining": 14
       },
       "sickNotesMissing": 0,
-      "issueCount": 1,
-      "issuesByCode": {
-        "break_short": 1
-      }
+      "issueCount": 0,
+      "issuesByCode": {}
     }
   ]
 }
@@ -1605,7 +1598,7 @@ Chef: alle Benutzer mit vollen Stammdaten. **Mitarbeiter** bekommen von Kollegen
 
 
 
-**Antwort:** Array `{ id, email, name, role, state, effectiveState, employmentStart, openingOvertimeHours, active, weeklyHours, monthlyHours }`
+**Antwort:** Array `{ id, email, name, role, state, effectiveState, employmentStart, openingOvertimeHours, active, weeklyHours, monthlyHours, workdays, workdaysLabel }`. `workdays` = aktuelle Arbeitstage (z. B. `2345`), `workdaysLabel` = lesbar („Di–Fr“).
 
 
 **Beispiel** – `GET /api/users` (Sicht Mitarbeiter: Kollegen nur mit Namen)
@@ -1615,22 +1608,14 @@ Antwort `200`:
 ```json
 [
   {
-    "id": "dac06734-58d4-452a-afde-e59a9c9e0bed",
+    "id": "ac84cd14-b880-4742-8ec9-c84833fc0612",
     "name": "Administrator",
     "active": true
   },
   {
-    "id": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
-    "email": "eva@example.com",
-    "name": "Eva Kollegin",
-    "role": "ma",
-    "state": null,
-    "employmentStart": "2026-01-05",
-    "openingOvertimeHours": 0,
-    "active": true,
-    "effectiveState": "NW",
-    "weeklyHours": 32,
-    "monthlyHours": null
+    "id": "dec171f8-b6ee-4543-a8f7-bf44c22239bf",
+    "name": "Anna Teilzeit",
+    "active": true
   }
 ]
 ```
@@ -1641,6 +1626,47 @@ Fehlerbeispiel `401` (Fehler: nicht angemeldet):
 {
   "error": "Nicht angemeldet"
 }
+```
+
+
+### `GET /users/workdays` – Arbeitstage aller Benutzer
+
+**Zugriff:** angemeldet
+
+Die Arbeitstage (nur Wochentage, **keine Stunden**) aller aktiven Benutzer über die Zeit – für Anzeigen wie „arbeitet nicht (Teilzeit)“ im Teamkalender. Pro Benutzer eine Liste von Gültigkeitsständen: Es gilt der letzte Eintrag mit `validFrom` ≤ Datum (vor dem ersten gilt der erste). Wochentage als Ziffern `1` (Mo) … `7` (So).
+
+
+
+
+
+**Antwort:** Array `{ userId, schedule: [{ validFrom, workdays }] }`
+
+
+**Beispiel** – `GET /api/users/workdays` (Arbeitstage aller Benutzer (nur Wochentage))
+
+
+Antwort `200`:
+```json
+[
+  {
+    "userId": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4",
+    "schedule": [
+      {
+        "validFrom": "2026-01-05",
+        "workdays": "12345"
+      }
+    ]
+  },
+  {
+    "userId": "bad79829-1d7d-40ac-ab00-4c3b99c0c0e4",
+    "schedule": [
+      {
+        "validFrom": "2026-01-05",
+        "workdays": "12345"
+      }
+    ]
+  }
+]
 ```
 
 
@@ -1665,6 +1691,7 @@ Legt einen Benutzer an inkl. erster Sollzeit (gültig ab Eintritt) und Urlaubsan
 | `password` | string, min. 10 | ja | Start-Passwort |
 | `weeklyHours` | 0–80 | nein | Wochenstunden (Standard 40) – oder: |
 | `monthlyHours` | 0–300 | nein | Monatsstunden (Monatskontingent); nicht beides |
+| `workdays` | string aus Ziffern 1–7 | nein | **Arbeitstage (Teilzeit)** als ISO-Wochentage: `1` = Mo … `7` = So, z. B. `2345` = Di–Fr. Standard `12345` (Mo–Fr). Urlaub, Krankheit und Soll zählen nur an diesen Tagen. |
 | `vacationDays` | 0–366 | nein | Urlaubstage laufendes Jahr, Standard 30 |
 | `openingOvertimeHours` | Zahl | nein | Anfangssaldo, Standard 0 |
 | `active` | boolean | nein | Standard true |
@@ -1696,7 +1723,7 @@ Request:
 Antwort `201`:
 ```json
 {
-  "id": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+  "id": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4",
   "email": "eva@example.com",
   "name": "Eva Kollegin",
   "role": "ma",
@@ -1706,7 +1733,9 @@ Antwort `201`:
   "active": true,
   "effectiveState": "NW",
   "weeklyHours": 40,
-  "monthlyHours": null
+  "monthlyHours": null,
+  "workdays": "12345",
+  "workdaysLabel": "Mo–Fr"
 }
 ```
 
@@ -1740,7 +1769,7 @@ Fehlerbeispiel `409` (E-Mail schon vergeben):
 |---|---|---|---|
 | `email, name, role, state, employmentStart, openingOvertimeHours, active` | wie beim Anlegen | nein | alle optional |
 | `password` | string, min. 10 | nein | neues Passwort |
-| `schedules` | [{ validFrom, weeklyHours | monthlyHours }] | nein | vollständiger Verlauf, min. 1 Eintrag, jedes Datum einmal |
+| `schedules` | [{ validFrom, weeklyHours | monthlyHours, workdays? }] | nein | vollständiger Verlauf, min. 1 Eintrag, jedes Datum einmal; `workdays` (Standard `12345`) = Arbeitstage ab diesem Datum |
 | `entitlements` | [{ year, days, carryover }] | nein | Ansprüche je Jahr (aktualisieren/ergänzen) |
 
 
@@ -1750,7 +1779,7 @@ Fehlerbeispiel `409` (E-Mail schon vergeben):
 **Fehler:** `400` Validierung / Selbstschutz; `404` nicht gefunden; `409` E-Mail vergeben
 
 
-**Beispiel** – `PATCH /api/users/e6fdbccc-544f-4bb3-bd74-30defaaaff3b` (Alles in einem Aufruf speichern)
+**Beispiel** – `PATCH /api/users/244ea168-5da7-4161-88a3-b3f7051725f8` (Alles in einem Aufruf speichern)
 
 
 Request:
@@ -1778,7 +1807,7 @@ Request:
 Antwort `200`:
 ```json
 {
-  "id": "e6fdbccc-544f-4bb3-bd74-30defaaaff3b",
+  "id": "244ea168-5da7-4161-88a3-b3f7051725f8",
   "email": "lisa@example.com",
   "name": "Lisa Süd",
   "role": "ma",
@@ -1788,7 +1817,9 @@ Antwort `200`:
   "active": true,
   "effectiveState": "NW",
   "weeklyHours": 30,
-  "monthlyHours": null
+  "monthlyHours": null,
+  "workdays": "12345",
+  "workdaysLabel": "Mo–Fr"
 }
 ```
 
@@ -1797,7 +1828,7 @@ Antwort `200`:
 
 **Zugriff:** angemeldet (eigene; Chef alle)
 
-Sollzeit mit Gültigkeitsbeginn, aufsteigend. Pro Eintrag genau eines von `weeklyHours`/`monthlyHours`.
+Sollzeit mit Gültigkeitsbeginn, aufsteigend. Pro Eintrag genau eines von `weeklyHours`/`monthlyHours`; `workdays` = Arbeitstage ab diesem Datum (Teilzeit).
 
 
 **Pfad-Parameter**
@@ -1809,26 +1840,28 @@ Sollzeit mit Gültigkeitsbeginn, aufsteigend. Pro Eintrag genau eines von `weekl
 
 
 
-**Antwort:** Array `{ userId, validFrom, weeklyHours, monthlyHours }`
+**Antwort:** Array `{ userId, validFrom, weeklyHours, monthlyHours, workdays }`
 
 
-**Beispiel** – `GET /api/users/2a93ca2f-f7cc-4a57-830a-f01366795ef0/schedules`
+**Beispiel** – `GET /api/users/3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4/schedules`
 
 
 Antwort `200`:
 ```json
 [
   {
-    "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+    "userId": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4",
     "validFrom": "2026-01-05",
     "weeklyHours": 40,
-    "monthlyHours": null
+    "monthlyHours": null,
+    "workdays": "12345"
   },
   {
-    "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+    "userId": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4",
     "validFrom": "2026-07-01",
     "weeklyHours": 32,
-    "monthlyHours": null
+    "monthlyHours": null,
+    "workdays": "12345"
   }
 ]
 ```
@@ -1856,12 +1889,13 @@ Legt die Sollzeit ab einem Datum an oder ersetzt sie (einzeln; in der Oberfläch
 |---|---|---|---|
 | `weeklyHours` | 0–80 | nein | oder |
 | `monthlyHours` | 0–300 | nein | genau eines von beiden |
+| `workdays` | string aus Ziffern 1–7 | nein | Arbeitstage ab diesem Datum (Standard `12345`) |
 
 
-**Antwort:** Der Eintrag.
+**Antwort:** Der Eintrag. Die Tage bestehender Abwesenheiten werden neu gerechnet.
 
 
-**Beispiel** – `PUT /api/users/2a93ca2f-f7cc-4a57-830a-f01366795ef0/schedules/2026-07-01` (Sollzeit ab Datum ändern)
+**Beispiel** – `PUT /api/users/3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4/schedules/2026-07-01` (Sollzeit ab Datum ändern)
 
 
 Request:
@@ -1875,10 +1909,11 @@ Request:
 Antwort `200`:
 ```json
 {
-  "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+  "userId": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4",
   "validFrom": "2026-07-01",
   "weeklyHours": 32,
-  "monthlyHours": null
+  "monthlyHours": null,
+  "workdays": "12345"
 }
 ```
 
@@ -1902,14 +1937,14 @@ Ansprüche und Übertrag je Jahr.
 **Antwort:** Array `{ userId, year, days, carryover }`
 
 
-**Beispiel** – `GET /api/users/2a93ca2f-f7cc-4a57-830a-f01366795ef0/entitlements`
+**Beispiel** – `GET /api/users/3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4/entitlements`
 
 
 Antwort `200`:
 ```json
 [
   {
-    "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+    "userId": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4",
     "year": 2026,
     "days": 30,
     "carryover": 3
@@ -1945,14 +1980,13 @@ Setzt Anspruch und Übertrag eines Jahres.
 **Antwort:** Der Eintrag.
 
 
-**Beispiel** – `PUT /api/users/2a93ca2f-f7cc-4a57-830a-f01366795ef0/entitlements/2026`
+**Beispiel** – `PUT /api/users/dec171f8-b6ee-4543-a8f7-bf44c22239bf/entitlements/2026` (Teilzeit: anteiliger Urlaubsanspruch)
 
 
 Request:
 ```json
 {
-  "days": 30,
-  "carryover": 3
+  "days": 24
 }
 ```
 
@@ -1960,10 +1994,10 @@ Request:
 Antwort `200`:
 ```json
 {
-  "userId": "2a93ca2f-f7cc-4a57-830a-f01366795ef0",
+  "userId": "dec171f8-b6ee-4543-a8f7-bf44c22239bf",
   "year": 2026,
-  "days": 30,
-  "carryover": 3
+  "days": 24,
+  "carryover": 0
 }
 ```
 
@@ -1995,13 +2029,13 @@ Antwort `200`:
 ```json
 [
   {
-    "id": "1b23b4da-5935-4548-9565-e0ea1d8060ca",
+    "id": "5de1acc3-d99d-4f32-a186-e77316921de3",
     "name": "Jahresabschluss",
     "active": true,
     "entryCount": 6
   },
   {
-    "id": "edc4dbc4-142b-4acc-badf-df14ec903216",
+    "id": "72d3f808-effa-45ec-ba90-e8b087de628b",
     "name": "Lohnbuchhaltung",
     "active": true,
     "entryCount": 4
@@ -2046,10 +2080,10 @@ Request:
 Antwort `201`:
 ```json
 {
-  "id": "1b23b4da-5935-4548-9565-e0ea1d8060ca",
+  "id": "5de1acc3-d99d-4f32-a186-e77316921de3",
   "name": "Jahresabschluss",
   "active": true,
-  "createdAt": "2026-11-24T18:19:28.483Z"
+  "createdAt": "2026-11-24T18:43:35.942Z"
 }
 ```
 
@@ -2083,7 +2117,7 @@ Umbenennen oder archivieren (`active: false`).
 **Fehler:** `404` nicht gefunden; `409` Name vergeben
 
 
-**Beispiel** – `PATCH /api/projects/edc4dbc4-142b-4acc-badf-df14ec903216` (Projekt archivieren)
+**Beispiel** – `PATCH /api/projects/72d3f808-effa-45ec-ba90-e8b087de628b` (Projekt archivieren)
 
 
 Request:
@@ -2097,10 +2131,10 @@ Request:
 Antwort `200`:
 ```json
 {
-  "id": "edc4dbc4-142b-4acc-badf-df14ec903216",
+  "id": "72d3f808-effa-45ec-ba90-e8b087de628b",
   "name": "Lohnbuchhaltung",
   "active": false,
-  "createdAt": "2026-11-24T18:19:28.494Z"
+  "createdAt": "2026-11-24T18:43:35.948Z"
 }
 ```
 
@@ -2135,7 +2169,7 @@ Request:
 {
   "changes": [
     {
-      "id": "edc4dbc4-142b-4acc-badf-df14ec903216",
+      "id": "72d3f808-effa-45ec-ba90-e8b087de628b",
       "name": "Lohn & Gehalt",
       "active": true
     }
@@ -2175,7 +2209,7 @@ Löscht das Projekt endgültig. Bereits gebuchte Zeiten bleiben erhalten, verlie
 **Fehler:** `404` nicht gefunden
 
 
-**Beispiel** – `DELETE /api/projects/07db2c58-5c30-49b6-8a41-212613b89d76`
+**Beispiel** – `DELETE /api/projects/ce3afec4-7780-4f7e-826d-fef824fea39d`
 
 
 Antwort `200`:
@@ -2293,7 +2327,7 @@ Request:
 Antwort `201`:
 ```json
 {
-  "id": "a6440f36-614e-4804-a8a2-13ff30a803eb",
+  "id": "ea890333-4bb0-42d5-af01-f9b713357782",
   "date": "2026-12-24",
   "name": "Heiligabend (Betriebsruhe)"
 }
@@ -2319,7 +2353,7 @@ Löscht den Tag; die Tage bestehender Abwesenheiten werden neu gerechnet.
 **Antwort:** `{ ok: true }`
 
 
-**Beispiel** – `DELETE /api/holidays/company/2b38c4d5-75d7-4851-b67d-b2ae0512d3e2`
+**Beispiel** – `DELETE /api/holidays/company/ccb5d6d3-c5df-4eb7-8da8-1e46486c2afd`
 
 
 Antwort `200`:
