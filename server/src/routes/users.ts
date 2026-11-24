@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { config } from '../config.js';
 import type { Db } from '../db/index.js';
 import { users, vacationEntitlements, workSchedules } from '../db/schema.js';
-import { COOKIE, hashPassword, isPrivileged, requireRole, revokeSessions } from '../lib/auth.js';
+import { hashPassword, isPrivileged, requireRole, revokeSessions, tokenFromRequest } from '../lib/auth.js';
 import { recalcAbsenceDays } from '../lib/services.js';
 import { localDate } from '../lib/dates.js';
 import { effectiveState, getSettings } from '../lib/settings.js';
@@ -132,7 +132,7 @@ export function userRoutes(db: Db) {
             .onConflictDoUpdate({ target: [vacationEntitlements.userId, vacationEntitlements.year], set: { days: e.days, carryover: e.carryover } });
         return row;
       });
-      if (password) await revokeSessions(db, id, id === req.user!.id ? req.cookies[COOKIE] : undefined); // neues Passwort: alte Sitzungen beenden
+      if (password) await revokeSessions(db, id, id === req.user!.id ? tokenFromRequest(req) : undefined); // neues Passwort: alte Sitzungen beenden
       if (rest.state !== undefined) await recalcAbsenceDays(db); // anderes Bundesland = andere Feiertage = andere Urlaubstage
       if (rest.name) queueUserSync(db, id); // Termine im Office-365-Kalender tragen den Namen
       return (await withHours([u]))[0];

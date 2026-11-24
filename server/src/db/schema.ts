@@ -52,6 +52,11 @@ export const sessions = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    /** 'web' = Browser-Cookie, 'app' = Bearer-Token einer nativen App */
+    kind: text('kind').notNull().default('web'),
+    /** Anzeigename des Geräts (z. B. „iPhone von Lennart“) */
+    label: text('label'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('sessions_user_idx').on(t.userId)],
 );

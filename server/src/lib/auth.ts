@@ -23,12 +23,27 @@ export const hashPassword = (pw: string) => hash(pw);
 export const verifyPassword = (h: string, pw: string) => verify(h, pw).catch(() => false);
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 
-export async function createSession(db: Db, userId: string) {
+export type SessionKind = 'web' | 'app';
+const ttlMs = (kind: string) => (kind === 'app' ? config.appSessionDays : config.sessionDays) * 86_400_000;
+
+/** Neue Sitzung: zufälliges 256-Bit-Token (nur der SHA-256-Hash wird gespeichert) */
+export async function createSession(db: Db, userId: string, opts: { kind?: SessionKind; label?: string | null } = {}) {
+  const kind = opts.kind ?? 'web';
   const token = randomBytes(32).toString('base64url');
-  const expiresAt = new Date(Date.now() + config.sessionDays * 86_400_000);
-  await db.insert(sessions).values({ id: sha(token), userId, expiresAt });
+  const expiresAt = new Date(Date.now() + ttlMs(kind));
+  await db.insert(sessions).values({ id: sha(token), userId, expiresAt, kind, label: opts.label ?? null });
   return { token, expiresAt };
 }
+
+/** Token aus dem Header „Authorization: Bearer …“ (Apps) oder dem Cookie (Browser) */
+export function tokenFromRequest(req: FastifyRequest): string | undefined {
+  const h = req.headers.authorization;
+  if (h && /^Bearer\s+\S+$/i.test(h)) return h.replace(/^Bearer\s+/i, '');
+  return req.cookies[COOKIE];
+}
+
+/** Id der Sitzung (Hash) zu einem Token */
+export const sessionId = sha;
 
 /** Alle Sitzungen einer Person beenden (außer der übergebenen, z. B. der aktuellen); räumt nebenbei abgelaufene auf */
 export async function revokeSessions(db: Db, userId: string, keepToken?: string) {
@@ -42,6 +57,7 @@ export const destroySession = (db: Db, token: string) => db.delete(sessions).whe
 
 export async function userFromToken(db: Db, token: string | undefined): Promise<AuthUser | null> {
   if (!token) return null;
+  const sid = sha(token);
   const [row] = await db
     .select({
       id: users.id,
@@ -50,12 +66,18 @@ export async function userFromToken(db: Db, token: string | undefined): Promise<
       role: users.role,
       state: users.state,
       theme: users.theme,
+      kind: sessions.kind,
+      expiresAt: sessions.expiresAt,
     })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
-    .where(and(eq(sessions.id, sha(token)), gt(sessions.expiresAt, new Date()), eq(users.active, true)));
+    .where(and(eq(sessions.id, sid), gt(sessions.expiresAt, new Date()), eq(users.active, true)));
   if (!row) return null;
-  return { ...row, state: effectiveState(row.state, await getSettings(db)), theme: row.theme as AuthUser['theme'] };
+  // Gleitende Laufzeit: Wer die Sitzung nutzt, bleibt angemeldet (höchstens ein Schreibzugriff pro Tag)
+  const full = ttlMs(row.kind);
+  if (row.expiresAt.getTime() - Date.now() < full - 86_400_000) await db.update(sessions).set({ expiresAt: new Date(Date.now() + full) }).where(eq(sessions.id, sid));
+  const { kind: _k, expiresAt: _e, ...u } = row;
+  return { ...u, state: effectiveState(u.state, await getSettings(db)), theme: u.theme as AuthUser['theme'] };
 }
 
 declare module 'fastify' {

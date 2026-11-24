@@ -7,7 +7,7 @@ import Fastify from 'fastify';
 import { ZodError } from 'zod';
 import { config } from './config.js';
 import type { Db } from './db/index.js';
-import { COOKIE, userFromToken } from './lib/auth.js';
+import { tokenFromRequest, userFromToken } from './lib/auth.js';
 import { HttpError } from './lib/http.js';
 import { absenceRoutes } from './routes/absences.js';
 import { authRoutes } from './routes/auth.js';
@@ -29,7 +29,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}) {
 
   app.decorateRequest('user', null);
   app.addHook('onRequest', async (req) => {
-    req.user = await userFromToken(db, req.cookies[COOKIE]);
+    req.user = await userFromToken(db, tokenFromRequest(req));
   });
 
   app.setErrorHandler((err: Error & { statusCode?: number }, req, reply) => {

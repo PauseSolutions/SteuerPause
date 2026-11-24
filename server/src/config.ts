@@ -14,5 +14,9 @@ export const config = {
   /** Wartezeit zwischen Wiederholungen eines fehlgeschlagenen Kalender-Abgleichs */
   syncRetryMs: Number(process.env.SYNC_RETRY_MS ?? 3000),
   sessionDays: 14,
+  /** Sitzungen nativer Apps (Bearer-Token); verlängern sich bei Nutzung */
+  appSessionDays: 30,
+  /** Login-Versuche pro Minute und IP */
+  loginRateMax: Number(process.env.LOGIN_RATE_MAX ?? 10),
   webDist: process.env.WEB_DIST ?? new URL('../../web/dist', import.meta.url).pathname,
 };

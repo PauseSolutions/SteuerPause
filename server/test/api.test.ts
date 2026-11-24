@@ -909,3 +909,44 @@ describe('Chef trägt für Mitarbeiter ein (Nachträge)', () => {
     expect((await app.inject({ method: 'POST', url: '/api/absences', headers: ma, payload: { type: 'vacation', startDate: '2024-09-02', endDate: '2024-09-02' } })).statusCode).toBe(400);
   });
 });
+
+describe('App-Anmeldung (Bearer-Token)', () => {
+  it('Token-Login, Zugriff per Authorization-Header, Sitzungen verwalten, Abmelden', async () => {
+    const r = await app.inject({ method: 'POST', url: '/api/auth/token', payload: { email: 'emp@t.de', password: 'passwort-12345', deviceName: 'iPhone Test' } });
+    expect(r.statusCode).toBe(200);
+    const body = r.json();
+    expect(body).toMatchObject({ tokenType: 'Bearer', user: { email: 'emp@t.de', role: 'ma' } });
+    expect(r.headers['set-cookie']).toBeUndefined(); // kein Cookie für Apps
+    expect(r.headers['cache-control']).toBe('no-store');
+    const bearer = { authorization: `Bearer ${body.token}` };
+    expect((await app.inject({ url: '/api/auth/me', headers: bearer })).json().email).toBe('emp@t.de');
+    expect((await app.inject({ url: '/api/auth/me', headers: { authorization: 'Bearer falsch' } })).statusCode).toBe(401);
+    expect((await app.inject({ url: '/api/users', headers: bearer })).statusCode).toBe(200);
+
+    const list = (await app.inject({ url: '/api/auth/sessions', headers: bearer })).json();
+    const mine = list.find((s: { current: boolean }) => s.current);
+    expect(mine).toMatchObject({ kind: 'app', label: 'iPhone Test' });
+    expect(JSON.stringify(list)).not.toContain(body.token); // das Token selbst steht nirgends
+
+    // Chef-Rechte gelten auch per Token nicht für MA
+    expect((await app.inject({ url: '/api/overview/team', headers: bearer })).statusCode).toBe(403);
+
+    // zweite Sitzung anlegen, dann über die erste beenden
+    const t2 = (await app.inject({ method: 'POST', url: '/api/auth/token', payload: { email: 'emp@t.de', password: 'passwort-12345' } })).json().token;
+    const other = (await app.inject({ url: '/api/auth/sessions', headers: bearer })).json().find((s: { current: boolean; kind: string }) => !s.current && s.kind === 'app');
+    expect((await app.inject({ method: 'DELETE', url: `/api/auth/sessions/${other.id}`, headers: bearer })).statusCode).toBe(200);
+    expect((await app.inject({ url: '/api/auth/me', headers: { authorization: `Bearer ${t2}` } })).statusCode).toBe(401);
+
+    // Abmelden macht das Token ungültig
+    expect((await app.inject({ method: 'POST', url: '/api/auth/logout', headers: bearer })).statusCode).toBe(200);
+    expect((await app.inject({ url: '/api/auth/me', headers: bearer })).statusCode).toBe(401);
+  });
+
+  it('sperrt eine E-Mail-Adresse nach 5 Fehlversuchen kurz – auch bei unbekannten Adressen (kein Rückschluss)', async () => {
+    const attempt = (email: string, password: string) => app.inject({ method: 'POST', url: '/api/auth/token', payload: { email, password } });
+    for (let i = 0; i < 5; i++) expect((await attempt('niemand@t.de', 'falsch')).statusCode).toBe(401);
+    expect((await attempt('niemand@t.de', 'falsch')).statusCode).toBe(429);
+    // eine andere Adresse ist nicht betroffen
+    expect((await attempt('emp@t.de', 'passwort-12345')).statusCode).toBe(200);
+  });
+});

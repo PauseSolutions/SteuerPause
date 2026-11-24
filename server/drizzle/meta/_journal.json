@@ -71,6 +71,13 @@
       "when": 1795521456697,
       "tag": "0009_bright_susan_delgado",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795544261358,
+      "tag": "0010_silent_namor",
+      "breakpoints": true
     }
   ]
 }
