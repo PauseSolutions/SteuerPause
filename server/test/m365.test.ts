@@ -201,7 +201,9 @@ describe('Office-365-Anbindung: Abwesenheiten im Kalender', () => {
     const rows = await handle.db.select().from(absences);
     const urlaub = rows.find((r: any) => r.type === 'vacation' && r.startDate === '2027-11-08');
     const before = events.size;
-    expect((await app.inject({ method: 'POST', url: `/api/absences/${urlaub.id}/cancel`, headers: await ma() })).statusCode).toBe(200);
+    // Mitarbeiter dürfen nicht stornieren – nur der Chef
+    expect((await app.inject({ method: 'POST', url: `/api/absences/${urlaub.id}/cancel`, headers: await ma() })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'POST', url: `/api/absences/${urlaub.id}/cancel`, headers: await chef() })).statusCode).toBe(200);
     await idle();
     expect(events.size).toBe(before - 1);
     expect(subjects().some((s) => s.includes('Urlaub') && !s.includes('½'))).toBe(false);

@@ -195,7 +195,7 @@ export function AbsencesPage({ me }: { me: Me }) {
                       ? <button className="link" onClick={() => sickNote.mutate({ id: a.id, received: false })}>Zurücknehmen</button>
                       : <button className="btn success sm" onClick={() => sickNote.mutate({ id: a.id, received: true })}><ShieldCheck size={14} /> Krankschreibung liegt vor</button>
                   )}
-                  {(a.status === 'pending' || a.status === 'approved') && (
+                  {isChef && (a.status === 'pending' || a.status === 'approved') && (
                     <button className="link danger" onClick={() => confirm('Diese Abwesenheit wirklich stornieren?') && cancel.mutate(a.id)}>Stornieren</button>
                   )}
                 </div>
