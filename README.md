@@ -6,7 +6,7 @@ Eigenständige Web-App als Alternative zu Clockodo (ohne API-/Integrations-Theme
 
 - **Benutzer & Rollen**: nur **Chef** (alles, inkl. Verwaltung und Genehmigungen) und **MA** · Bundesland, Eintrittsdatum, Anfangssaldo je Benutzer
 - **Sollzeit-Verlauf**: Wochenstunden mit Gültigkeitsbeginn (Vertragsänderungen wirken nur ab dem Datum)
-- **Kunden & Projekte**: Archivieren, abrechenbar/nicht abrechenbar
+- **Kunden & Projekte**: Archivieren
 - **Stundenpreise**: Satz je Kunde → überschreibbar je Projekt → überschreibbar je Mitarbeiter und Projekt.
   Jeder Zeiteintrag speichert den Satz zum Erfassungszeitpunkt (spätere Preisänderungen verändern alte Abrechnungen nicht).
 - **Zeiterfassung**: Wochen-/Tages-/Listenansicht als Kalender – Zeiten per Ziehen anlegen, per Drag & Drop verschieben, am Rand die Dauer ändern. Pro Eintrag **Kunde/Projekt, Beschreibung, Pause** (wird von der Dauer abgezogen). Feiertage, Urlaub und gesperrte Zeiträume sind im Kalender hinterlegt; der Chef kann Zeiten anderer Benutzer ansehen/bearbeiten
