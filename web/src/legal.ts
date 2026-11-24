@@ -1,4 +1,8 @@
-/** Angaben zum Betreiber – zentral gepflegt, werden in Impressum und Datenschutzerklärung verwendet */
+/** Verantwortlicher: die Firma, die die Anwendung intern für ihre Beschäftigten einsetzt */
+export const controller = {
+  name: 'Pause Steuerberatungsgesellschaft mbH',
+};
+/** Technischer Betreiber und Ansprechpartner */
 export const operator = {
   name: 'Pause-IT',
   person: 'Lennart Pause',
