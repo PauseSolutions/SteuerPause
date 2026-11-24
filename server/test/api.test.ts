@@ -1188,3 +1188,23 @@ describe('Inaktiv, archiviert, gelöscht', () => {
     expect(await inTeam()).toBe(true);
   });
 });
+
+describe('Arbeitstage ändern: bestehender (auch genehmigter) Urlaub wird neu gezählt', () => {
+  it('Wechsel auf Di–Fr, später ab Datum Mo–Do: Urlaubstage, Resturlaub und Überstunden-Soll folgen', async () => {
+    const chef = (await login('admin@t.de')).headers;
+    const u = (await app.inject({ method: 'POST', url: '/api/users', headers: chef, payload: { email: 'wdchg@t.de', name: 'Wd Chg', role: 'ma', state: null, employmentStart: '2026-01-05', weeklyHours: 32, password: 'passwort-12345', vacationDays: 30 } })).json();
+    const v = (await app.inject({ method: 'POST', url: '/api/absences', headers: chef, payload: { userId: u.id, type: 'vacation', startDate: '2026-11-02', endDate: '2026-11-06' } })).json();
+    expect(v).toMatchObject({ status: 'approved', days: 5 });
+    const days = async () => ((await app.inject({ url: `/api/absences?all=true&userId=${u.id}`, headers: chef })).json() as { days: number }[])[0]!.days;
+    const taken = async () => (await app.inject({ url: `/api/absences/balance?year=2026&userId=${u.id}`, headers: chef })).json().taken;
+    const absDays = async () => (await app.inject({ url: `/api/reports/overtime?userId=${u.id}&through=2026-11-20`, headers: chef })).json().months.at(-1).absenceDays;
+
+    expect(await absDays()).toBe(5);
+    await app.inject({ method: 'PATCH', url: `/api/users/${u.id}`, headers: chef, payload: { schedules: [{ validFrom: '2026-01-05', weeklyHours: 32, workdays: '2345' }] } });
+    expect([await days(), await taken(), await absDays()]).toEqual([4, 4, 4]); // Montag zählt nicht mehr
+    await app.inject({ method: 'PUT', url: `/api/users/${u.id}/schedules/2026-11-01`, headers: chef, payload: { weeklyHours: 32, workdays: '1234' } });
+    expect([await days(), await taken(), await absDays()]).toEqual([4, 4, 4]); // Mo–Do: Freitag zählt nicht
+    await app.inject({ method: 'PUT', url: `/api/users/${u.id}/schedules/2026-11-01`, headers: chef, payload: { weeklyHours: 32, workdays: '135' } });
+    expect([await days(), await taken(), await absDays()]).toEqual([3, 3, 3]); // Mo, Mi, Fr
+  });
+});
