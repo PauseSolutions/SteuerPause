@@ -97,7 +97,7 @@ function M365Form({ st, msg, setMsg }: { st: M365Status; msg: Msg; setMsg: (m: M
           <li><strong>Berechtigung:</strong> API-Berechtigungen → Berechtigung hinzufügen → Microsoft Graph → <strong>Anwendungsberechtigungen</strong> → <code>Calendars.ReadWrite</code> → „Administratorzustimmung erteilen“.</li>
           <li><strong>Secret:</strong> Zertifikate &amp; Geheimnisse → Neuer geheimer Clientschlüssel. Den <strong>Wert</strong> sofort kopieren (er wird nur einmal angezeigt) und oben eintragen.</li>
           <li><strong>Zugriff auf ein Postfach beschränken (wichtig):</strong> Ohne Beschränkung dürfte die App die Kalender <em>aller</em> Postfächer ändern. In Exchange Online PowerShell:
-            <pre className="code">{`New-DistributionGroup -Name "SteuerPause-Zeit-Kalender" -Type Security -Members abwesenheit@firma.de
+            <pre className="code" tabIndex={0}>{`New-DistributionGroup -Name "SteuerPause-Zeit-Kalender" -Type Security -Members abwesenheit@firma.de
 New-ApplicationAccessPolicy -AppId <Anwendungs-ID> -PolicyScopeGroupId SteuerPause-Zeit-Kalender@firma.de -AccessRight RestrictAccess -Description "Steuer-Pause Zeit: nur Abwesenheitskalender"
 Test-ApplicationAccessPolicy -Identity abwesenheit@firma.de -AppId <Anwendungs-ID>`}</pre>
             Die Richtlinie wirkt ggf. erst nach einigen Minuten. Microsoft führt dafür auch „RBAC for Applications“ ein – bitte die aktuelle Microsoft-Dokumentation beachten.</li>

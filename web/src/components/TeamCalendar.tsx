@@ -55,7 +55,7 @@ export function TeamCalendar({ me }: { me: Me }) {
       {todayPresent != null && (
         <p className="cal-summary"><strong>{todayPresent}</strong> von {rows.length} {rows.length === 1 ? 'Person ist' : 'Personen sind'} heute da{rows.length - todayPresent > 0 && <> · <strong>{rows.length - todayPresent}</strong> abwesend oder frei</>}</p>
       )}
-      <div className="scroll">
+      <div className="scroll" tabIndex={0} role="region" aria-label="Teamkalender, mit Pfeiltasten scrollbar">
         <table className="cal">
           <thead>
             <tr>

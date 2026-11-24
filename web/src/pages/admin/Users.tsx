@@ -102,13 +102,27 @@ export function UserForm({ me, user, schedules, entitlements, onClose }: { me: M
               <h3 style={{ marginBottom: '0.7rem' }}>Sollzeit-Verlauf (Wochenstunden)</h3>
               <div className="rows">
                 {rows.map((r, i) => (
-                  <div key={i} className="row">
+                  <div key={i} className="sched-row">
                     <span className="lbl">{i === 0 ? 'ab Eintritt' : 'gültig ab'}</span>
-                    <DateField required value={r.validFrom} onChange={(v) => setRow(i, { validFrom: v })} label="Gültig ab" />
-                    <select value={r.kind} onChange={(e) => setRow(i, { kind: e.target.value as SchedRow['kind'] })} aria-label="Sollzeit pro Woche oder Monat"><option value="weekly">pro Woche</option><option value="monthly">pro Monat</option><option value="none">keine Sollzeit</option></select>
-                    {r.kind === 'none' ? <span className="muted">arbeitet nie / keine Anstellung: kein Soll, kein Überstundenkonto, kein Urlaub</span> : <>
-                    <input type="number" step="0.5" min="0" max="300" required value={r.hours} onChange={(e) => setRow(i, { hours: e.target.value })} style={{ width: 100 }} aria-label="Sollstunden" /> <span className="muted">Std./{r.kind === 'monthly' ? 'Monat' : 'Woche'}</span>
-                    <span className="lbl" style={{ marginLeft: '0.4rem' }}>Arbeitstage</span><WorkdayChips value={r.days} onChange={(v) => setRow(i, { days: v })} />{r.days === '' && <span className="muted small">Kein Tag gewählt: arbeitet nie, überall „nicht verfügbar“</span>}</>}
+                    <div className="sched-fields">
+                      <DateField required value={r.validFrom} onChange={(v) => setRow(i, { validFrom: v })} label="Gültig ab" />
+                      <select value={r.kind} onChange={(e) => setRow(i, { kind: e.target.value as SchedRow['kind'] })} aria-label="Sollzeit pro Woche oder Monat"><option value="weekly">pro Woche</option><option value="monthly">pro Monat</option><option value="none">keine Sollzeit</option></select>
+                      {r.kind === 'none' ? (
+                        <span className="muted small sched-hint">arbeitet nie / keine Anstellung: kein Soll, kein Überstundenkonto, kein Urlaub</span>
+                      ) : (
+                        <>
+                          <span className="sched-hours">
+                            <input type="number" step="0.5" min="0" max="300" required value={r.hours} onChange={(e) => setRow(i, { hours: e.target.value })} aria-label="Sollstunden" />
+                            <span className="muted">Std./{r.kind === 'monthly' ? 'Monat' : 'Woche'}</span>
+                          </span>
+                          <span className="sched-days">
+                            <span className="lbl" aria-hidden="true">Arbeitstage</span>
+                            <WorkdayChips value={r.days} onChange={(v) => setRow(i, { days: v })} />
+                          </span>
+                          {r.days === '' && <span className="muted small sched-hint">Kein Tag gewählt: arbeitet nie, überall „nicht verfügbar“</span>}
+                        </>
+                      )}
+                    </div>
                     <button type="button" className="icon-btn" title="Zeile entfernen" aria-label="Zeile entfernen" disabled={rows.length <= 1} onClick={() => setRows((l) => l.filter((_, j) => j !== i))}><Trash2 size={17} /></button>
                   </div>
                 ))}

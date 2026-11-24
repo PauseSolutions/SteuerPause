@@ -74,7 +74,7 @@ function NotificationsForm({ st }: { st: NotifStatus }) {
           <li><strong>Berechtigung ergänzen:</strong> In Entra ID bei derselben App-Registrierung wie für den Kalender: API-Berechtigungen → Microsoft Graph → <strong>Anwendungsberechtigungen</strong> → <code>Mail.Send</code> → „Administratorzustimmung erteilen“.</li>
           <li><strong>Absender-Postfach:</strong> z. B. ein Shared Mailbox <code>hr-portal@steuer-pause.de</code> anlegen und oben eintragen. Antworten landen dort.</li>
           <li><strong>Auf das Absender-Postfach beschränken (wichtig):</strong> Ohne Beschränkung dürfte die App im Namen <em>aller</em> Postfächer senden. In Exchange Online PowerShell:
-            <pre className="code">{`New-DistributionGroup -Name "SteuerPause-HR-Mail" -Type Security -Members hr-portal@steuer-pause.de
+            <pre className="code" tabIndex={0}>{`New-DistributionGroup -Name "SteuerPause-HR-Mail" -Type Security -Members hr-portal@steuer-pause.de
 New-ApplicationAccessPolicy -AppId <Anwendungs-ID> -PolicyScopeGroupId SteuerPause-HR-Mail@steuer-pause.de -AccessRight RestrictAccess -Description "HR Portal: nur Absender-Postfach"
 Test-ApplicationAccessPolicy -Identity hr-portal@steuer-pause.de -AppId <Anwendungs-ID>`}</pre>
             Wird dieselbe Richtlinie auch für den Kalender genutzt, das Absender-Postfach einfach in dieselbe Gruppe aufnehmen. Die Richtlinie wirkt ggf. erst nach einigen Minuten.</li>

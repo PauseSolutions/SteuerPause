@@ -70,3 +70,25 @@ table.cal td.cnt.low { color: var(--danger); font-weight: 800; }
 table.cal td.half, table.cal th.half { background: linear-gradient(135deg, var(--hol) 50%, transparent 50%) !important; }
 .legend.half { background: linear-gradient(135deg, var(--hol) 50%, transparent 50%); border: 1px solid var(--border); }
 .rdp-day.day-half:not(.rdp-selected) .rdp-day_button { background: linear-gradient(135deg, var(--hol) 50%, transparent 50%); }
+
+/* ===== Sollzeit-Zeile: Raster statt loser Flex-Elemente (kein Umbruch der Tage-Knöpfe, Hinweis in eigener Zeile) ===== */
+.sched-row { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) auto; align-items: start; gap: 0.6rem; }
+.sched-row > .lbl { color: var(--muted); font-size: 0.85rem; padding-top: 0.6rem; }
+.sched-row > .icon-btn { margin-top: 0.15rem; }
+.sched-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 0.9rem; min-width: 0; }
+.sched-fields > .dfield { width: 170px; }
+.sched-hours, .sched-days { display: inline-flex; align-items: center; gap: 0.5rem; }
+.sched-hours input { width: 100px; }
+.sched-days .lbl { width: auto; color: var(--muted); font-size: 0.85rem; }
+.sched-fields .wd-chips { flex-wrap: nowrap; }
+.sched-hint { flex: 1 1 100%; }
+@media (max-width: 720px) { .sched-row { grid-template-columns: minmax(0, 1fr) auto; } .sched-row > .lbl { grid-column: 1 / -1; padding-top: 0; } }
+
+/* ===== Layout-Robustheit: Raster-Spalten dürfen schrumpfen (sonst weitet ein breiter Inhalt die ganze Seite), Kartenköpfe umbrechen ===== */
+.form { grid-template-columns: minmax(0, 1fr); }
+.sub, .rows, .card { min-width: 0; }
+.card-head > .row { flex-wrap: wrap; }
+@media (max-width: 720px) { .sched-fields .wd-chips { flex-wrap: wrap; } }
+.rows .row { flex-wrap: wrap; }
+.btn { max-width: 100%; }
+@media (max-width: 720px) { .btn { white-space: normal; text-align: left; height: auto; min-height: 38px; padding-top: 0.45rem; padding-bottom: 0.45rem; } }

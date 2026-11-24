@@ -5,10 +5,10 @@ import { api, parseWorkdays, WEEKDAY_SHORT } from '../../api';
 export interface StateInfo { code: string; name: string }
 export const initials = (n: string) => n.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
 
-export function StateSelect({ name, defaultValue, value, onChange, inheritLabel }: { name?: string; defaultValue?: string; value?: string; onChange?: (v: string) => void; inheritLabel?: string }) {
+export function StateSelect({ name, defaultValue, value, onChange, inheritLabel, label = 'Bundesland' }: { label?: string; name?: string; defaultValue?: string; value?: string; onChange?: (v: string) => void; inheritLabel?: string }) {
   const states = useQuery({ queryKey: ['states'], queryFn: () => api<StateInfo[]>('/states'), staleTime: Infinity });
   return (
-    <select name={name} {...(onChange ? { value, onChange: (e: React.ChangeEvent<HTMLSelectElement>) => onChange(e.target.value) } : { defaultValue })}>
+    <select name={name} aria-label={label} {...(onChange ? { value, onChange: (e: React.ChangeEvent<HTMLSelectElement>) => onChange(e.target.value) } : { defaultValue })}>
       {inheritLabel && <option value="">{inheritLabel}</option>}
       {states.data?.map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
     </select>
