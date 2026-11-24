@@ -1,15 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
-import { CalendarOff, ChevronLeft, ChevronRight, Info, Palmtree, Send, ShieldAlert, ShieldCheck, Thermometer, TriangleAlert, Users } from 'lucide-react';
+import { CalendarOff, ChevronLeft, ChevronRight, Info, Palmtree, Send, ShieldAlert, ShieldCheck, Thermometer, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { DayPicker } from 'react-day-picker';
 import { useSearchParams } from 'react-router';
 import { de } from 'react-day-picker/locale';
-import { absenceBadge, api, WEEKDAY_LONG, workdaysOn, isoWeekday, type UserWorkdays, dateDE, dateTimeDE, localISODate, typeLabel, type Absence, type AbsenceType, type Balance, type Holiday, type Me, type Settings, type User } from '../api';
+import { absenceBadge, api, WEEKDAY_LONG, workdaysOn, type UserWorkdays, dateDE, dateTimeDE, localISODate, typeLabel, type Absence, type AbsenceType, type Balance, type Holiday, type Me, type Settings, type User } from '../api';
 import { Card, DateField, ErrorMsg, isoToDE, post, useApiMutation, useToast } from '../ui';
 
-const dayNames = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 const typeIcon = { vacation: Palmtree, sick: Thermometer, other: CalendarOff } as const;
-const initials = (n: string) => n.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
 const pad = (n: number) => String(n).padStart(2, '0');
 const iso = (y: number, m: number, d: number) => `${y}-${pad(m + 1)}-${pad(d)}`;
 
@@ -275,10 +273,12 @@ function RangeCalendar({ from, to, onPick, state, userId, offDow = [] }: { from:
     queryKey: ['absences', 'mine-range', years.join(), userId],
     queryFn: async () => (await Promise.all(years.map((y) => api<Absence[]>(`/absences?year=${y}${userId ? `&userId=${userId}` : ''}`)))).flat(),
   });
-  const active = (mine.data ?? []).filter((a) => a.status === 'approved' || a.status === 'pending');
   const holDates = useMemo(() => (holidays.data ?? []).map((h) => dateOf(h.date)), [holidays.data]);
-  const mineDates = useMemo(() => active.filter((a) => a.status === 'approved').flatMap((a) => eachDay(a.startDate, a.endDate)), [mine.data]);
-  const pendingDates = useMemo(() => active.filter((a) => a.status === 'pending').flatMap((a) => eachDay(a.startDate, a.endDate)), [mine.data]);
+  const datesOf = (status: 'approved' | 'pending') => (mine.data ?? []).filter((a) => a.status === status).flatMap((a) => eachDay(a.startDate, a.endDate));
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- datesOf liest nur mine.data
+  const mineDates = useMemo(() => datesOf('approved'), [mine.data]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- datesOf liest nur mine.data
+  const pendingDates = useMemo(() => datesOf('pending'), [mine.data]);
 
   return (
     <div className="big-cal">

@@ -1,20 +1,23 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BarChart3, CalendarDays, CalendarOff, CircleCheckBig, Clock, FolderKanban, KeyRound, LayoutDashboard, LogOut, Cloud, Menu, Monitor, Moon, Palmtree, Settings, ShieldCheck, Sun, Users, UsersRound, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { BarChart3, CalendarDays, CalendarOff, CircleCheckBig, Clock, FolderKanban, KeyRound, LayoutDashboard, LogOut, Cloud, Menu, Monitor, Moon, Settings, ShieldCheck, Sun, Users, UsersRound, X } from 'lucide-react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation, useParams } from 'react-router';
 import { api, ApiError, isPriv, roleLabel, type Absence, type Me, type Settings as AppSettings, type SickTodo, type Theme } from './api';
 import { Logo } from './Logo';
 import { AbsencesPage } from './pages/Absences';
-import { AdminPage, type AdminTab } from './pages/Admin';
+import type { AdminTab } from './pages/Admin';
 import { ApprovalsPage } from './pages/Approvals';
 import { DashboardPage } from './pages/Dashboard';
 import { LoginPage } from './pages/Login';
 import { ControlPage } from './pages/Control';
 import { DatenschutzPage, ImpressumPage, LegalLinks } from './pages/Legal';
 import { EmployeePage, TeamPage } from './pages/Team';
-import { ReportsPage } from './pages/Reports';
-import { TimePage } from './pages/Time';
 import { Card, ErrorMsg, Field, formData, post, useApiMutation, useToast } from './ui';
+
+// Seltener genutzte, schwere Seiten werden erst bei Bedarf geladen (kleineres Start-Paket; FullCalendar nur in der Zeiterfassung)
+const TimePage = lazy(() => import('./pages/Time').then((m) => ({ default: m.TimePage })));
+const AdminPage = lazy(() => import('./pages/Admin').then((m) => ({ default: m.AdminPage })));
+const ReportsPage = lazy(() => import('./pages/Reports').then((m) => ({ default: m.ReportsPage })));
 
 const titles: Record<string, [string, string]> = {
   '/start': ['Übersicht', 'Dein Tag auf einen Blick'],
@@ -144,6 +147,7 @@ export function App() {
           <button type="button" className="menu-btn" aria-label="Menü öffnen" aria-expanded={menuOpen} aria-controls="main-nav" onClick={() => setMenuOpen(true)}><Menu size={22} /></button>
         </header>
         <main className="main">
+          <Suspense fallback={<p className="center">Lädt …</p>}>
           <Routes>
             <Route path="/start" element={<DashboardPage me={user} />} />
             <Route path="/zeit" element={<TimePage me={user} />} />
@@ -160,6 +164,7 @@ export function App() {
             <Route path="/konto" element={<AccountPage />} />
             <Route path="*" element={<Navigate to="/start" replace />} />
           </Routes>
+          </Suspense>
         </main>
       </div>
     </div>

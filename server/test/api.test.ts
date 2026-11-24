@@ -705,7 +705,7 @@ describe('Bundesland der Firma als Standard', () => {
     const mk = async (email: string, state: string | null) =>
       (await app.inject({ method: 'POST', url: '/api/users', headers: chef, payload: { email, name: email, role: 'ma', state, employmentStart: '2026-01-05', weeklyHours: 40, password: 'passwort-12345' } })).json();
     const follow = await mk('follow@t.de', null);
-    const own = await mk('own@t.de', 'NW');
+    await mk('own@t.de', 'NW');
     expect(follow.state).toBeNull();
     expect(follow.effectiveState).toBe('NW'); // Standard der Firma
     const preview = async (email: string) => {

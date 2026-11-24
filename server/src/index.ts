@@ -9,8 +9,16 @@ if (config.isProd && !config.secretsKey) {
 }
 if (config.isProd && !config.databaseUrl) console.warn('Hinweis: DATABASE_URL ist nicht gesetzt – es wird die eingebettete Datenbank unter ' + config.pgliteDir + ' verwendet.');
 
-const { db } = await createDb({ url: config.databaseUrl, dir: config.pgliteDir });
+const { db, close } = await createDb({ url: config.databaseUrl, dir: config.pgliteDir });
 const app = await buildApp(db, { logger: true });
 await app.listen({ port: config.port, host: config.host });
+
+// Sauberes Herunterfahren (Docker/Coolify senden SIGTERM): laufende Anfragen beenden, Datenbank schließen
+for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+  process.once(signal, () => {
+    app.log.info(`${signal} empfangen – fahre herunter`);
+    app.close().then(close).then(() => process.exit(0), () => process.exit(1));
+  });
+}
 // Office-365-Kalender: stündlicher Voll-Abgleich heilt verpasste Änderungen (ohne aktive Anbindung passiert nichts)
 setInterval(() => { syncAll(db).catch((e) => app.log.warn(`Kalender-Abgleich fehlgeschlagen: ${(e as Error).message}`)); }, 3_600_000).unref();

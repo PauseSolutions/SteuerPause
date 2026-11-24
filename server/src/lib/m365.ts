@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { and, eq, gte } from 'drizzle-orm';
+import { eq, gte } from 'drizzle-orm';
 import { config } from '../config.js';
 import type { Db } from '../db/index.js';
 import { absences, calendarEvents, m365Integration, users } from '../db/schema.js';

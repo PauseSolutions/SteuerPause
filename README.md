@@ -58,7 +58,7 @@ npm run db:seed        # legt den ersten Chef an: admin@example.com / admin-chan
 npm run dev            # API :3000, Web :5173
 ```
 
-Tests: `npm test` · Typen: `npm run typecheck`
+Tests: `npm test` · Typen: `npm run typecheck` · Lint: `npm run lint` · alles zusammen (wie die CI): `npm run check`
 
 **Alle Daten löschen und neu anfangen** (legt nur den ersten Chef neu an):
 

@@ -14,9 +14,9 @@
   --primary-soft: #f8e8e7;
   --primary-ink: #8a100f;
   --primary-fg: #ffffff;
-  --success: #1b7f4b;
+  --success: #167044;
   --success-soft: #e3f4ea;
-  --warn: #b45309;
+  --warn: #9a4a06;
   --warn-soft: #fdf0dc;
   --danger: #c62828;
   --danger-soft: #fdeaea;
@@ -116,7 +116,7 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 1.1rem 0; }
 .nav-item.active { background: var(--primary-soft); color: var(--primary-ink); }
 .nav-item.active::before { content: ''; position: absolute; left: -0.95rem; top: 0.45rem; bottom: 0.45rem; width: 4px; border-radius: 0 4px 4px 0; background: var(--primary); }
 .nav-badge { margin-left: auto; background: var(--primary); color: var(--primary-fg); border-radius: 99px; font-size: 0.72rem; font-weight: 700; padding: 0.05rem 0.5rem; }
-.nav-section { margin: 1.2rem 0.8rem 0.3rem; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); opacity: 0.8; }
+.nav-section { margin: 1.2rem 0.8rem 0.3rem; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
 .user-card { display: flex; align-items: center; gap: 0.65rem; padding: 0.7rem; border-radius: 12px; background: var(--surface-2); margin-top: auto; }
 .user-card .who { min-width: 0; line-height: 1.25; text-decoration: none; color: inherit; flex: 1; }
 .user-card .who strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -626,3 +626,5 @@ table.cal td.off { background: repeating-linear-gradient(135deg, var(--we) 0 4px
 .legend.off { background: repeating-linear-gradient(135deg, var(--we) 0 3px, var(--border) 3px 6px); border: 1px solid var(--border); }
 .fc .off-bg { background-color: color-mix(in srgb, #8a8a99 8%, transparent); background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgb(128 128 150 / 0.14) 6px 12px); }
 .wb.off .track { background-image: repeating-linear-gradient(135deg, transparent 0 5px, rgb(128 128 150 / 0.16) 5px 10px); } .wb.off strong { color: var(--muted); font-weight: 500; }
+
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

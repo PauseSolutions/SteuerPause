@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, CalendarDays, CalendarOff, Clock, Palmtree, ShieldAlert, Thermometer, TrendingUp, UserCheck } from 'lucide-react';
 import { Link } from 'react-router';
-import { absenceBadge, api, parseWorkdays, isoWeekday as isoDow, workdaysLabel, dateDE, hm, isPriv, localISODate, netHours, signed, statusLabel, typeLabel, type Absence, type Balance, type Entry, type Holiday, type Me, type Overtime, type SickTodo, type User } from '../api';
+import { absenceBadge, api, parseWorkdays, isoWeekday as isoDow, workdaysLabel, dateDE, hm, isPriv, localISODate, netHours, signed, typeLabel, type Absence, type Balance, type Entry, type Holiday, type Me, type Overtime, type SickTodo, type User } from '../api';
 import { TeamCalendar } from '../components/TeamCalendar';
 import { Logo } from '../Logo';
 import { ComplianceList } from '../components/ComplianceList';

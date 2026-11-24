@@ -41,7 +41,7 @@ export function TeamCalendar({ me }: { me: Me }) {
         <table className="cal">
           <thead>
             <tr>
-              <th />
+              <th><span className="sr-only">Mitarbeiter</span></th>
               {Array.from({ length: last }, (_, i) => {
                 const d = i + 1;
                 const wd = new Date(y, m, d).getDay();

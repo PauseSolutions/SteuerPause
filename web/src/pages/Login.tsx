@@ -8,7 +8,7 @@ export function LoginPage() {
   const m = useApiMutation((v: { email: string; password: string }) => api('/auth/login', { body: v }), [['me']]);
   return (
     <div className="login">
-      <section className="login-hero">
+      <aside className="login-hero">
         <Logo variant="mark" className="watermark" />
         <Logo className="lockup" />
         <h2>Zeiten erfassen. Urlaub planen. Fertig.</h2>
@@ -18,8 +18,8 @@ export function LoginPage() {
           <li><Palmtree size={18} /> Urlaub &amp; Feiertage je Bundesland</li>
           <li><TrendingUp size={18} /> Überstundenkonto &amp; Auswertungen</li>
         </ul>
-      </section>
-      <section className="login-form">
+      </aside>
+      <main className="login-form">
         <form className="form" onSubmit={(e) => { const f = formData(e); m.mutate({ email: f.email!, password: f.password! }); }}>
           <Logo className="mobile-logo" />
           <div>
@@ -32,7 +32,7 @@ export function LoginPage() {
           <ErrorMsg error={m.error} />
         </form>
         <LegalLinks className="login-legal" />
-      </section>
+      </main>
     </div>
   );
 }

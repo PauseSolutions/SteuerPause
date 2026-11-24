@@ -308,6 +308,7 @@ export function TimePage({ me }: { me: Me }) {
       if (end > localISODate(range.from)) list.push({ id: 'lock', start: range.from, end: new Date(Math.min(range.to.getTime(), new Date(end + 'T00:00:00').getTime())), display: 'background', classNames: ['lock-bg'] });
     }
     return list;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- isOffDay/titleOf leiten sich aus den aufgeführten Werten ab
   }, [entries.data, holidays.data, absences.data, viewUser, lockDate, bypass, range, company, wdEntry]);
 
   /* Handler */
@@ -403,6 +404,7 @@ export function TimePage({ me }: { me: Me }) {
           locale={deLocale}
           initialView={view}
           headerToolbar={false}
+          viewDidMount={(a) => a.el.querySelectorAll('.fc-scroller').forEach((e) => e.setAttribute('tabindex', '0'))} /* Tastatur: scrollbare Fläche erreichbar (WCAG) */
           height="max(520px, calc(100vh - 215px))"
           allDaySlot={false}
           nowIndicator

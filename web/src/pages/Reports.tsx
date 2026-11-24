@@ -77,7 +77,7 @@ export function ReportsPage({ me }: { me: Me }) {
           </tbody>
           {summary.data && groups.length > 0 && (
             <tfoot>
-              <tr><th>Summe</th><th /><th className="num">{hrs(summary.data.totals.hours)}</th></tr>
+              <tr><th>Summe</th><th><span className="sr-only">Anteil</span></th><th className="num">{hrs(summary.data.totals.hours)}</th></tr>
             </tfoot>
           )}
         </table>
