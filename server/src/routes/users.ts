@@ -11,7 +11,7 @@ import { effectiveState, getSettings } from '../lib/settings.js';
 import { STATE_CODES } from '../lib/holidays.js';
 import { dateStr, HttpError, uuid } from '../lib/http.js';
 import { queueUserSync } from '../lib/m365.js';
-import { scheduleOn } from '../lib/schedule.js';
+import { normalizeWorkdays, scheduleOn, workdaysLabel } from '../lib/schedule.js';
 
 const publicCols = {
   id: users.id,
@@ -39,7 +39,9 @@ const monthly = z.number().min(0).max(300);
 /** Sollzeit: genau eines von beiden – pro Woche oder pro Monat */
 const oneBasis = <T extends { weeklyHours?: number | null; monthlyHours?: number | null }>(x: T) => (x.weeklyHours == null) !== (x.monthlyHours == null);
 const basisMsg = 'Bitte entweder Wochenstunden oder Monatsstunden angeben (nicht beides).';
-const scheduleItem = z.object({ validFrom: dateStr, weeklyHours: weekly.nullish(), monthlyHours: monthly.nullish() }).refine(oneBasis, basisMsg);
+/** Arbeitstage als Ziffern 1 (Mo) … 7 (So), z. B. '2345' = Di–Fr; Standard Mo–Fr */
+const workdaysField = z.string().regex(/^[1-7]{1,7}$/, 'Arbeitstage: Ziffern 1 (Mo) bis 7 (So), z. B. 2345').transform(normalizeWorkdays);
+const scheduleItem = z.object({ validFrom: dateStr, weeklyHours: weekly.nullish(), monthlyHours: monthly.nullish(), workdays: workdaysField.optional() }).refine(oneBasis, basisMsg);
 
 export function userRoutes(db: Db) {
   const withHours = async <T extends { id: string; state: string | null }>(rows: T[]) => {
@@ -48,7 +50,7 @@ export function userRoutes(db: Db) {
     const today = localDate(new Date(), config.timezone);
     return rows.map((u) => {
       const cur = scheduleOn(all.filter((s) => s.userId === u.id), today);
-      return { ...u, effectiveState: effectiveState(u.state, cs), weeklyHours: cur?.weeklyHours ?? null, monthlyHours: cur?.monthlyHours ?? null };
+      return { ...u, effectiveState: effectiveState(u.state, cs), weeklyHours: cur?.weeklyHours ?? null, monthlyHours: cur?.monthlyHours ?? null, workdays: cur?.workdays ?? '12345', workdaysLabel: workdaysLabel(cur?.workdays) };
     });
   };
 
@@ -68,10 +70,22 @@ export function userRoutes(db: Db) {
       return rows;
     });
 
+    /**
+     * Arbeitstage aller aktiven Benutzer (nur die Wochentage, keine Stunden) – für Kalenderanzeigen wie „arbeitet nicht“.
+     * Für alle angemeldeten Benutzer lesbar (Teamkalender).
+     */
+    app.get('/users/workdays', async () => {
+      const act = new Set((await db.select({ id: users.id }).from(users).where(eq(users.active, true))).map((u) => u.id));
+      const rows = (await db.select().from(workSchedules).orderBy(workSchedules.validFrom)).filter((r) => act.has(r.userId));
+      const out = new Map<string, { validFrom: string; workdays: string }[]>();
+      for (const r of rows) out.set(r.userId, [...(out.get(r.userId) ?? []), { validFrom: r.validFrom, workdays: r.workdays }]);
+      return [...out.entries()].map(([userId, schedule]) => ({ userId, schedule }));
+    });
+
     app.post('/users', { preHandler: requireRole('chef') }, async (req, reply) => {
-      const { password, weeklyHours, monthlyHours, vacationDays, ...rest } = userBody
+      const { password, weeklyHours, monthlyHours, vacationDays, workdays, ...rest } = userBody
         .partial({ active: true, openingOvertimeHours: true })
-        .extend({ password: z.string().min(10, 'Mindestens 10 Zeichen'), weeklyHours: weekly.nullish(), monthlyHours: monthly.nullish(), vacationDays: z.number().min(0).max(366).default(30) })
+        .extend({ password: z.string().min(10, 'Mindestens 10 Zeichen'), weeklyHours: weekly.nullish(), monthlyHours: monthly.nullish(), workdays: workdaysField.optional(), vacationDays: z.number().min(0).max(366).default(30) })
         .refine((b) => !(b.weeklyHours != null && b.monthlyHours != null), basisMsg)
         .parse(req.body);
       let created;
@@ -81,7 +95,7 @@ export function userRoutes(db: Db) {
         if (/unique|duplicate/i.test(String((e as Error).message) + String((e as { cause?: Error }).cause?.message))) throw new HttpError(409, 'Diese E-Mail-Adresse ist bereits vergeben');
         throw e;
       }
-      await db.insert(workSchedules).values({ userId: created!.id, validFrom: rest.employmentStart, ...(monthlyHours != null ? { weeklyHours: null, monthlyHours } : { weeklyHours: weeklyHours ?? 40, monthlyHours: null }) });
+      await db.insert(workSchedules).values({ userId: created!.id, validFrom: rest.employmentStart, workdays: workdays ?? '12345', ...(monthlyHours != null ? { weeklyHours: null, monthlyHours } : { weeklyHours: weeklyHours ?? 40, monthlyHours: null }) });
       // Urlaubsanspruch für das laufende Jahr (später je Jahr anpassbar)
       await db.insert(vacationEntitlements).values({ userId: created!.id, year: Number(localDate(new Date(), config.timezone).slice(0, 4)), days: vacationDays });
       return reply.code(201).send((await withHours([created!]))[0]);
@@ -123,7 +137,7 @@ export function userRoutes(db: Db) {
         if (!row) throw new HttpError(404, 'Benutzer nicht gefunden');
         if (schedules) {
           await tx.delete(workSchedules).where(eq(workSchedules.userId, id));
-          await tx.insert(workSchedules).values(schedules.map((x) => ({ userId: id, validFrom: x.validFrom, weeklyHours: x.weeklyHours ?? null, monthlyHours: x.monthlyHours ?? null })));
+          await tx.insert(workSchedules).values(schedules.map((x) => ({ userId: id, validFrom: x.validFrom, weeklyHours: x.weeklyHours ?? null, monthlyHours: x.monthlyHours ?? null, workdays: x.workdays ?? '12345' })));
         }
         for (const e of entitlements ?? [])
           await tx
@@ -132,6 +146,7 @@ export function userRoutes(db: Db) {
             .onConflictDoUpdate({ target: [vacationEntitlements.userId, vacationEntitlements.year], set: { days: e.days, carryover: e.carryover } });
         return row;
       });
+      if (schedules) await recalcAbsenceDays(db); // andere Arbeitstage = andere Urlaubstage
       if (password) await revokeSessions(db, id, id === req.user!.id ? tokenFromRequest(req) : undefined); // neues Passwort: alte Sitzungen beenden
       if (rest.state !== undefined) await recalcAbsenceDays(db); // anderes Bundesland = andere Feiertage = andere Urlaubstage
       if (rest.name) queueUserSync(db, id); // Termine im Office-365-Kalender tragen den Namen
@@ -147,15 +162,16 @@ export function userRoutes(db: Db) {
 
     app.put('/users/:id/schedules/:validFrom', { preHandler: requireRole('chef') }, async (req) => {
       const { id, validFrom } = z.object({ id: uuid, validFrom: dateStr }).parse(req.params);
-      const b = z.object({ weeklyHours: weekly.nullish(), monthlyHours: monthly.nullish() }).refine(oneBasis, basisMsg).parse(req.body);
+      const b = z.object({ weeklyHours: weekly.nullish(), monthlyHours: monthly.nullish(), workdays: workdaysField.optional() }).refine(oneBasis, basisMsg).parse(req.body);
       await ensureUser(id);
       const weeklyHours = b.weeklyHours ?? null;
       const monthlyHours = b.monthlyHours ?? null;
       const [row] = await db
         .insert(workSchedules)
-        .values({ userId: id, validFrom, weeklyHours, monthlyHours })
-        .onConflictDoUpdate({ target: [workSchedules.userId, workSchedules.validFrom], set: { weeklyHours, monthlyHours } })
+        .values({ userId: id, validFrom, weeklyHours, monthlyHours, workdays: b.workdays ?? '12345' })
+        .onConflictDoUpdate({ target: [workSchedules.userId, workSchedules.validFrom], set: { weeklyHours, monthlyHours, ...(b.workdays ? { workdays: b.workdays } : {}) } })
         .returning();
+      await recalcAbsenceDays(db);
       return row;
     });
 
@@ -164,6 +180,7 @@ export function userRoutes(db: Db) {
       const rows = await db.select().from(workSchedules).where(eq(workSchedules.userId, id));
       if (rows.length <= 1) throw new HttpError(400, 'Mindestens ein Sollzeit-Eintrag muss bestehen bleiben');
       await db.delete(workSchedules).where(and(eq(workSchedules.userId, id), eq(workSchedules.validFrom, validFrom)));
+      await recalcAbsenceDays(db);
       return { ok: true };
     });
 

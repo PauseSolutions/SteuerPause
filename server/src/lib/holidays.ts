@@ -113,15 +113,25 @@ export function holidaysFor(year: number, state: string): Holiday[] {
 export const isWeekend = (d: Date) => d.getUTCDay() === 0 || d.getUTCDay() === 6;
 
 /**
- * Arbeitstage (Mo–Fr, ohne Feiertage) zwischen from und to (inklusive).
+ * Arbeitstage (standardmäßig Mo–Fr, bei Teilzeit die individuellen Wochentage; ohne Feiertage) zwischen from und to (inklusive).
  * `extraOff` = Menge zusätzlicher freier Tage (YYYY-MM-DD), z. B. Betriebsferien.
  */
-export function workingDays(from: string, to: string, state: string, extraOff: Set<string> = new Set()): string[] {
+export const isoWeekday = (d: Date) => d.getUTCDay() || 7; // 1 = Mo … 7 = So
+const MON_FRI: ReadonlySet<number> = new Set([1, 2, 3, 4, 5]);
+
+export function workingDays(
+  from: string,
+  to: string,
+  state: string,
+  extraOff: Set<string> = new Set(),
+  /** Arbeitstage je Datum (Teilzeit); Standard Mo–Fr */
+  weekdays?: (date: string) => ReadonlySet<number>,
+): string[] {
   const out: string[] = [];
   const end = parseDate(to);
   const holidays = new Map<number, Set<string>>();
   for (let d = parseDate(from); d <= end; d = addDays(d, 1)) {
-    if (isWeekend(d)) continue;
+    if (!(weekdays ? weekdays(fmt(d)) : MON_FRI).has(isoWeekday(d))) continue;
     const y = d.getUTCFullYear();
     if (!holidays.has(y)) holidays.set(y, new Set(holidaysFor(y, state).map((h) => h.date)));
     const iso = fmt(d);

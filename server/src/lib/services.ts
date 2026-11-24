@@ -1,9 +1,17 @@
 import { and, eq, gte, inArray, lte, ne } from 'drizzle-orm';
 import type { Db } from '../db/index.js';
-import { absences, companyHolidays, users, vacationEntitlements } from '../db/schema.js';
+import { absences, companyHolidays, users, vacationEntitlements, workSchedules } from '../db/schema.js';
 import { effectiveState, getSettings } from './settings.js';
 import { HttpError } from './http.js';
 import { addDays, fmt, parseDate, workingDays } from './holidays.js';
+import { workdayLookup } from './schedule.js';
+
+export type WorkdayFn = (date: string) => ReadonlySet<number>;
+
+/** Arbeitstage einer Person je Datum (Teilzeit: z. B. nur Di–Fr) nach ihrem Sollzeit-Verlauf */
+export async function workdayLookupFor(db: Db, userId: string): Promise<WorkdayFn> {
+  return workdayLookup(await db.select().from(workSchedules).where(eq(workSchedules.userId, userId)));
+}
 
 export async function companyOffDays(db: Db, from: string, to: string): Promise<Set<string>> {
   const rows = await db
@@ -14,11 +22,11 @@ export async function companyOffDays(db: Db, from: string, to: string): Promise<
 }
 
 /** Anzahl Abwesenheitstage eines Antrags (Mo–Fr ohne Feiertage des Bundeslandes/Betriebsferien) */
-export async function countAbsenceDays(db: Db, state: string, from: string, to: string, halfDay: boolean) {
+export async function countAbsenceDays(db: Db, state: string, from: string, to: string, halfDay: boolean, wd?: WorkdayFn) {
   if (to < from) throw new HttpError(400, 'Das Ende liegt vor dem Beginn');
   if (halfDay && from !== to) throw new HttpError(400, 'Ein halber Tag ist nur bei eintägigen Anträgen möglich');
   const off = await companyOffDays(db, from, to);
-  const days = workingDays(from, to, state, off).length;
+  const days = workingDays(from, to, state, off, wd).length;
   return halfDay ? days * 0.5 : days;
 }
 
@@ -85,11 +93,12 @@ export async function absenceDayMap(db: Db, userId: string, state: string, from:
       ),
     );
   const off = await companyOffDays(db, from, to);
+  const wd = await workdayLookupFor(db, userId);
   const map = new Map<string, number>();
   for (const a of rows) {
     const s = a.startDate < from ? from : a.startDate;
     const e = a.endDate > to ? to : a.endDate;
-    for (const d of workingDays(s, e, state, off)) map.set(d, a.halfDay ? 0.5 : 1);
+    for (const d of workingDays(s, e, state, off, wd)) map.set(d, a.halfDay ? 0.5 : 1);
   }
   return map;
 }
@@ -103,9 +112,14 @@ export async function absenceDayMap(db: Db, userId: string, state: string, from:
 export async function recalcAbsenceDays(db: Db) {
   const s = await getSettings(db);
   const states = new Map((await db.select({ id: users.id, state: users.state }).from(users)).map((u) => [u.id, effectiveState(u.state, s)]));
+  const bySched = new Map<string, (typeof workSchedules.$inferSelect)[]>();
+  for (const w of await db.select().from(workSchedules)) bySched.set(w.userId, [...(bySched.get(w.userId) ?? []), w]);
+  const lookups = new Map<string, WorkdayFn>();
   const rows = await db.select().from(absences).where(inArray(absences.status, ['pending', 'approved']));
   for (const a of rows) {
-    const days = await countAbsenceDays(db, states.get(a.userId) ?? s.companyState, a.startDate, a.endDate, a.halfDay).catch(() => a.days);
+    let wd = lookups.get(a.userId);
+    if (!wd) lookups.set(a.userId, (wd = workdayLookup(bySched.get(a.userId) ?? [])));
+    const days = await countAbsenceDays(db, states.get(a.userId) ?? s.companyState, a.startDate, a.endDate, a.halfDay, wd).catch(() => a.days);
     if (days !== a.days) await db.update(absences).set({ days }).where(eq(absences.id, a.id));
   }
 }
@@ -129,12 +143,13 @@ export async function overlappingAbsenceDays(db: Db, userId: string, state: stri
     .select()
     .from(absences)
     .where(and(eq(absences.userId, userId), inArray(absences.status, ['pending', 'approved']), ne(absences.type, 'sick'), lte(absences.startDate, to), gte(absences.endDate, from)));
+  const wd = await workdayLookupFor(db, userId);
   let days = 0;
   for (const a of rows) {
     const s = a.startDate < from ? from : a.startDate;
     const e = a.endDate > to ? to : a.endDate;
     const off = await companyOffDays(db, s, e);
-    days += workingDays(s, e, state, off).length * (a.halfDay ? 0.5 : 1);
+    days += workingDays(s, e, state, off, wd).length * (a.halfDay ? 0.5 : 1);
   }
   return days;
 }
@@ -151,6 +166,7 @@ export async function carveOutAbsences(db: Db, userId: string, state: string, fr
     .select()
     .from(absences)
     .where(and(eq(absences.userId, userId), inArray(absences.status, ['pending', 'approved']), ne(absences.type, 'sick'), lte(absences.startDate, to), gte(absences.endDate, from)));
+  const wd = await workdayLookupFor(db, userId);
   const adjustments: AbsenceAdjustment[] = [];
   const touched: string[] = [];
   for (const a of rows) {
@@ -162,7 +178,7 @@ export async function carveOutAbsences(db: Db, userId: string, state: string, fr
     // Teile ohne Arbeitstage (nur Wochenende/Feiertage) fallen weg
     const kept: { start: string; end: string; days: number }[] = [];
     for (const pt of parts) {
-      const days = await countAbsenceDays(db, state, pt.start, pt.end, false).catch(() => 0);
+      const days = await countAbsenceDays(db, state, pt.start, pt.end, false, wd).catch(() => 0);
       if (days > 0) kept.push({ ...pt, days });
     }
     const freedDays = a.days - kept.reduce((s, k) => s + k.days, 0);

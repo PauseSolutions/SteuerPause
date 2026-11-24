@@ -1,0 +1,1 @@
+ALTER TABLE "work_schedules" ADD COLUMN "workdays" text DEFAULT '12345' NOT NULL;

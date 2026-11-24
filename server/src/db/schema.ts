@@ -73,6 +73,8 @@ export const workSchedules = pgTable(
     weeklyHours: doublePrecision('weekly_hours'),
     /** … oder pro Monat (Monatskontingent) – genau eines von beiden ist gesetzt */
     monthlyHours: doublePrecision('monthly_hours'),
+    /** Arbeitstage als ISO-Wochentage 1 (Mo) … 7 (So), z. B. '2345' = Di–Fr (Teilzeit) */
+    workdays: text('workdays').notNull().default('12345'),
   },
   (t) => [
     primaryKey({ columns: [t.userId, t.validFrom] }),

@@ -950,3 +950,93 @@ describe('App-Anmeldung (Bearer-Token)', () => {
     expect((await attempt('emp@t.de', 'passwort-12345')).statusCode).toBe(200);
   });
 });
+
+describe('Teilzeit: individuelle Arbeitstage (z. B. nur Di–Fr)', () => {
+  const chefH = () => login('admin@t.de').then((r) => r.headers);
+  const mkUser = async (email: string, extra: object = {}) =>
+    (await app.inject({ method: 'POST', url: '/api/users', headers: await chefH(), payload: { email, name: email.split('@')[0], role: 'ma', state: null, employmentStart: '2026-02-02', weeklyHours: 32, workdays: '2345', password: 'passwort-12345', ...extra } })).json();
+  const preview = async (id: string, from: string, to: string) =>
+    (await app.inject({ url: `/api/absences/preview?from=${from}&to=${to}&halfDay=false&userId=${id}`, headers: await chefH() })).json();
+
+  it('speichert Arbeitstage (normalisiert), liefert sie in /users, /schedules und /users/workdays (auch für Mitarbeiter, ohne Stunden)', async () => {
+    const u = await mkUser('tz1@t.de', { workdays: '5432' });
+    expect(u).toMatchObject({ workdays: '2345', workdaysLabel: 'Di–Fr', weeklyHours: 32 });
+    const bad = await app.inject({ method: 'POST', url: '/api/users', headers: await chefH(), payload: { email: 'tz-bad@t.de', name: 'x', role: 'ma', state: null, employmentStart: '2026-02-02', weeklyHours: 32, workdays: '08', password: 'passwort-12345' } });
+    expect(bad.statusCode).toBe(400);
+    const sch = (await app.inject({ url: `/api/users/${u.id}/schedules`, headers: await chefH() })).json();
+    expect(sch[0].workdays).toBe('2345');
+    // Standard bleibt Mo–Fr
+    expect((await mkUser('tz-default@t.de', { workdays: undefined })).workdays).toBe('12345');
+
+    const ma = (await login('emp@t.de')).headers;
+    const wd = (await app.inject({ url: '/api/users/workdays', headers: ma })).json();
+    const mine = wd.find((x: { userId: string }) => x.userId === u.id);
+    expect(mine.schedule[0]).toEqual({ validFrom: '2026-02-02', workdays: '2345' });
+    expect(JSON.stringify(wd)).not.toMatch(/weeklyHours|monthlyHours/); // nur Wochentage, keine Stunden
+    expect((await app.inject({ url: '/api/users/workdays' })).statusCode).toBe(401);
+  });
+
+  it('zählt Urlaub nur an eigenen Arbeitstagen: 1 Woche = 4 Tage, 3 Wochen = 12 statt 15; Feiertage nur wenn Arbeitstag', async () => {
+    const u = await mkUser('tz2@t.de');
+    const chef = await chefH();
+    await app.inject({ method: 'PUT', url: `/api/users/${u.id}/entitlements/2031`, headers: chef, payload: { days: 24 } });
+    const week = await preview(u.id, '2031-03-03', '2031-03-07'); // Mo–Fr
+    expect(week).toMatchObject({ days: 4, workdays: '2345', workdaysLabel: 'Di–Fr' });
+    expect((await preview(u.id, '2031-03-03', '2031-03-21')).days).toBe(12);
+    // Ostern 2031: Karfreitag 11.4. (Fr = Arbeitstag, zählt nicht mit), Ostermontag 14.4. (Mo = ohnehin frei, wird nicht aufgeführt)
+    const easter = await preview(u.id, '2031-04-07', '2031-04-18');
+    expect(easter.days).toBe(7);
+    expect(easter.holidays.map((h: { name: string }) => h.name)).toEqual(['Karfreitag']);
+
+    const vac = await app.inject({ method: 'POST', url: '/api/absences', headers: chef, payload: { userId: u.id, type: 'vacation', startDate: '2031-03-03', endDate: '2031-03-21' } });
+    expect(vac.json().days).toBe(12);
+    const bal = (await app.inject({ url: `/api/absences/balance?year=2031&userId=${u.id}`, headers: chef })).json();
+    expect(bal).toMatchObject({ entitlement: 24, taken: 12, remaining: 12 });
+    // nur ein freier Tag (Montag) = kein Arbeitstag
+    expect((await app.inject({ method: 'POST', url: '/api/absences', headers: chef, payload: { userId: u.id, type: 'vacation', startDate: '2031-03-31', endDate: '2031-03-31' } })).statusCode).toBe(400);
+
+    // Arbeitstage ändern → Urlaubstage werden neu gerechnet (Vollzeit: 15)
+    expect((await app.inject({ method: 'PUT', url: `/api/users/${u.id}/schedules/2031-01-01`, headers: chef, payload: { weeklyHours: 40, workdays: '12345' } })).statusCode).toBe(200);
+    expect((await app.inject({ url: `/api/absences/balance?year=2031&userId=${u.id}`, headers: chef })).json().taken).toBe(15);
+  });
+
+  it('Überstunden: Soll nur an Arbeitstagen (Wochenstunden ÷ Arbeitstage); Arbeit an einem freien Tag gibt Plusstunden', async () => {
+    const chef = await chefH();
+    const u = await mkUser('tz3@t.de'); // 32 h, Di–Fr → 8 h pro Arbeitstag
+    await app.inject({ method: 'POST', url: '/api/time/entries', headers: chef, payload: { userId: u.id, startedAt: '2026-02-09T08:00:00Z', endedAt: '2026-02-09T16:30:00Z', breaks: [{ at: '2026-02-09T12:00:00Z', minutes: 30 }] } }); // Montag, 8 h
+    await app.inject({ method: 'POST', url: '/api/absences', headers: chef, payload: { userId: u.id, type: 'vacation', startDate: '2026-02-10', endDate: '2026-02-13' } }); // Di–Fr
+    const ot = (await app.inject({ url: `/api/reports/overtime?userId=${u.id}`, headers: chef })).json();
+    const feb = ot.months.find((m: { month: string }) => m.month === '2026-02');
+    expect(feb).toMatchObject({ workingDays: 16, absenceDays: 4, targetHours: 96, actualHours: 8 }); // 16 × 8 h − 4 Urlaubstage × 8 h
+    expect(feb.balanceHours).toBe(-88);
+
+    // Monatskontingent: 80 h auf die 16 Arbeitstage des Februars verteilt
+    const m = await mkUser('tz4@t.de', { weeklyHours: undefined, monthlyHours: 80 });
+    const otm = (await app.inject({ url: `/api/reports/overtime?userId=${m.id}`, headers: chef })).json();
+    expect(otm.months.find((x: { month: string }) => x.month === '2026-02')).toMatchObject({ workingDays: 16, targetHours: 80 });
+  });
+
+  it('Krank statt Urlaub: Krankheitstage ersetzen Urlaub nur an Arbeitstagen, Tage werden gutgeschrieben; AU-Phasen laufen über freie Tage hinweg', async () => {
+    const chef = await chefH();
+    const u = await mkUser('tz5@t.de');
+    await app.inject({ method: 'PUT', url: `/api/users/${u.id}/entitlements/2031`, headers: chef, payload: { days: 24 } });
+    const abs = (body: object) => app.inject({ method: 'POST', url: '/api/absences', headers: chef, payload: { userId: u.id, ...body } });
+    expect((await abs({ type: 'vacation', startDate: '2031-06-03', endDate: '2031-06-06' })).json().days).toBe(4); // Di–Fr
+    const sick = await abs({ type: 'sick', startDate: '2031-06-04', endDate: '2031-06-05' }); // Mi–Do
+    expect(sick.statusCode).toBe(201);
+    expect(sick.json().days).toBe(2);
+    expect(sick.json().adjusted).toMatchObject([{ action: 'split', freedDays: 2 }]);
+    const list = (await app.inject({ url: `/api/absences?year=2031&userId=${u.id}`, headers: chef })).json() as { type: string; status: string; startDate: string; days: number }[];
+    const vac = list.filter((a) => a.type === 'vacation' && a.status === 'approved').map((a) => `${a.startDate}:${a.days}`).sort();
+    expect(vac).toEqual(['2031-06-03:1', '2031-06-06:1']);
+    expect((await app.inject({ url: `/api/absences/balance?year=2031&userId=${u.id}`, headers: chef })).json().taken).toBe(2); // nur der Rest-Urlaub zählt
+    // Krankmeldung nur an einem freien Tag (Montag) enthält keinen Arbeitstag
+    expect((await abs({ type: 'sick', startDate: '2031-06-09', endDate: '2031-06-09' })).statusCode).toBe(400);
+
+    // Fr 13.6. und Di 17.6. (Montag dazwischen ist frei) = EINE Krankheit von 5 Kalendertagen → AU nötig (Schwelle 3)
+    await abs({ type: 'sick', startDate: '2031-06-13', endDate: '2031-06-13' });
+    await abs({ type: 'sick', startDate: '2031-06-17', endDate: '2031-06-17' });
+    const todo = (await app.inject({ url: '/api/absences/sick-notes', headers: chef })).json() as { userId: string; start: string; end: string; calendarDays: number }[];
+    expect(todo.find((t) => t.userId === u.id && t.start === '2031-06-13')).toMatchObject({ end: '2031-06-17', calendarDays: 5 });
+  });
+});

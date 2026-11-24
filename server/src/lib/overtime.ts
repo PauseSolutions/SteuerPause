@@ -4,6 +4,7 @@ import type { Db } from '../db/index.js';
 import { timeEntries, users, workSchedules } from '../db/schema.js';
 import { hoursBetween, localDate, startOfLocalDay } from './dates.js';
 import { addDays, fmt, parseDate, workingDays } from './holidays.js';
+import { workdayLookup } from './schedule.js';
 import { effectiveState, getSettings } from './settings.js';
 import { HttpError } from './http.js';
 import { scheduleOn } from './schedule.js';
@@ -25,10 +26,11 @@ export interface OvertimeMonth {
 /**
  * Überstundenkonto ab Eintrittsdatum bis `through` (inklusive).
  * Soll je Arbeitstag laut Sollzeit-Verlauf:
- *  - Wochenstunden: Wochenstunden / 5
+ *  - Wochenstunden: Wochenstunden / Anzahl der Arbeitstage pro Woche (Standard 5; bei Teilzeit z. B. 4 für Di–Fr)
  *  - Monatskontingent: Monatsstunden / Arbeitstage des ganzen Monats (so wird der Eintrittsmonat anteilig gerechnet,
  *    der laufende Monat nur bis heute, und Abwesenheit mindert das Soll anteilig)
- * Feiertage des Bundeslandes, betriebliche freie Tage und Wochenenden zählen nicht.
+ * Feiertage des Bundeslandes, betriebliche freie Tage und alle Tage, an denen die Person laut Sollzeit nicht arbeitet, haben kein Soll;
+ * wer trotzdem an einem solchen Tag arbeitet, sammelt dafür Plusstunden.
  */
 export async function computeOvertime(db: Db, userId: string, through: string) {
   const [u] = await db.select().from(users).where(eq(users.id, userId));
@@ -42,7 +44,8 @@ export async function computeOvertime(db: Db, userId: string, through: string) {
   const throughMonthEnd = fmt(new Date(Date.UTC(ty, tm, 0)));
   const off = await companyOffDays(db, start, throughMonthEnd); // bis Monatsende: für die Arbeitstage ganzer Monate
   const state = effectiveState(u.state, await getSettings(db));
-  const workdays = workingDays(start, through, state, off);
+  const wd = workdayLookup(schedules); // Teilzeit: nur die eigenen Arbeitstage haben Soll
+  const workdays = workingDays(start, through, state, off, wd);
   const absent = await absenceDayMap(db, u.id, state, start, through);
 
   const entries = await db
@@ -68,7 +71,7 @@ export async function computeOvertime(db: Db, userId: string, through: string) {
   for (let d = parseDate(start.slice(0, 7) + '-01'); fmt(d) <= through; d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))) {
     const key = fmt(d).slice(0, 7);
     get(key);
-    monthWorkdays.set(key, workingDays(fmt(d), fmt(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0))), state, off).length);
+    monthWorkdays.set(key, workingDays(fmt(d), fmt(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0))), state, off, wd).length);
   }
 
   for (const day of workdays) {
@@ -77,7 +80,7 @@ export async function computeOvertime(db: Db, userId: string, through: string) {
     m.workingDays += 1;
     m.absenceDays += abs;
     const sch = scheduleOn(schedules, day);
-    const perDay = sch?.monthlyHours != null ? sch.monthlyHours / (monthWorkdays.get(day.slice(0, 7)) || 1) : (sch?.weeklyHours ?? 0) / 5;
+    const perDay = sch?.monthlyHours != null ? sch.monthlyHours / (monthWorkdays.get(day.slice(0, 7)) || 1) : (sch?.weeklyHours ?? 0) / Math.max(1, wd(day).size);
     m.targetHours += perDay * (1 - abs);
   }
   for (const e of entries) get(localDate(e.startedAt, config.timezone).slice(0, 7)).actualHours += hoursBetween(e.startedAt, e.endedAt!);

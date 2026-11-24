@@ -1,8 +1,9 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import type { Db } from '../db/index.js';
-import { absences, companyHolidays, users } from '../db/schema.js';
+import { absences, companyHolidays, users, workSchedules } from '../db/schema.js';
 import type { AuthUser } from './auth.js';
 import { addDays, fmt, parseDate, workingDays } from './holidays.js';
+import { workdayLookup } from './schedule.js';
 import { effectiveState, getSettings, type Settings } from './settings.js';
 
 export interface SickPeriod {
@@ -31,6 +32,8 @@ export async function sickPeriods(db: Db, userIds?: string[]): Promise<SickPerio
   if (rows.length === 0) return [];
   const cs = await getSettings(db);
   const states = new Map((await db.select({ id: users.id, state: users.state }).from(users)).map((u) => [u.id, effectiveState(u.state, cs)]));
+  const scheds = new Map<string, (typeof workSchedules.$inferSelect)[]>();
+  for (const w of await db.select().from(workSchedules)) scheds.set(w.userId, [...(scheds.get(w.userId) ?? []), w]);
   const company = new Set((await db.select({ d: companyHolidays.date }).from(companyHolidays)).map((c) => c.d));
 
   const byUser = new Map<string, typeof rows>();
@@ -54,7 +57,7 @@ export async function sickPeriods(db: Db, userIds?: string[]): Promise<SickPerio
       if (cur) {
         const gapFrom = fmt(addDays(parseDate(cur.end), 1));
         const gapTo = fmt(addDays(parseDate(r.startDate), -1));
-        const touches = r.startDate <= gapFrom || (gapFrom <= gapTo && workingDays(gapFrom, gapTo, states.get(userId) ?? 'NW', company).length === 0);
+        const touches = r.startDate <= gapFrom || (gapFrom <= gapTo && workingDays(gapFrom, gapTo, states.get(userId) ?? 'NW', company, workdayLookup(scheds.get(userId) ?? [])).length === 0);
         if (touches) {
           cur.end = r.endDate > cur.end ? r.endDate : cur.end;
           cur.ids.push(r.id);

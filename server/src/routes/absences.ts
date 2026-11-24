@@ -5,11 +5,12 @@ import type { Db } from '../db/index.js';
 import { absences, companyHolidays, users } from '../db/schema.js';
 import { isPrivileged, requireRole } from '../lib/auth.js';
 import { dateStr, HttpError, queryBool, uuid } from '../lib/http.js';
-import { addDays, fmt, holidaysFor, isWeekend, parseDate } from '../lib/holidays.js';
+import { addDays, fmt, holidaysFor, isoWeekday, parseDate } from '../lib/holidays.js';
+import { workdaysLabel } from '../lib/schedule.js';
 import { queueAbsenceSync } from '../lib/m365.js';
 import { effectiveState, getSettings } from '../lib/settings.js';
 import { sickPeriods, sickNoteRequired, withSickInfo } from '../lib/sick.js';
-import { assertNoOverlap, carveOutAbsences, countAbsenceDays, overlappingAbsenceDays, vacationBalance } from '../lib/services.js';
+import { assertNoOverlap, carveOutAbsences, countAbsenceDays, overlappingAbsenceDays, vacationBalance, workdayLookupFor } from '../lib/services.js';
 
 const cols = {
   id: absences.id,
@@ -139,20 +140,24 @@ export function absenceRoutes(db: Db) {
       const [target] = await db.select({ state: users.state }).from(users).where(eq(users.id, q.userId ?? req.user!.id));
       if (!target) throw new HttpError(404, 'Benutzer nicht gefunden');
       const state = effectiveState(target.state, await getSettings(db));
-      const days = await countAbsenceDays(db, state, q.from, q.to, q.halfDay);
+      const previewUid = q.userId ?? req.user!.id;
+      const wd = await workdayLookupFor(db, previewUid); // Teilzeit: nur die eigenen Arbeitstage zählen
+      const days = await countAbsenceDays(db, state, q.from, q.to, q.halfDay, wd);
+      const isWorkday = (date: string) => wd(date).has(isoWeekday(parseDate(date)));
       const skipped: { date: string; name: string }[] = [];
       const end = parseDate(q.to);
       const years = new Set<number>();
       for (let d = parseDate(q.from); d <= end; d = addDays(d, 1)) years.add(d.getUTCFullYear());
       for (const y of years)
         for (const h of holidaysFor(y, state))
-          if (h.date >= q.from && h.date <= q.to && !isWeekend(parseDate(h.date))) skipped.push(h);
+          if (h.date >= q.from && h.date <= q.to && isWorkday(h.date)) skipped.push(h);
       const company = await db.select().from(companyHolidays);
-      for (const c of company) if (c.date >= q.from && c.date <= q.to && !isWeekend(parseDate(c.date))) skipped.push({ date: c.date, name: c.name });
+      for (const c of company) if (c.date >= q.from && c.date <= q.to && isWorkday(c.date)) skipped.push({ date: c.date, name: c.name });
       skipped.sort((a, b) => a.date.localeCompare(b.date));
       const calendarDays = Math.round((end.getTime() - parseDate(q.from).getTime()) / 86_400_000) + 1;
       const overlapDays = await overlappingAbsenceDays(db, q.userId ?? req.user!.id, state, q.from, q.to);
-      return { days, calendarDays, holidays: skipped, endDate: fmt(end), overlapDays };
+      const wdStr = [...wd(q.from)].sort().join('');
+      return { days, calendarDays, holidays: skipped, endDate: fmt(end), overlapDays, workdays: wdStr, workdaysLabel: workdaysLabel(wdStr) };
     });
 
     app.post('/absences', async (req, reply) => {
@@ -178,7 +183,7 @@ export function absenceRoutes(db: Db) {
 
       const [target] = await db.select().from(users).where(eq(users.id, uid));
       if (!target) throw new HttpError(404, 'Benutzer nicht gefunden');
-      const days = await countAbsenceDays(db, effectiveState(target.state, await getSettings(db)), body.startDate, body.endDate, body.halfDay);
+      const days = await countAbsenceDays(db, effectiveState(target.state, await getSettings(db)), body.startDate, body.endDate, body.halfDay, await workdayLookupFor(db, uid));
       if (days === 0) throw new HttpError(400, 'Der Zeitraum enthält keine Arbeitstage');
       // Krankheit darf sich mit geplantem Urlaub überschneiden (der Urlaub wird dann angepasst), nicht mit anderer Krankheit
       await assertNoOverlap(db, uid, body.startDate, body.endDate, undefined, body.type === 'sick' ? ['sick'] : undefined);
