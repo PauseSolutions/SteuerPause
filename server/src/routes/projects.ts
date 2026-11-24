@@ -1,134 +1,61 @@
-import { and, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Db } from '../db/index.js';
-import { customers, projects, projectUserRates, timeEntries } from '../db/schema.js';
-import { isPrivileged, requireRole } from '../lib/auth.js';
-import { uuid } from '../lib/http.js';
+import { projects } from '../db/schema.js';
+import { requireRole } from '../lib/auth.js';
+import { HttpError, uuid } from '../lib/http.js';
 
-const cents = z.number().int().min(0).max(10_000_000);
-
+/** Projekte sind optional und haben nur einen Namen – es gibt keine Kunden und keine Stundensätze */
 export function projectRoutes(db: Db) {
+  const dupe = () => new HttpError(409, 'Ein Projekt mit diesem Namen existiert bereits');
+
   return async (app: FastifyInstance) => {
     app.addHook('preHandler', requireRole());
 
-    // Kunden
-    app.get('/customers', async () => db.select().from(customers).orderBy(customers.name));
-
-    app.post('/customers', { preHandler: requireRole('chef') }, async (req, reply) => {
-      const body = z
-        .object({ name: z.string().min(1), number: z.string().nullish(), hourlyRateCents: cents.default(0), note: z.string().nullish() })
-        .parse(req.body);
-      const [c] = await db.insert(customers).values(body).returning();
-      return reply.code(201).send(c);
-    });
-
-    app.patch('/customers/:id', { preHandler: requireRole('chef') }, async (req) => {
-      const { id } = z.object({ id: uuid }).parse(req.params);
-      const body = z
-        .object({
-          name: z.string().min(1),
-          number: z.string().nullable(),
-          hourlyRateCents: cents,
-          note: z.string().nullable(),
-          active: z.boolean(),
-        })
-        .partial()
-        .parse(req.body);
-      const [c] = await db.update(customers).set(body).where(eq(customers.id, id)).returning();
-      return c;
-    });
-
-    // Projekte
-    app.get('/projects', async (req) => {
-      const rows = await db
-        .select({
-          id: projects.id,
-          name: projects.name,
-          customerId: projects.customerId,
-          customerName: customers.name,
-          hourlyRateCents: projects.hourlyRateCents,
-          customerRateCents: customers.hourlyRateCents,
-          active: projects.active,
-        })
-        .from(projects)
-        .innerJoin(customers, eq(customers.id, projects.customerId))
-        .orderBy(customers.name, projects.name);
-      return isPrivileged(req.user!)
-        ? rows
-        : rows.map(({ hourlyRateCents: _a, customerRateCents: _b, ...r }) => r); // Sätze nur für Leitung sichtbar
-    });
+    app.get('/projects', async () => db.select({ id: projects.id, name: projects.name, active: projects.active }).from(projects).orderBy(projects.name));
 
     app.post('/projects', { preHandler: requireRole('chef') }, async (req, reply) => {
-      const body = z
-        .object({
-          customerId: uuid,
-          name: z.string().min(1),
-          hourlyRateCents: cents.nullish(),
-        })
-        .parse(req.body);
+      const body = z.object({ name: z.string().trim().min(1).max(120) }).parse(req.body);
+      const existing = (await db.select({ name: projects.name }).from(projects)).some((p) => p.name.toLowerCase() === body.name.toLowerCase());
+      if (existing) throw dupe();
       const [p] = await db.insert(projects).values(body).returning();
       return reply.code(201).send(p);
     });
 
     app.patch('/projects/:id', { preHandler: requireRole('chef') }, async (req) => {
       const { id } = z.object({ id: uuid }).parse(req.params);
-      const body = z
-        .object({
-          name: z.string().min(1),
-          customerId: uuid,
-          hourlyRateCents: cents.nullable(),
-          active: z.boolean(),
-        })
-        .partial()
-        .parse(req.body);
+      const body = z.object({ name: z.string().trim().min(1).max(120), active: z.boolean() }).partial().parse(req.body);
+      if (body.name) {
+        const clash = (await db.select({ id: projects.id, name: projects.name }).from(projects)).some((p) => p.id !== id && p.name.toLowerCase() === body.name!.toLowerCase());
+        if (clash) throw dupe();
+      }
+      if (!Object.keys(body).length) throw new HttpError(400, 'Keine Änderung angegeben');
       const [p] = await db.update(projects).set(body).where(eq(projects.id, id)).returning();
+      if (!p) throw new HttpError(404, 'Projekt nicht gefunden');
       return p;
     });
 
-    // Mitarbeiter-Sätze je Projekt
-    app.get('/projects/:id/rates', { preHandler: requireRole('chef') }, async (req) => {
-      const { id } = z.object({ id: uuid }).parse(req.params);
-      return db.select().from(projectUserRates).where(eq(projectUserRates.projectId, id));
-    });
-
-    app.put('/projects/:id/rates/:userId', { preHandler: requireRole('chef') }, async (req) => {
-      const { id, userId } = z.object({ id: uuid, userId: uuid }).parse(req.params);
-      const { rateCents } = z.object({ rateCents: cents }).parse(req.body);
-      const [r] = await db
-        .insert(projectUserRates)
-        .values({ projectId: id, userId, rateCents })
-        .onConflictDoUpdate({ target: [projectUserRates.projectId, projectUserRates.userId], set: { rateCents } })
-        .returning();
-      return r;
-    });
-
-    app.delete('/projects/:id/rates/:userId', { preHandler: requireRole('chef') }, async (req) => {
-      const { id, userId } = z.object({ id: uuid, userId: uuid }).parse(req.params);
-      await db.delete(projectUserRates).where(and(eq(projectUserRates.projectId, id), eq(projectUserRates.userId, userId)));
-      return { ok: true };
-    });
-
-    // Bereits gebuchte Einträge behalten ihren Satz-Snapshot; mit diesem Endpunkt
-    // kann die Leitung offene (noch nicht abgerechnete) Einträge neu bewerten.
-    app.post('/projects/:id/recalculate', { preHandler: requireRole('chef') }, async (req) => {
-      const { id } = z.object({ id: uuid }).parse(req.params);
-      const { from, to } = z.object({ from: z.coerce.date(), to: z.coerce.date() }).parse(req.body);
-      const entries = await db.select().from(timeEntries).where(eq(timeEntries.projectId, id));
-      const { resolveRate } = await import('../lib/services.js');
-      const { getSettings, isLocked } = await import('../lib/settings.js');
-      const { localDate } = await import('../lib/dates.js');
-      const { config } = await import('../config.js');
-      const st = await getSettings(db);
-      let changed = 0;
-      for (const e of entries) {
-        if (e.startedAt < from || e.startedAt > to) continue;
-        if (isLocked(st, { role: 'ma' }, localDate(e.startedAt, config.timezone))) continue; // abgerechnet/gesperrt
-        const r = await resolveRate(db, id, e.userId);
-        await db.update(timeEntries).set({ rateCents: r.rateCents }).where(eq(timeEntries.id, e.id));
-        changed++;
-      }
-      return { changed };
+    /**
+     * Mehrere Projekte in einem Schritt ändern (ein Speichern in der Oberfläche):
+     * { changes: [{ id, name?, active? }] } – ganz oder gar nicht.
+     */
+    app.put('/projects', { preHandler: requireRole('chef') }, async (req) => {
+      const { changes } = z
+        .object({ changes: z.array(z.object({ id: uuid, name: z.string().trim().min(1).max(120).optional(), active: z.boolean().optional() })).min(1) })
+        .parse(req.body);
+      return db.transaction(async (tx) => {
+        const all = await tx.select({ id: projects.id, name: projects.name }).from(projects);
+        const names = new Map(all.map((p) => [p.id, p.name]));
+        for (const c of changes) if (c.name) names.set(c.id, c.name);
+        const lower = [...names.values()].map((n) => n.toLowerCase());
+        if (new Set(lower).size !== lower.length) throw dupe();
+        for (const c of changes) {
+          const { id, ...set } = c;
+          if (Object.keys(set).length) await tx.update(projects).set(set).where(eq(projects.id, id));
+        }
+        return { ok: true, changed: changes.length };
+      });
     });
   };
 }

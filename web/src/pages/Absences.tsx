@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { CalendarOff, ChevronLeft, ChevronRight, Info, Palmtree, Send, ShieldAlert, ShieldCheck, Thermometer, TriangleAlert, Users } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { DayPicker } from 'react-day-picker';
+import { de } from 'react-day-picker/locale';
 import { api, dateDE, dateTimeDE, localISODate, statusLabel, typeLabel, type Absence, type AbsenceType, type Balance, type Holiday, type Me, type Settings, type User } from '../api';
 import { Card, DateField, ErrorMsg, isoToDE, post, useApiMutation } from '../ui';
 
@@ -215,65 +217,46 @@ export const YearPicker = ({ year, setYear }: { year: number; setYear: (y: numbe
   </div>
 );
 
-/** Monatskalender zum Aufziehen eines Zeitraums: 1. Klick = Beginn, 2. Klick = Ende */
+const dateOf = (isoStr: string) => new Date(`${isoStr}T00:00:00`);
+const eachDay = (a: string, b: string) => { const out: Date[] = []; for (let d = dateOf(a); d <= dateOf(b) && out.length < 400; d.setDate(d.getDate() + 1)) out.push(new Date(d)); return out; };
+
+/** Breite < 1750 px: ein großer Monat neben der Zusammenfassung, darüber zwei Monate nebeneinander */
+function useMonths() {
+  const calc = () => (typeof window !== 'undefined' && window.innerWidth < 1750 ? 1 : 2);
+  const [n, setN] = useState(calc);
+  useEffect(() => { const f = () => setN(calc()); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f); }, []);
+  return n;
+}
+
+/** Großer Zeitraum-Kalender (react-day-picker): 1. Klick = Beginn, 2. Klick = Ende */
 function RangeCalendar({ from, to, onPick, state, userId }: { from: string; to: string; onPick: (from: string, to: string) => void; state: string; userId: string }) {
-  const start = from ? new Date(from + 'T00:00:00') : new Date();
-  const [month, setMonth] = useState(new Date(start.getFullYear(), start.getMonth(), 1));
-  const [picking, setPicking] = useState(false);
-  const [hover, setHover] = useState<string | null>(null);
-  const y = month.getFullYear();
-  const m = month.getMonth();
-  const today = localISODate(new Date());
+  const [month, setMonth] = useState(dateOf(from).getFullYear() ? dateOf(from) : new Date());
+  const months = useMonths();
+  const years = [...new Set([month.getFullYear(), new Date(month.getFullYear(), month.getMonth() + months - 1, 1).getFullYear()])];
 
-  const holidays = useQuery({ queryKey: ['holidays', y, state], queryFn: () => api<Holiday[]>(`/holidays?year=${y}&state=${state}`) });
-  const mine = useQuery({ queryKey: ['absences', 'mine', y, userId], queryFn: () => api<Absence[]>(`/absences?year=${y}${userId ? `&userId=${userId}` : ''}`) });
-  const hol = useMemo(() => new Map((holidays.data ?? []).map((h) => [h.date, h.name])), [holidays.data]);
-
-  const lead = (new Date(y, m, 1).getDay() + 6) % 7;
-  const count = new Date(y, m + 1, 0).getDate();
-  const cells: (number | null)[] = [...Array(lead).fill(null), ...Array.from({ length: count }, (_, i) => i + 1)];
-
-  const [a, c] = picking && hover ? [from, hover].sort() as [string, string] : [from, to];
-  const click = (d: string) => {
-    if (!picking) { onPick(d, d); setPicking(true); setHover(d); }
-    else { const [x, z] = [from, d].sort() as [string, string]; onPick(x, z); setPicking(false); setHover(null); }
-  };
-  const taken = (d: string) => (mine.data ?? []).find((x) => (x.status === 'approved' || x.status === 'pending') && x.startDate <= d && x.endDate >= d);
+  const holidays = useQuery({
+    queryKey: ['holidays', years.join(), state, 'range'],
+    queryFn: async () => (await Promise.all(years.map((y) => api<Holiday[]>(`/holidays?year=${y}&state=${state}`)))).flat(),
+  });
+  const mine = useQuery({
+    queryKey: ['absences', 'mine-range', years.join(), userId],
+    queryFn: async () => (await Promise.all(years.map((y) => api<Absence[]>(`/absences?year=${y}${userId ? `&userId=${userId}` : ''}`)))).flat(),
+  });
+  const active = (mine.data ?? []).filter((a) => a.status === 'approved' || a.status === 'pending');
+  const holDates = useMemo(() => (holidays.data ?? []).map((h) => dateOf(h.date)), [holidays.data]);
+  const mineDates = useMemo(() => active.filter((a) => a.status === 'approved').flatMap((a) => eachDay(a.startDate, a.endDate)), [mine.data]);
+  const pendingDates = useMemo(() => active.filter((a) => a.status === 'pending').flatMap((a) => eachDay(a.startDate, a.endDate)), [mine.data]);
 
   return (
-    <div className="rangecal">
-      <div className="rc-head">
-        <button type="button" className="icon-btn" aria-label="Vorheriger Monat" onClick={() => setMonth(new Date(y, m - 1, 1))}><ChevronLeft size={18} /></button>
-        <span>{month.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })}</span>
-        <button type="button" className="icon-btn" aria-label="Nächster Monat" onClick={() => setMonth(new Date(y, m + 1, 1))}><ChevronRight size={18} /></button>
-      </div>
-      <div className="rc-grid">
-        {['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((d) => <div key={d} className="rc-dow">{d}</div>)}
-        {cells.map((d, i) => {
-          if (!d) return <div key={`b${i}`} />;
-          const id = iso(y, m, d);
-          const wd = new Date(y, m, d).getDay();
-          const t = taken(id);
-          const cls = [
-            'rc-day',
-            wd === 0 || wd === 6 ? 'we' : '',
-            hol.has(id) ? 'hol' : '',
-            id === today ? 'today' : '',
-            t ? `mine ${t.status}` : '',
-            id > a && id < c ? 'in' : '',
-            id === a ? 'start' : '',
-            id === c ? 'end' : '',
-          ].filter(Boolean).join(' ');
-          return (
-            <button
-              key={id} type="button" className={cls} onClick={() => click(id)} onMouseEnter={() => picking && setHover(id)}
-              title={[hol.get(id), t && `${typeLabel[t.type]} (${statusLabel[t.status]})`].filter(Boolean).join(' · ') || undefined}
-            >
-              {d}
-            </button>
-          );
-        })}
-      </div>
+    <div className="big-cal">
+      <DayPicker
+        mode="range" locale={de} weekStartsOn={1} numberOfMonths={months} navLayout="around" showOutsideDays={false}
+        month={month} onMonthChange={setMonth}
+        selected={{ from: dateOf(from), to: dateOf(to) }}
+        onSelect={(r) => { if (r?.from) onPick(iso(r.from.getFullYear(), r.from.getMonth(), r.from.getDate()), iso((r.to ?? r.from).getFullYear(), (r.to ?? r.from).getMonth(), (r.to ?? r.from).getDate())); }}
+        modifiers={{ holiday: holDates, mine: mineDates, pending: pendingDates, weekend: { dayOfWeek: [0, 6] } }}
+        modifiersClassNames={{ holiday: 'day-hol', mine: 'day-mine', pending: 'day-pending day-mine', weekend: 'day-we' }}
+      />
       <div className="rc-legend">
         <span><i style={{ background: 'var(--hol)' }} /> Feiertag ({state})</span>
         <span><i style={{ background: 'color-mix(in srgb, var(--success) 30%, var(--surface))' }} /> bereits eingetragen</span>

@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BarChart3, CalendarDays, CircleCheckBig, Clock, FolderKanban, KeyRound, LayoutDashboard, LogOut, Palmtree, Settings, Users } from 'lucide-react';
-import { useState } from 'react';
+import { BarChart3, CalendarDays, CircleCheckBig, Clock, FolderKanban, KeyRound, LayoutDashboard, LogOut, Monitor, Moon, Palmtree, Settings, Sun, Users } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation, useParams } from 'react-router';
-import { api, ApiError, isPriv, roleLabel, type Absence, type Me, type SickTodo } from './api';
+import { api, ApiError, isPriv, roleLabel, type Absence, type Me, type Settings as AppSettings, type SickTodo, type Theme } from './api';
 import { Logo } from './Logo';
 import { AbsencesPage } from './pages/Absences';
 import { AdminPage, type AdminTab } from './pages/Admin';
@@ -11,16 +11,16 @@ import { DashboardPage } from './pages/Dashboard';
 import { LoginPage } from './pages/Login';
 import { ReportsPage } from './pages/Reports';
 import { TimePage } from './pages/Time';
-import { Card, ErrorMsg, Field, formData, post, useApiMutation } from './ui';
+import { Card, ErrorMsg, Field, formData, post, useApiMutation, useToast } from './ui';
 
 const titles: Record<string, [string, string]> = {
   '/start': ['Übersicht', 'Dein Tag auf einen Blick'],
   '/zeit': ['Zeiterfassung', ''],
   '/urlaub': ['Urlaub & Abwesenheit', 'Anträge, Resturlaub und Teamkalender'],
   '/genehmigungen': ['Genehmigungen', 'Offene Anträge und fehlende Krankschreibungen'],
-  '/berichte': ['Berichte', 'Auswertungen und Überstundenkonto'],
+  '/berichte': ['Berichte', 'Stunden und Überstundenkonto'],
   '/einstellungen/mitarbeiter': ['Mitarbeiter', 'Benutzer, Rollen, Sollzeit und Urlaubsanspruch'],
-  '/einstellungen/projekte': ['Kunden & Projekte', 'Kunden, Projekte und Stundensätze'],
+  '/einstellungen/projekte': ['Projekte', 'Optionale Projekte für die Zeiterfassung'],
   '/einstellungen/feiertage': ['Feiertage', 'Gesetzliche Feiertage je Bundesland und betriebliche freie Tage'],
   '/einstellungen/allgemein': ['Allgemein & Sperren', 'Zeiträume sperren und Zeiterfassung konfigurieren'],
   '/konto': ['Mein Konto', 'Passwort ändern'],
@@ -42,6 +42,13 @@ export function App() {
     enabled: !!user && isPriv(user),
   });
   const sickTodo = useQuery({ queryKey: ['sicknotes'], queryFn: () => api<SickTodo[]>('/absences/sick-notes'), enabled: !!user && isPriv(user) });
+  const appSettings = useQuery({ queryKey: ['settings'], queryFn: () => api<AppSettings>('/settings'), enabled: !!user });
+  // Gespeicherte Darstellung des Benutzers anwenden (system = Betriebssystem entscheidet)
+  useEffect(() => {
+    const t = user?.theme ?? 'system';
+    if (t === 'system') document.documentElement.removeAttribute('data-theme');
+    else document.documentElement.setAttribute('data-theme', t);
+  }, [user?.theme]);
   if (me.isLoading) return <p className="center">Lädt …</p>;
   if (!user) return <LoginPage />;
 
@@ -53,8 +60,8 @@ export function App() {
   const [title, subtitle] = titles[loc.pathname] ?? ['', ''];
   type NavItem = { to: string; label: string; icon: typeof Clock; badge?: number };
   const main: NavItem[] = [
-    { to: '/zeit', label: 'Zeiterfassung', icon: Clock },
     { to: '/start', label: 'Übersicht', icon: LayoutDashboard },
+    { to: '/zeit', label: 'Zeiterfassung', icon: Clock },
     { to: '/urlaub', label: 'Urlaub', icon: Palmtree },
     ...(isPriv(user) ? [{ to: '/genehmigungen', label: 'Anträge', icon: CircleCheckBig, badge: (pending.data?.length ?? 0) + (sickTodo.data?.length ?? 0) }] : []),
   ];
@@ -62,7 +69,7 @@ export function App() {
   const settings: NavItem[] = isPriv(user)
     ? [
         { to: '/einstellungen/mitarbeiter', label: 'Mitarbeiter', icon: Users },
-        { to: '/einstellungen/projekte', label: 'Kunden & Projekte', icon: FolderKanban },
+        { to: '/einstellungen/projekte', label: 'Projekte', icon: FolderKanban },
         { to: '/einstellungen/feiertage', label: 'Feiertage', icon: CalendarDays },
         { to: '/einstellungen/allgemein', label: 'Allgemein & Sperren', icon: Settings },
       ]
@@ -79,7 +86,7 @@ export function App() {
   return (
     <div className="shell">
       <aside className="sidebar">
-        <div className="brand"><Logo /></div>
+        <NavLink to="/start" className="brand" aria-label="Zur Übersicht" title="Zur Übersicht"><Logo /></NavLink>
         {main.map(link)}
         <div className="nav-section">Auswertung</div>
         {reports.map(link)}
@@ -98,6 +105,8 @@ export function App() {
         <header className="topbar">
           <h1>{title}</h1>
           {subtitle && <p>{subtitle}</p>}
+          <span className="company">{appSettings.data?.companyName}</span>
+          <ThemeSwitch user={user} />
         </header>
         <main className="main">
           <Routes>
@@ -110,7 +119,7 @@ export function App() {
             {isPriv(user) && <Route path="/einstellungen/:tab" element={<SettingsRoute me={user} />} />}
             <Route path="/admin" element={<Navigate to="/einstellungen/mitarbeiter" replace />} />
             <Route path="/konto" element={<AccountPage />} />
-            <Route path="*" element={<Navigate to="/zeit" replace />} />
+            <Route path="*" element={<Navigate to="/start" replace />} />
           </Routes>
         </main>
       </div>
@@ -123,6 +132,33 @@ function SettingsRoute({ me }: { me: Me }) {
   const { tab } = useParams();
   const t = tab ? tabs[tab] : undefined;
   return t ? <AdminPage me={me} tab={t} /> : <Navigate to="/einstellungen/mitarbeiter" replace />;
+}
+
+/** Hell/Dunkel/System – wird pro Benutzer in der Datenbank gespeichert (nicht im Cookie) */
+function ThemeSwitch({ user }: { user: Me }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const set = useApiMutation((theme: Theme) => api('/auth/theme', { method: 'PUT', body: { theme } }), []);
+  const options: { value: Theme; label: string; icon: typeof Sun }[] = [
+    { value: 'light', label: 'Hell', icon: Sun },
+    { value: 'dark', label: 'Dunkel', icon: Moon },
+    { value: 'system', label: 'Automatisch (wie das Betriebssystem)', icon: Monitor },
+  ];
+  const choose = (theme: Theme) => {
+    if (theme === user.theme) return;
+    const before = user.theme;
+    qc.setQueryData<Me>(['me'], { ...user, theme }); // sofort anzeigen
+    set.mutate(theme, {
+      onError: (e) => { qc.setQueryData<Me>(['me'], { ...user, theme: before }); toast(`Darstellung konnte nicht gespeichert werden: ${(e as Error).message}`, 'error'); },
+    });
+  };
+  return (
+    <div className="theme-switch" role="group" aria-label="Darstellung">
+      {options.map((o) => (
+        <button key={o.value} type="button" title={o.label} aria-label={o.label} aria-pressed={user.theme === o.value} onClick={() => choose(o.value)}><o.icon size={17} /></button>
+      ))}
+    </div>
+  );
 }
 
 function AccountPage() {

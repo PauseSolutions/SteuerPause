@@ -4,11 +4,10 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { config } from '../config.js';
 import type { Db } from '../db/index.js';
-import { customers, projects, timeEntries, users } from '../db/schema.js';
+import { projects, timeEntries, users } from '../db/schema.js';
 import { isPrivileged, requireRole, type AuthUser } from '../lib/auth.js';
 import { localDate } from '../lib/dates.js';
 import { HttpError, uuid } from '../lib/http.js';
-import { resolveRate } from '../lib/services.js';
 import { assertUnlocked, getSettings, isLocked } from '../lib/settings.js';
 
 const creator = alias(users, 'creator');
@@ -20,12 +19,9 @@ const entryCols = {
   userName: users.name,
   projectId: timeEntries.projectId,
   projectName: projects.name,
-  customerId: customers.id,
-  customerName: customers.name,
   description: timeEntries.description,
   startedAt: timeEntries.startedAt,
   endedAt: timeEntries.endedAt,
-  rateCents: timeEntries.rateCents,
   createdAt: timeEntries.createdAt,
   createdByName: creator.name,
   updatedAt: timeEntries.updatedAt,
@@ -61,8 +57,7 @@ export function timeRoutes(db: Db) {
     db
       .select(entryCols)
       .from(timeEntries)
-      .innerJoin(projects, eq(projects.id, timeEntries.projectId))
-      .innerJoin(customers, eq(customers.id, projects.customerId))
+      .leftJoin(projects, eq(projects.id, timeEntries.projectId))
       .innerJoin(users, eq(users.id, timeEntries.userId))
       .leftJoin(creator, eq(creator.id, timeEntries.createdBy))
       .leftJoin(editor, eq(editor.id, timeEntries.updatedBy));
@@ -82,10 +77,13 @@ export function timeRoutes(db: Db) {
     return e;
   }
 
-  async function checkProject(projectId: string, userId: string) {
-    const r = await resolveRate(db, projectId, userId);
-    if (!r.active) throw new HttpError(400, 'Projekt oder Kunde ist archiviert');
-    return r;
+  /** Projekt ist optional (null = „Kein Projekt“); wenn angegeben, muss es existieren und aktiv sein */
+  async function checkProject(projectId: string | null | undefined, current?: string | null) {
+    if (!projectId) return null;
+    const [p] = await db.select({ active: projects.active }).from(projects).where(eq(projects.id, projectId));
+    if (!p) throw new HttpError(404, 'Projekt nicht gefunden');
+    if (!p.active && projectId !== current) throw new HttpError(400, 'Das Projekt ist archiviert');
+    return projectId;
   }
 
   return async (app: FastifyInstance) => {
@@ -106,22 +104,22 @@ export function timeRoutes(db: Db) {
 
     app.post('/time/entries', async (req, reply) => {
       const body = z
-        .object({ projectId: uuid, description: z.string().max(1000).default(''), userId: uuid.optional() })
+        .object({ projectId: uuid.nullish(), description: z.string().max(1000).default(''), userId: uuid.optional() })
         .and(timing)
         .and(pause)
         .parse(req.body);
       if (body.userId && body.userId !== req.user!.id && req.user!.role !== 'chef')
         throw new HttpError(403, 'Nur der Chef darf für andere Zeit erfassen');
       const uid = body.userId ?? req.user!.id;
-      const r = await checkProject(body.projectId, uid);
+      const projectId = await checkProject(body.projectId);
       const parts = splitAroundBreak(body.startedAt, body.endedAt, body);
       await assertUnlocked(db, req.user!, ...parts.map((p) => day(p.startedAt)));
       const created = await db.transaction(async (tx) =>
         tx
           .insert(timeEntries)
           .values(parts.map((p) => ({
-            userId: uid, projectId: body.projectId, description: body.description, startedAt: p.startedAt, endedAt: p.endedAt,
-            rateCents: r.rateCents, createdBy: req.user!.id, updatedBy: req.user!.id,
+            userId: uid, projectId, description: body.description, startedAt: p.startedAt, endedAt: p.endedAt,
+            createdBy: req.user!.id, updatedBy: req.user!.id,
           })))
           .returning(),
       );
@@ -133,7 +131,7 @@ export function timeRoutes(db: Db) {
       const existing = await load(id, req.user!);
       const body = z
         .object({
-          projectId: uuid,
+          projectId: uuid.nullable(),
           description: z.string().max(1000),
           startedAt: z.coerce.date(),
           endedAt: z.coerce.date(),
@@ -148,14 +146,13 @@ export function timeRoutes(db: Db) {
       const parts = splitAroundBreak(start, end, body);
       await assertUnlocked(db, req.user!, day(existing.startedAt), ...parts.map((p) => day(p.startedAt)));
 
-      const projectId = body.projectId ?? existing.projectId;
-      const r = body.projectId && body.projectId !== existing.projectId ? await checkProject(body.projectId, existing.userId) : null;
+      const projectId = body.projectId === undefined ? existing.projectId : await checkProject(body.projectId, existing.projectId);
       const description = body.description ?? existing.description;
       const now = new Date();
       return db.transaction(async (tx) => {
         const [first] = await tx
           .update(timeEntries)
-          .set({ projectId, description, startedAt: parts[0]!.startedAt, endedAt: parts[0]!.endedAt, updatedAt: now, updatedBy: req.user!.id, ...(r ? { rateCents: r.rateCents } : {}) })
+          .set({ projectId, description, startedAt: parts[0]!.startedAt, endedAt: parts[0]!.endedAt, updatedAt: now, updatedBy: req.user!.id })
           .where(eq(timeEntries.id, id))
           .returning();
         // Pause beim Bearbeiten: der Eintrag wird geteilt, der zweite Teil neu angelegt
@@ -165,7 +162,7 @@ export function timeRoutes(db: Db) {
             .insert(timeEntries)
             .values({
               userId: existing.userId, projectId, description, startedAt: parts[1].startedAt, endedAt: parts[1].endedAt,
-              rateCents: r?.rateCents ?? existing.rateCents, createdBy: req.user!.id, updatedBy: req.user!.id,
+              createdBy: req.user!.id, updatedBy: req.user!.id,
             })
             .returning();
         }

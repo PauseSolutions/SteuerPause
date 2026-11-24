@@ -8,21 +8,21 @@ Eigenständige Web-App für die Steuer-Pause als Alternative zu Clockodo (ohne A
 
 - **Benutzer & Rollen**: nur **Chef** (alles, inkl. Verwaltung und Genehmigungen) und **MA** · Bundesland, Eintrittsdatum, Anfangssaldo je Benutzer
 - **Sollzeit-Verlauf**: Wochenstunden mit Gültigkeitsbeginn (Vertragsänderungen wirken nur ab dem Datum)
-- **Kunden & Projekte**: Archivieren
-- **Stundenpreise**: Satz je Kunde → überschreibbar je Projekt → überschreibbar je Mitarbeiter und Projekt.
-  Jeder Zeiteintrag speichert den Satz zum Erfassungszeitpunkt (spätere Preisänderungen verändern alte Abrechnungen nicht).
-- **Zeiterfassung**: Wochen-/Tages-/Listenansicht als Kalender – Zeiten per Ziehen anlegen, per Drag & Drop verschieben, am Rand die Dauer ändern. Pro Eintrag Kunde/Projekt und Beschreibung. **Pause**: Beginn und Dauer angeben – die Zeit wird dann automatisch als **zwei Einträge** (vor/nach der Pause) erfasst. Feiertage, Urlaub und gesperrte Zeiträume sind im Kalender hinterlegt; der Chef kann Zeiten anderer Benutzer ansehen/bearbeiten
+- **Eigene Firma & Projekte**: Die eigene Firma (Einstellungen) ist immer der „Kunde“ – es gibt keine weiteren Kunden, keine Stundensätze und keine Umsatzauswertung. Projekte sind optional (nur Name); bei jeder Zeit ist „Kein Projekt“ der Standard
+- **Zeiterfassung**: Wochen-/Tages-/Listenansicht als Kalender – Zeiten per Ziehen anlegen, per Drag & Drop verschieben, am Rand die Dauer ändern. Pro Eintrag optional ein Projekt und eine Beschreibung. **Pause**: Beginn und Dauer angeben – die Zeit wird dann automatisch als **zwei Einträge** (vor/nach der Pause) erfasst. Feiertage, Urlaub und gesperrte Zeiträume sind im Kalender hinterlegt; der Chef kann Zeiten anderer Benutzer ansehen/bearbeiten
 - **Krankmeldung**: ohne Antrag, sofort für alle rot sichtbar. Ab einer einstellbaren Dauer (Standard: länger als 3 Kalendertage; zusammenhängende Meldungen zählen als eine Krankheit) ist eine ärztliche Krankschreibung nötig – der **Chef sieht das sofort** (Hinweis im Menü, bei den Genehmigungen, „!“ im Teamkalender) und bestätigt den Eingang per Knopfdruck
+- **Ein Speichern**: Pro Seite/Formular genau ein „Speichern“ (Mitarbeiter inkl. Sollzeit-Verlauf und Urlaubsansprüchen, Projekte, Einstellungen) – serverseitig atomar (ganz oder gar nicht)
+- **Hell/Dunkel/Automatisch**: Umschalter in der Kopfzeile, **pro Benutzer in der Datenbank** gespeichert (nicht im Cookie)
 - **Deutsche Formate**: Datum `TT.MM.JJJJ` und 24-Stunden-Uhrzeit in allen Feldern – unabhängig von Browser-/Systemsprache
 - **Nachvollziehbarkeit**: Jeder Zeiteintrag speichert, **wann und von wem** er erstellt und zuletzt geändert wurde (im Bearbeiten-Dialog, in der Listenansicht und als Tooltip sichtbar)
-- **Einstellungen** (nur Chef) als eigener Bereich in der Seitenleiste: Mitarbeiter, Kunden & Projekte, Feiertage, Allgemein & Sperren
+- **Einstellungen** (nur Chef) als eigener Bereich in der Seitenleiste: Mitarbeiter, Projekte, Feiertage, Allgemein & Sperren (inkl. Firmenname)
 - **Übersicht**: Heute/Woche, Überstundenkonto, Resturlaub, Abwesende, nächste Feiertage
 - **Urlaub & Abwesenheit**: Antrag per Monatskalender (Zeitraum aufziehen, Feiertage/bereits Eingetragenes sichtbar), Live-Zusammenfassung mit Resturlaub danach, Genehmigung/Ablehnung (mit Begründung), Storno, halbe Tage, Urlaubskonto je Jahr inkl. Resturlaub, Überschneidungsschutz, Teamkalender
   Urlaubsanspruch + Resturlaub je Jahr, Resturlaub-Prüfung, Überschneidungsschutz, Teamkalender
 - **Überstundenkonto**: laufender Saldo ab Eintritt (inkl. Anfangssaldo), Soll nach Sollzeit-Verlauf, Feiertagen und Abwesenheit
 - **Zeiträume sperren** (Einstellungen): „höchstens N Tage rückwirkend“ (Grenze wandert täglich mit; 0 = nur heute) und/oder festes Datum (z. B. abgerechnete Monate); optional darf der Chef trotzdem ändern. Gesperrt = nicht anlegen, ändern, löschen oder verschieben
 - **Feiertage nach Bundesland**: alle 16 Länder, berechnet (keine externe Abhängigkeit), inkl. betrieblicher freier Tage (Brückentage)
-- **Berichte**: Stunden (netto, ohne Pause)/Umsatz nach Projekt, Kunde, Mitarbeiter, Tag · CSV-Export (Excel-tauglich)
+- **Berichte**: Stunden nach Projekt (inkl. „Ohne Projekt“), Mitarbeiter oder Tag · CSV-Export (Excel-tauglich) · Überstundenkonto
 
 ## Stack
 
@@ -30,9 +30,9 @@ Eigenständige Web-App für die Steuer-Pause als Alternative zu Clockodo (ohne A
 |---|---|
 | Server | Node.js 22, **Fastify 5**, TypeScript, Zod (Validierung) |
 | Datenbank | **PostgreSQL** mit **Drizzle ORM** (SQL-Migrationen). Ohne `DATABASE_URL` läuft eingebettetes Postgres (**PGlite**) – kein Setup für Entwicklung/Tests |
-| Frontend | **React 19**, Vite, TypeScript, TanStack Query, React Router, **FullCalendar** (Zeitkalender mit Drag & Drop), Lucide-Icons, Inter-Schrift; Hell-/Dunkelmodus automatisch |
+| Frontend | **React 19**, Vite, TypeScript, TanStack Query, React Router, **FullCalendar** (Zeitkalender mit Drag & Drop), **react-day-picker** (Datums-/Zeitraum-Kalender), Lucide-Icons, Inter-Schrift; Hell-/Dunkelmodus automatisch |
 | Auth | argon2id-Passwörter, serverseitige Sessions (httpOnly-Cookie), Rate-Limit am Login, Helmet |
-| Tests | Vitest (Feiertage, API, Urlaub, Stundensätze, Berichte) |
+| Tests | Vitest (Feiertage, API, Urlaub, Krankschreibung, Projekte, Berichte, Einstellungen) |
 
 ## Starten (Entwicklung)
 

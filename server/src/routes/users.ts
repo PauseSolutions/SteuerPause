@@ -67,17 +67,47 @@ export function userRoutes(db: Db) {
       return reply.code(201).send((await withHours([created!]))[0]);
     });
 
+    /**
+     * Ein Speichern für alles, was zu einem Mitarbeiter gehört: Stammdaten, Sollzeit-Verlauf (vollständige Liste)
+     * und Urlaubsansprüche je Jahr – alles in einer Transaktion (ganz oder gar nicht).
+     */
     app.patch('/users/:id', { preHandler: requireRole('chef') }, async (req) => {
       const { id } = z.object({ id: uuid }).parse(req.params);
-      const { password, ...rest } = userBody.partial().extend({ password: z.string().min(10).optional() }).parse(req.body);
+      const { password, schedules, entitlements, ...rest } = userBody
+        .partial()
+        .extend({
+          password: z.string().min(10).optional(),
+          schedules: z
+            .array(z.object({ validFrom: dateStr, weeklyHours: weekly }))
+            .min(1, 'Mindestens ein Sollzeit-Eintrag nötig')
+            .refine((l) => new Set(l.map((x) => x.validFrom)).size === l.length, 'Jedes Datum darf im Sollzeit-Verlauf nur einmal vorkommen')
+            .optional(),
+          entitlements: z
+            .array(z.object({ year: z.number().int().min(2000).max(2100), days: z.number().min(0).max(366), carryover: z.number().min(0).max(366).default(0) }))
+            .refine((l) => new Set(l.map((x) => x.year)).size === l.length, 'Jedes Jahr darf nur einmal vorkommen')
+            .optional(),
+        })
+        .parse(req.body);
       if (id === req.user!.id && (rest.active === false || (rest.role && rest.role !== 'chef')))
         throw new HttpError(400, 'Du kannst dir nicht selbst Rechte oder Zugang entziehen');
-      const [u] = await db
-        .update(users)
-        .set({ ...rest, ...(password ? { passwordHash: await hashPassword(password) } : {}) })
-        .where(eq(users.id, id))
-        .returning(publicCols);
-      if (!u) throw new HttpError(404, 'Benutzer nicht gefunden');
+
+      const set = { ...rest, ...(password ? { passwordHash: await hashPassword(password) } : {}) };
+      const u = await db.transaction(async (tx) => {
+        const [row] = Object.keys(set).length
+          ? await tx.update(users).set(set).where(eq(users.id, id)).returning(publicCols)
+          : await tx.select(publicCols).from(users).where(eq(users.id, id));
+        if (!row) throw new HttpError(404, 'Benutzer nicht gefunden');
+        if (schedules) {
+          await tx.delete(workSchedules).where(eq(workSchedules.userId, id));
+          await tx.insert(workSchedules).values(schedules.map((x) => ({ userId: id, ...x })));
+        }
+        for (const e of entitlements ?? [])
+          await tx
+            .insert(vacationEntitlements)
+            .values({ userId: id, ...e })
+            .onConflictDoUpdate({ target: [vacationEntitlements.userId, vacationEntitlements.year], set: { days: e.days, carryover: e.carryover } });
+        return row;
+      });
       return (await withHours([u]))[0];
     });
 

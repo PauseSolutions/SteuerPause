@@ -20,17 +20,18 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
 }
 
 export type Role = 'chef' | 'ma';
-export interface Me { id: string; name: string; email: string; role: Role; state: string }
+export type Theme = 'system' | 'light' | 'dark';
+export interface Me { id: string; name: string; email: string; role: Role; state: string; theme: Theme }
 export interface User extends Me { employmentStart: string; openingOvertimeHours: number; weeklyHours: number; active: boolean }
+export interface Entitlement { userId: string; year: number; days: number; carryover: number }
 export interface Schedule { userId: string; validFrom: string; weeklyHours: number }
-export interface Settings { lockedUntil: string | null; pastDaysLimit: number | null; chefBypassLock: boolean; sickNoteAfterDays: number | null; effectiveLockedUntil: string | null }
+export interface Settings { lockedUntil: string | null; pastDaysLimit: number | null; chefBypassLock: boolean; sickNoteAfterDays: number | null; companyName: string; effectiveLockedUntil: string | null }
 export interface OvertimeMonth { month: string; workingDays: number; absenceDays: number; targetHours: number; actualHours: number; balanceHours: number; cumulativeHours: number }
 export interface Overtime { userName: string; openingHours: number; months: OvertimeMonth[]; balanceHours: number; through: string }
-export interface Customer { id: string; name: string; number: string | null; hourlyRateCents: number; note: string | null; active: boolean }
-export interface Project { id: string; name: string; customerId: string; customerName: string; hourlyRateCents?: number | null; customerRateCents?: number; active: boolean }
+export interface Project { id: string; name: string; active: boolean }
 export interface Entry {
-  id: string; userId: string; userName: string; projectId: string; projectName: string; customerId?: string; customerName: string;
-  description: string; startedAt: string; endedAt: string | null; rateCents: number; locked?: boolean;
+  id: string; userId: string; userName: string; projectId: string | null; projectName: string | null;
+  description: string; startedAt: string; endedAt: string | null; locked?: boolean;
   createdAt: string; createdByName: string | null; updatedAt: string; updatedByName: string | null;
 }
 export type AbsenceType = 'vacation' | 'sick' | 'other';
@@ -43,9 +44,8 @@ export interface SickNote { required: boolean; confirmed: boolean; confirmedAt: 
 export interface SickTodo { absenceId: string; userId: string; userName: string; start: string; end: string; calendarDays: number; afterDays: number | null }
 export interface Balance { year: number; entitlement: number; carryover: number; taken: number; pending: number; remaining: number }
 export interface Holiday { date: string; name: string; kind: 'statutory' | 'company'; id?: string }
-export interface Group { key: string; label: string; sub?: string; hours: number; revenueCents: number }
+export interface Group { key: string; label: string; hours: number }
 
-export const eur = (cents: number) => (cents / 100).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
 export const hrs = (h: number) => h.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const dateDE = (iso: string) => new Date(iso + 'T00:00:00').toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
 export const timeDE = (iso: string) => new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });

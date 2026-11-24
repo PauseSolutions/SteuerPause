@@ -47,46 +47,102 @@ describe('Auth', () => {
     expect((await app.inject({ url: '/api/auth/me', headers })).json().email).toBe('emp@t.de');
   });
 
-  it('Mitarbeiter dürfen keine Kunden anlegen', async () => {
+  it('Mitarbeiter dürfen keine Projekte anlegen', async () => {
     const { headers } = await login('emp@t.de');
-    const res = await app.inject({ method: 'POST', url: '/api/customers', headers, payload: { name: 'X' } });
+    const res = await app.inject({ method: 'POST', url: '/api/projects', headers, payload: { name: 'X' } });
     expect(res.statusCode).toBe(403);
+  });
+
+  it('Kunden, Stundensätze und Umsatz gibt es nicht mehr', async () => {
+    const { headers } = await login('admin@t.de');
+    expect((await app.inject({ method: 'POST', url: '/api/customers', headers, payload: { name: 'X' } })).statusCode).toBe(404);
+    expect((await app.inject({ url: '/api/customers', headers })).statusCode).toBe(404);
   });
 });
 
-describe('Zeiterfassung & Stundensätze', () => {
-  it('löst Sätze auf (Mitarbeiter > Projekt > Kunde) und rechnet Berichte', async () => {
+describe('Projekte & Zeiterfassung', () => {
+  it('Projekt ist optional; Berichte rechnen Stunden ohne Geld', async () => {
     const admin = (await login('admin@t.de')).headers;
     const emp = (await login('emp@t.de')).headers;
-    const empId = (await app.inject({ url: '/api/auth/me', headers: emp })).json().id;
 
-    const cust = (await app.inject({ method: 'POST', url: '/api/customers', headers: admin, payload: { name: 'Kunde', hourlyRateCents: 8000 } })).json();
-    const p1 = (await app.inject({ method: 'POST', url: '/api/projects', headers: admin, payload: { customerId: cust.id, name: 'P1' } })).json();
-    const p2 = (await app.inject({ method: 'POST', url: '/api/projects', headers: admin, payload: { customerId: cust.id, name: 'P2', hourlyRateCents: 10000 } })).json();
-    await app.inject({ method: 'PUT', url: `/api/projects/${p2.id}/rates/${empId}`, headers: admin, payload: { rateCents: 12000 } });
+    const p1 = (await app.inject({ method: 'POST', url: '/api/projects', headers: admin, payload: { name: 'Jahresabschlüsse' } })).json();
+    const p2 = (await app.inject({ method: 'POST', url: '/api/projects', headers: admin, payload: { name: 'Lohn & Gehalt' } })).json();
+    expect(p1.name).toBe('Jahresabschlüsse');
+    expect((await app.inject({ method: 'POST', url: '/api/projects', headers: admin, payload: { name: 'jahresabschlüsse' } })).statusCode).toBe(409); // Name schon vergeben
 
-    const mk = (projectId: string) =>
-      app.inject({
-        method: 'POST',
-        url: '/api/time/entries',
-        headers: emp,
-        payload: { projectId, startedAt: '2027-03-01T08:00:00Z', endedAt: '2027-03-01T10:00:00Z', description: 'Test' },
-      });
-    expect((await mk(p1.id)).json().rateCents).toBe(8000);
-    expect((await mk(p2.id)).json().rateCents).toBe(12000);
+    const mk = (payload: object) => app.inject({ method: 'POST', url: '/api/time/entries', headers: emp, payload: { startedAt: '2027-03-01T08:00:00Z', endedAt: '2027-03-01T10:00:00Z', description: 'Test', ...payload } });
+    const withP = await mk({ projectId: p1.id });
+    expect(withP.statusCode).toBe(201);
+    expect(withP.json().projectId).toBe(p1.id);
+    expect((await mk({ projectId: p2.id })).statusCode).toBe(201);
+    const none = await mk({}); // ohne Projekt
+    expect(none.statusCode).toBe(201);
+    expect(none.json().projectId).toBeNull();
+    expect((await mk({ projectId: null })).json().projectId).toBeNull();
+    expect(JSON.stringify(withP.json())).not.toMatch(/rate|revenue|customer/i);
 
     const bad = await app.inject({ method: 'POST', url: '/api/time/entries', headers: emp, payload: { projectId: p1.id, startedAt: '2027-03-01T10:00:00Z', endedAt: '2027-03-01T09:00:00Z' } });
     expect(bad.statusCode).toBe(400);
 
-    const rep = (await app.inject({ url: '/api/reports/summary?from=2027-03-01&to=2027-03-31&groupBy=customer', headers: admin })).json();
-    expect(rep.totals.hours).toBe(4);
-    expect(rep.totals.revenueCents).toBe(2 * 8000 + 2 * 12000);
+    // Bericht nach Projekt inkl. „Ohne Projekt“; Summe nur Stunden
+    const rep = (await app.inject({ url: '/api/reports/summary?from=2027-03-01&to=2027-03-31&groupBy=project', headers: admin })).json();
+    expect(rep.totals).toEqual({ hours: 8 });
+    const byName = Object.fromEntries(rep.groups.map((g: { label: string; hours: number }) => [g.label, g.hours]));
+    expect(byName).toEqual({ 'Jahresabschlüsse': 2, 'Lohn & Gehalt': 2, 'Ohne Projekt': 4 });
+    // Filter „Ohne Projekt“
+    const noneRep = (await app.inject({ url: '/api/reports/summary?from=2027-03-01&to=2027-03-31&projectId=none', headers: admin })).json();
+    expect(noneRep.totals.hours).toBe(4);
 
-    // Mitarbeiter sehen keine Umsätze
-    const own = (await app.inject({ url: '/api/reports/summary?from=2027-03-01&to=2027-03-31', headers: emp })).json();
-    expect(own.totals.revenueCents).toBe(0);
+    // Archiviertes Projekt kann nicht neu gebucht werden, alte Einträge bleiben
+    await app.inject({ method: 'PATCH', url: `/api/projects/${p2.id}`, headers: admin, payload: { active: false } });
+    expect((await mk({ projectId: p2.id })).statusCode).toBe(400);
+    expect((await mk({ projectId: p1.id })).statusCode).toBe(201);
+
+    // Projekt eines Eintrags nachträglich ändern / entfernen
+    const e = withP.json();
+    const patched = await app.inject({ method: 'PATCH', url: `/api/time/entries/${e.id}`, headers: emp, payload: { projectId: null } });
+    expect(patched.json().projectId).toBeNull();
   });
 
+  it('Mehrere Projekte in einem Speichern ändern (ganz oder gar nicht)', async () => {
+    const admin = (await login('admin@t.de')).headers;
+    const list = (await app.inject({ url: '/api/projects', headers: admin })).json();
+    const [a, b] = list;
+    const ok = await app.inject({ method: 'PUT', url: '/api/projects', headers: admin, payload: { changes: [{ id: a.id, name: 'Umbenannt A' }, { id: b.id, active: true }] } });
+    expect(ok.statusCode).toBe(200);
+    const clash = await app.inject({ method: 'PUT', url: '/api/projects', headers: admin, payload: { changes: [{ id: b.id, name: 'Umbenannt A' }, { id: a.id, active: false }] } });
+    expect(clash.statusCode).toBe(409);
+    const after = (await app.inject({ url: '/api/projects', headers: admin })).json();
+    expect(after.find((x: { id: string }) => x.id === a.id)).toMatchObject({ name: 'Umbenannt A', active: true }); // nichts halb gespeichert
+  });
+});
+
+describe('Einstellungen: Firma & Darstellung', () => {
+  it('Firmenname ist einstellbar (nur Chef) und Standard ist die Steuer-Pause', async () => {
+    const chef = (await login('admin@t.de')).headers;
+    const ma = (await login('emp@t.de')).headers;
+    expect((await app.inject({ url: '/api/settings', headers: ma })).json().companyName).toBe('Steuer-Pause');
+    expect((await app.inject({ method: 'PUT', url: '/api/settings', headers: ma, payload: { companyName: 'X' } })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'PUT', url: '/api/settings', headers: chef, payload: { companyName: '  ' } })).statusCode).toBe(400);
+    const r = await app.inject({ method: 'PUT', url: '/api/settings', headers: chef, payload: { companyName: 'Muster Steuerkanzlei' } });
+    expect(r.json().companyName).toBe('Muster Steuerkanzlei');
+    await app.inject({ method: 'PUT', url: '/api/settings', headers: chef, payload: { companyName: 'Steuer-Pause' } });
+  });
+
+  it('Theme wird pro Benutzer in der Datenbank gespeichert', async () => {
+    const ma = (await login('emp@t.de')).headers;
+    expect((await app.inject({ url: '/api/auth/me', headers: ma })).json().theme).toBe('system'); // Standard
+    expect((await app.inject({ method: 'PUT', url: '/api/auth/theme', headers: ma, payload: { theme: 'dark' } })).json().theme).toBe('dark');
+    expect((await app.inject({ url: '/api/auth/me', headers: ma })).json().theme).toBe('dark');
+    expect((await app.inject({ method: 'PUT', url: '/api/auth/theme', headers: ma, payload: { theme: 'bunt' } })).statusCode).toBe(400);
+    // andere Benutzer sind nicht betroffen
+    const chef = (await login('admin@t.de')).headers;
+    expect((await app.inject({ url: '/api/auth/me', headers: chef })).json().theme).toBe('system');
+    // eine neue Sitzung (erneuter Login) bekommt dieselbe Einstellung aus der DB
+    const again = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'emp@t.de', password: 'passwort-12345' } });
+    expect(again.json().theme).toBe('dark');
+    await app.inject({ method: 'PUT', url: '/api/auth/theme', headers: ma, payload: { theme: 'system' } });
+  });
 });
 
 describe('Urlaub', () => {
@@ -156,6 +212,39 @@ describe('Rollen', () => {
     expect(other.email).toBeUndefined();
     const all = (await app.inject({ url: '/api/users', headers: chef })).json();
     expect(all.find((u: { name: string }) => u.name === 'Chefin').email).toBe('chef@t.de'); // Chef sieht Details
+  });
+});
+
+describe('Mitarbeiter: ein Speichern für alles', () => {
+  it('speichert Stammdaten, Sollzeit-Verlauf und Urlaubsansprüche atomar in einem Aufruf', async () => {
+    const chef = (await login('admin@t.de')).headers;
+    const u = (await app.inject({ method: 'POST', url: '/api/users', headers: chef, payload: { email: 'one@t.de', name: 'Ein Speichern', role: 'ma', state: 'NW', employmentStart: '2026-01-05', weeklyHours: 40, password: 'passwort-12345' } })).json();
+    const res = await app.inject({
+      method: 'PATCH', url: `/api/users/${u.id}`, headers: chef,
+      payload: {
+        state: 'HH', name: 'Neuer Name',
+        schedules: [{ validFrom: '2026-01-05', weeklyHours: 40 }, { validFrom: '2026-07-01', weeklyHours: 30 }],
+        entitlements: [{ year: 2026, days: 28, carryover: 2 }, { year: 2027, days: 30, carryover: 0 }],
+      },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ state: 'HH', name: 'Neuer Name' });
+    const sch = (await app.inject({ url: `/api/users/${u.id}/schedules`, headers: chef })).json();
+    expect(sch.map((x: { validFrom: string; weeklyHours: number }) => [x.validFrom, x.weeklyHours])).toEqual([['2026-01-05', 40], ['2026-07-01', 30]]);
+    const ent = (await app.inject({ url: `/api/users/${u.id}/entitlements`, headers: chef })).json();
+    expect(ent.map((x: { year: number; days: number; carryover: number }) => [x.year, x.days, x.carryover])).toEqual([[2026, 28, 2], [2027, 30, 0]]);
+
+    // Der Sollzeit-Verlauf wird vollständig ersetzt (Zeile entfernt = gelöscht)
+    await app.inject({ method: 'PATCH', url: `/api/users/${u.id}`, headers: chef, payload: { schedules: [{ validFrom: '2026-01-05', weeklyHours: 35 }] } });
+    expect((await app.inject({ url: `/api/users/${u.id}/schedules`, headers: chef })).json()).toHaveLength(1);
+
+    // Ungültig → nichts wird geändert (atomar)
+    const bad = await app.inject({ method: 'PATCH', url: `/api/users/${u.id}`, headers: chef, payload: { name: 'Sollte nicht gelten', schedules: [{ validFrom: '2026-01-05', weeklyHours: 10 }, { validFrom: '2026-01-05', weeklyHours: 20 }] } });
+    expect(bad.statusCode).toBe(400);
+    expect((await app.inject({ method: 'PATCH', url: `/api/users/${u.id}`, headers: chef, payload: { schedules: [] } })).statusCode).toBe(400);
+    const after = (await app.inject({ url: '/api/users', headers: chef })).json().find((x: { id: string }) => x.id === u.id);
+    expect(after.name).toBe('Neuer Name');
+    expect(after.weeklyHours).toBe(35);
   });
 });
 
@@ -260,10 +349,8 @@ describe('Überstundenkonto & Sollzeit-Verlauf', () => {
     const abs = await app.inject({ method: 'POST', url: '/api/absences', headers: chef, payload: { userId: u.id, type: 'vacation', startDate: '2026-02-09', endDate: '2026-02-10' } });
     expect(abs.json().status).toBe('approved'); // durch Chef erfasst → direkt genehmigt
 
-    const cust = (await app.inject({ method: 'POST', url: '/api/customers', headers: chef, payload: { name: 'ÜK' } })).json();
-    const proj = (await app.inject({ method: 'POST', url: '/api/projects', headers: chef, payload: { customerId: cust.id, name: 'ÜP' } })).json();
     // 12.01.2026 08:00–16:00 Berlin (UTC+1) = 8 Std.
-    const e = await app.inject({ method: 'POST', url: '/api/time/entries', headers: chef, payload: { userId: u.id, projectId: proj.id, startedAt: '2026-01-12T07:00:00Z', endedAt: '2026-01-12T15:00:00Z' } });
+    const e = await app.inject({ method: 'POST', url: '/api/time/entries', headers: chef, payload: { userId: u.id, startedAt: '2026-01-12T07:00:00Z', endedAt: '2026-01-12T15:00:00Z' } });
     expect(e.statusCode).toBe(201);
 
     const r = (await app.inject({ url: `/api/reports/overtime?userId=${u.id}&through=2026-02-27`, headers: chef })).json();
@@ -311,8 +398,8 @@ describe('Pause & Nachvollziehbarkeit', () => {
     expect(rep.totals.hours).toBe(3.5);
     const csv = (await app.inject({ url: '/api/reports/csv?from=2027-04-01&to=2027-04-01', headers: chef })).body;
     expect(csv.split('\r\n')[0]).not.toContain('Pause'); // Kopfzeile ohne Pausenspalte
-    expect(csv).toContain(';2,00;');
-    expect(csv).toContain(';1,50;');
+    expect(csv).toContain(';2,00');
+    expect(csv).toContain(';1,50');
   });
 
   it('Pause beim Bearbeiten teilt einen bestehenden Eintrag', async () => {

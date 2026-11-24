@@ -31,7 +31,7 @@ export function authRoutes(db: Db) {
           path: '/',
           expires: expiresAt,
         });
-        return { id: u.id, name: u.name, email: u.email, role: u.role, state: u.state };
+        return { id: u.id, name: u.name, email: u.email, role: u.role, state: u.state, theme: u.theme };
       },
     );
 
@@ -43,6 +43,13 @@ export function authRoutes(db: Db) {
     });
 
     app.get('/auth/me', { preHandler: requireRole() }, async (req) => req.user);
+
+    /** Eigene Darstellung (hell/dunkel/system) – pro Benutzer in der Datenbank gespeichert */
+    app.put('/auth/theme', { preHandler: requireRole() }, async (req) => {
+      const { theme } = z.object({ theme: z.enum(['system', 'light', 'dark']) }).parse(req.body);
+      await db.update(users).set({ theme }).where(eq(users.id, req.user!.id));
+      return { theme };
+    });
 
     app.post('/auth/password', { preHandler: requireRole() }, async (req) => {
       const { current, next } = z

@@ -1,5 +1,9 @@
 import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { CalendarDays } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { DayPicker } from 'react-day-picker';
+import { de } from 'react-day-picker/locale';
+import 'react-day-picker/style.css';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api } from './api';
 
@@ -93,8 +97,53 @@ export function normTime(input: string): string | null {
   return h < 24 && min < 60 ? `${pad2(h)}:${pad2(min)}` : null;
 }
 
+const isoOf = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const dateOf = (iso: string) => new Date(`${iso}T00:00:00`);
+
+/** Kalender-Popover: erscheint direkt am Feld (auch innerhalb von Dialogen), schließt per Klick daneben oder Esc */
+function CalendarPopover({ anchor, value, onPick, onClose, min, max, clearable }: {
+  anchor: HTMLElement; value: string; onPick: (iso: string) => void; onClose: () => void; min?: string; max?: string; clearable?: boolean;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const [month, setMonth] = useState(value ? dateOf(value) : new Date());
+  const root = anchor.closest('dialog') ?? document.body; // im Dialog muss das Popover im Dialog liegen (Top-Layer)
+
+  useEffect(() => {
+    const r = anchor.getBoundingClientRect();
+    const h = box.current?.offsetHeight ?? 420;
+    const w = box.current?.offsetWidth ?? 360;
+    const below = r.bottom + 8 + h <= window.innerHeight;
+    setPos({ top: below ? r.bottom + 8 : Math.max(8, r.top - h - 8), left: Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) });
+  }, [anchor]);
+  useEffect(() => {
+    const down = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node) && !anchor.contains(e.target as Node)) onClose(); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); } };
+    document.addEventListener('mousedown', down);
+    document.addEventListener('keydown', key, true);
+    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key, true); };
+  }, [anchor, onClose]);
+
+  return createPortal(
+    <div ref={box} className="cal-pop" style={{ top: pos?.top ?? -9999, left: pos?.left ?? -9999 }} role="dialog" aria-label="Datum wählen">
+      <DayPicker
+        mode="single" locale={de} weekStartsOn={1} showOutsideDays fixedWeeks navLayout="around"
+        month={month} onMonthChange={setMonth}
+        selected={value ? dateOf(value) : undefined}
+        onSelect={(d) => d && onPick(isoOf(d))}
+        disabled={[...(min ? [{ before: dateOf(min) }] : []), ...(max ? [{ after: dateOf(max) }] : [])]}
+      />
+      <div className="cal-pop-foot">
+        <button type="button" className="link" onClick={() => onPick(isoOf(new Date()))}>Heute</button>
+        {clearable && <button type="button" className="link danger" onClick={() => onPick('')}>Löschen</button>}
+      </div>
+    </div>,
+    root,
+  );
+}
+
 /**
- * Datumsfeld im Format TT.MM.JJJJ mit Kalender-Auswahl. Der Wert nach außen ist immer ISO (JJJJ-MM-TT).
+ * Datumsfeld im Format TT.MM.JJJJ mit Kalender-Popover. Der Wert nach außen ist immer ISO (JJJJ-MM-TT).
  * Mit `name` wird der ISO-Wert in Formulare (FormData) übernommen.
  */
 export function DateField({ value = '', onChange, name, required, min, max, disabled, label }: {
@@ -102,8 +151,9 @@ export function DateField({ value = '', onChange, name, required, min, max, disa
 }) {
   const [text, setText] = useState(isoToDE(value));
   const [touched, setTouched] = useState(false);
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  const native = useRef<HTMLInputElement>(null);
   useEffect(() => { setText((prev) => (parseDE(prev) === value ? prev : isoToDE(value))); }, [value]);
   const parsed = text.trim() === '' ? '' : parseDE(text);
   const invalid = parsed === null || (!!required && parsed === '');
@@ -114,11 +164,9 @@ export function DateField({ value = '', onChange, name, required, min, max, disa
     const p = v.trim() === '' ? '' : parseDE(v);
     if (p !== null) onChange?.(p);
   };
-  const openPicker = () => {
-    try { native.current?.showPicker(); } catch { native.current?.click(); }
-  };
+  const close = useCallback(() => setOpen(false), []);
   return (
-    <div className="dfield">
+    <div className="dfield" ref={wrap}>
       <input
         ref={input} type="text" inputMode="numeric" placeholder="TT.MM.JJJJ" autoComplete="off" value={text} disabled={disabled}
         aria-label={label ?? 'Datum'} className={touched && invalid ? 'bad' : ''}
@@ -126,8 +174,13 @@ export function DateField({ value = '', onChange, name, required, min, max, disa
         onBlur={() => { setTouched(true); if (parsed) setText(isoToDE(parsed)); }}
       />
       {name && <input type="hidden" name={name} value={parsed ?? ''} />}
-      <button type="button" className="pick" tabIndex={-1} aria-label="Kalender öffnen" disabled={disabled} onClick={openPicker}><CalendarDays size={16} /></button>
-      <input ref={native} className="native" type="date" tabIndex={-1} aria-hidden value={parsed || ''} min={min} max={max} onChange={(e) => change(isoToDE(e.target.value))} />
+      <button type="button" className="pick" tabIndex={-1} aria-label="Kalender öffnen" aria-expanded={open} disabled={disabled} onClick={() => setOpen((o) => !o)}><CalendarDays size={16} /></button>
+      {open && wrap.current && (
+        <CalendarPopover
+          anchor={wrap.current} value={parsed || ''} min={min} max={max} clearable={!required} onClose={close}
+          onPick={(iso) => { change(isoToDE(iso)); setTouched(true); setOpen(false); }}
+        />
+      )}
     </div>
   );
 }
@@ -148,5 +201,23 @@ export function TimeField({ value, onChange, required, label }: { value: string;
       onChange={(e) => { setText(e.target.value); const n = normTime(e.target.value); if (n) onChange(n); }}
       onBlur={() => { setTouched(true); if (norm) setText(norm); }}
     />
+  );
+}
+
+/**
+ * Ein Speichern-Balken für ein ganzes Formular: klebt am unteren Rand, zeigt „ungespeicherte Änderungen“.
+ * Innerhalb eines <form> ist „Speichern“ der Submit-Knopf; sonst per `onSave`.
+ */
+export function SaveBar({ dirty, pending, error, onReset, onSave, resetLabel = 'Verwerfen' }: {
+  dirty: boolean; pending?: boolean; error?: unknown; onReset?: () => void; onSave?: () => void; resetLabel?: string;
+}) {
+  return (
+    <div className={`savebar ${dirty ? 'dirty' : ''}`} role="region" aria-label="Speichern">
+      <span className="savebar-state">{pending ? 'Speichert …' : dirty ? 'Ungespeicherte Änderungen' : 'Alles gespeichert'}</span>
+      {!!error && <span className="error" style={{ margin: 0 }}>{(error as Error).message}</span>}
+      <span className="spacer" />
+      {onReset && <button type="button" className="btn" disabled={!dirty || pending} onClick={onReset}>{resetLabel}</button>}
+      <button type={onSave ? 'button' : 'submit'} className="btn primary" disabled={!dirty || pending} onClick={onSave}>Speichern</button>
+    </div>
   );
 }

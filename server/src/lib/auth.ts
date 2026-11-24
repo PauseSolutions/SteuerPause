@@ -13,6 +13,7 @@ export interface AuthUser {
   name: string;
   role: Role;
   state: string;
+  theme: 'system' | 'light' | 'dark';
 }
 
 export const COOKIE = 'sid';
@@ -38,11 +39,12 @@ export async function userFromToken(db: Db, token: string | undefined): Promise<
       name: users.name,
       role: users.role,
       state: users.state,
+      theme: users.theme,
     })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
     .where(and(eq(sessions.id, sha(token)), gt(sessions.expiresAt, new Date()), eq(users.active, true)));
-  return row ?? null;
+  return row ? { ...row, theme: row.theme as AuthUser['theme'] } : null;
 }
 
 declare module 'fastify' {

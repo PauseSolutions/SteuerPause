@@ -22,6 +22,7 @@ export function settingsRoutes(db: Db) {
           lockedUntil: dateStr.nullable(),
           pastDaysLimit: z.number().int().min(0).max(3650).nullable(),
           chefBypassLock: z.boolean(),
+          companyName: z.string().trim().min(1, 'Bitte einen Firmennamen angeben').max(120),
           sickNoteAfterDays: z.number().int().min(1).max(30).nullable(),
         })
         .partial()

@@ -1,13 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { Archive, Building2, Pencil, Plus, RotateCcw, UserPlus } from 'lucide-react';
+import { FolderKanban, Pencil, Plus, Trash2, UserPlus } from 'lucide-react';
 import { useState } from 'react';
-import { api, dateDE, eur, localISODate, roleLabel, type Balance, type Customer, type Holiday, type Me, type Project, type Role, type Schedule, type Settings, type User } from '../api';
-import { Card, DateField, ErrorMsg, Field, formData, post, useApiMutation } from '../ui';
+import { api, dateDE, localISODate, roleLabel, type Balance, type Entitlement, type Holiday, type Me, type Project, type Role, type Schedule, type Settings, type User } from '../api';
+import { Card, DateField, ErrorMsg, Field, SaveBar, formData, post, useApiMutation } from '../ui';
 import { YearPicker } from './Absences';
 
 interface StateInfo { code: string; name: string }
-const cents = (v: string | undefined) => (v && v.trim() ? Math.round(parseFloat(v.replace(',', '.')) * 100) : null);
-const money = (c: number) => (c / 100).toFixed(2).replace('.', ',');
 const initials = (n: string) => n.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
 
 export type AdminTab = 'users' | 'projects' | 'holidays' | 'settings';
@@ -38,11 +36,6 @@ function Users({ me }: { me: Me }) {
   const states = useQuery({ queryKey: ['states'], queryFn: () => api<StateInfo[]>('/states'), staleTime: Infinity });
   const [editId, setEditId] = useState<string | 'new' | null>(null);
   const edit = users.data?.find((u) => u.id === editId);
-  const save = useApiMutation(
-    (v: { id?: string; body: Record<string, unknown> }) => (v.id ? api(`/users/${v.id}`, { method: 'PATCH', body: v.body }) : post('/users', v.body)),
-    [['users'], ['me'], ['holidays']],
-    () => setEditId(null),
-  );
   const stateName = (c: string) => states.data?.find((s) => s.code === c)?.name ?? c;
 
   return (
@@ -64,206 +57,175 @@ function Users({ me }: { me: Me }) {
           ))}
         </div>
       </Card>
-
-      {editId && (
-        <Card title={edit ? `${edit.name} bearbeiten` : 'Neuer Mitarbeiter'}>
-          <form
-            key={editId}
-            className="form two"
-            onSubmit={(e) => {
-              const f = formData(e);
-              save.mutate({
-                id: edit?.id,
-                body: {
-                  name: f.name, email: f.email, role: f.role, state: f.state,
-                  employmentStart: f.employmentStart,
-                  openingOvertimeHours: Number((f.openingOvertimeHours || '0').replace(',', '.')),
-                  // Das eigene Konto kann nicht deaktiviert werden (Checkbox ist dort gesperrt und wird nicht mitgesendet)
-                  ...(edit ? { active: edit.id === me.id ? true : f.active === 'on' } : { weeklyHours: Number(f.weeklyHours), vacationDays: Number(f.vacationDays) }),
-                  ...(f.password ? { password: f.password } : {}),
-                },
-              });
-            }}
-          >
-            <Field label="Name"><input name="name" required defaultValue={edit?.name} /></Field>
-            <Field label="E-Mail"><input name="email" type="email" required defaultValue={edit?.email} /></Field>
-            <Field label="Rolle">
-              <select name="role" defaultValue={edit?.role ?? 'ma'}>
-                {(Object.keys(roleLabel) as Role[]).map((r) => <option key={r} value={r}>{roleLabel[r]}</option>)}
-              </select>
-            </Field>
-            <Field label="Bundesland (für Feiertage)"><StateSelect name="state" defaultValue={edit?.state ?? 'NW'} /></Field>
-            {!edit && <Field label="Wochenstunden (Sollzeit)"><input name="weeklyHours" type="number" step="0.5" min="0" max="80" required defaultValue={40} /></Field>}
-            {!edit && <Field label="Urlaubstage pro Jahr"><input name="vacationDays" type="number" step="0.5" min="0" max="366" required defaultValue={30} /></Field>}
-            <Field label="Eintrittsdatum (Start Überstundenkonto)"><DateField name="employmentStart" required value={edit?.employmentStart ?? localISODate(new Date())} /></Field>
-            <Field label="Anfangssaldo Überstunden (h)"><input name="openingOvertimeHours" type="text" inputMode="decimal" defaultValue={String(edit?.openingOvertimeHours ?? 0).replace('.', ',')} /></Field>
-            <Field label={edit ? 'Neues Passwort (leer = unverändert)' : 'Passwort (min. 10 Zeichen)'}>
-              <input name="password" type="password" minLength={10} required={!edit} autoComplete="new-password" />
-            </Field>
-            {edit && (
-              <label className="switch" style={{ alignSelf: 'end', paddingBottom: '0.5rem' }}>
-                <input type="checkbox" name="active" defaultChecked={edit.active} disabled={edit.id === me.id} />
-                <span>Aktiv<small>{edit.id === me.id ? 'Dein eigenes Konto kann nicht deaktiviert werden' : 'Inaktive können sich nicht anmelden'}</small></span>
-              </label>
-            )}
-            <div className="row full">
-              <button className="btn primary">Speichern</button>
-              <button type="button" className="btn" onClick={() => setEditId(null)}>Abbrechen</button>
-            </div>
-            <ErrorMsg error={save.error} />
-          </form>
-          {edit && <Schedules user={edit} />}
-          {edit && <Entitlements user={edit} />}
-        </Card>
-      )}
+      {editId === 'new' && <UserForm key="new" me={me} onClose={() => setEditId(null)} />}
+      {edit && <UserEditor key={edit.id} me={me} user={edit} onClose={() => setEditId(null)} />}
     </>
   );
 }
 
-function Schedules({ user }: { user: User }) {
-  const list = useQuery({ queryKey: ['schedules', user.id], queryFn: () => api<Schedule[]>(`/users/${user.id}/schedules`) });
-  const keys = [['schedules'], ['users'], ['overtime']];
-  const save = useApiMutation((v: { validFrom: string; weeklyHours: number }) => api(`/users/${user.id}/schedules/${v.validFrom}`, { method: 'PUT', body: { weeklyHours: v.weeklyHours } }), keys);
-  const del = useApiMutation((validFrom: string) => api(`/users/${user.id}/schedules/${validFrom}`, { method: 'DELETE' }), keys);
+/** Lädt Sollzeit-Verlauf und Urlaubsansprüche, dann erscheint das Formular (damit „ein Speichern“ alles kennt) */
+function UserEditor({ me, user, onClose }: { me: Me; user: User; onClose: () => void }) {
+  const scheds = useQuery({ queryKey: ['schedules', user.id], queryFn: () => api<Schedule[]>(`/users/${user.id}/schedules`) });
+  const ents = useQuery({ queryKey: ['entitlements', user.id], queryFn: () => api<Entitlement[]>(`/users/${user.id}/entitlements`) });
+  if (!scheds.data || !ents.data) return <Card><p className="muted" style={{ margin: 0 }}>Lädt …</p></Card>;
+  return <UserForm me={me} user={user} schedules={scheds.data} entitlements={ents.data} onClose={onClose} />;
+}
+
+interface SchedRow { validFrom: string; weeklyHours: string }
+interface EntRow { year: number; days: string; carryover: string }
+
+/** Ein Formular, ein Speichern: Stammdaten + Sollzeit-Verlauf + Urlaubsansprüche */
+function UserForm({ me, user, schedules, entitlements, onClose }: { me: Me; user?: User; schedules?: Schedule[]; entitlements?: Entitlement[]; onClose: () => void }) {
+  const thisYear = new Date().getFullYear();
+  const [rows, setRows] = useState<SchedRow[]>(() => (schedules ?? []).map((s) => ({ validFrom: s.validFrom, weeklyHours: String(s.weeklyHours) })));
+  const [ent, setEnt] = useState<EntRow[]>(() => {
+    const list = (entitlements ?? []).map((e) => ({ year: e.year, days: String(e.days), carryover: String(e.carryover) }));
+    return user && !list.some((e) => e.year === thisYear) ? [...list, { year: thisYear, days: '30', carryover: '0' }].sort((a, b) => a.year - b.year) : list;
+  });
+  const bal = useQuery({ queryKey: ['balance', thisYear, user?.id], enabled: !!user, queryFn: () => api<Balance>(`/absences/balance?year=${thisYear}&userId=${user!.id}`) });
+  const self = user?.id === me.id;
+
+  const save = useApiMutation(
+    (body: Record<string, unknown>) => (user ? api(`/users/${user.id}`, { method: 'PATCH', body }) : post('/users', body)),
+    [['users'], ['schedules'], ['entitlements'], ['balance'], ['overtime'], ['holidays'], ['team']],
+    onClose,
+  );
+  const setRow = (i: number, patch: Partial<SchedRow>) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const setEntRow = (i: number, patch: Partial<EntRow>) => setEnt((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+
   return (
-    <div className="sub">
-      <h3>Sollzeit-Verlauf (Wochenstunden)</h3>
-      <table>
-        <tbody>
-          {list.data?.map((s, i) => (
-            <tr key={s.validFrom}>
-              <td>{i === 0 ? 'ab Eintritt, ' : ''}gültig ab {dateDE(s.validFrom)}</td>
-              <td className="num"><strong>{s.weeklyHours} Std./Woche</strong></td>
-              <td className="num">{(list.data?.length ?? 0) > 1 && <button className="link danger" onClick={() => confirm('Eintrag löschen?') && del.mutate(s.validFrom)}>Löschen</button>}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <form className="row wrap" style={{ marginTop: '0.8rem', alignItems: 'end' }} onSubmit={(e) => { const f = formData(e); save.mutate({ validFrom: f.validFrom!, weeklyHours: Number(f.weeklyHours) }); }}>
-        <Field label="Neu ab"><DateField name="validFrom" required /></Field>
-        <Field label="Wochenstunden"><input name="weeklyHours" type="number" step="0.5" min="0" max="80" required style={{ width: 120 }} /></Field>
-        <button className="btn"><Plus size={15} /> Hinzufügen / ändern</button>
+    <Card title={user ? `${user.name} bearbeiten` : 'Neuer Mitarbeiter'}>
+      <form
+        className="form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const f = formData(e);
+          save.mutate({
+            name: f.name, email: f.email, role: f.role ?? user?.role ?? 'ma', state: f.state,
+            employmentStart: f.employmentStart,
+            openingOvertimeHours: Number((f.openingOvertimeHours || '0').replace(',', '.')),
+            ...(f.password ? { password: f.password } : {}),
+            ...(user
+              ? {
+                  active: self ? true : f.active === 'on', // das eigene Konto bleibt immer aktiv
+                  schedules: [...rows].sort((a, b) => a.validFrom.localeCompare(b.validFrom)).map((r) => ({ validFrom: r.validFrom, weeklyHours: Number(r.weeklyHours.replace(',', '.')) })),
+                  entitlements: ent.map((r) => ({ year: r.year, days: Number(r.days.replace(',', '.')), carryover: Number(r.carryover.replace(',', '.')) })),
+                }
+              : { weeklyHours: Number(f.weeklyHours), vacationDays: Number(f.vacationDays) }),
+          });
+        }}
+      >
+        <div className="form two">
+          <Field label="Name"><input name="name" required defaultValue={user?.name} /></Field>
+          <Field label="E-Mail"><input name="email" type="email" required defaultValue={user?.email} /></Field>
+          <Field label="Rolle">
+            <select name="role" defaultValue={user?.role ?? 'ma'} disabled={self}>
+              {(Object.keys(roleLabel) as Role[]).map((r) => <option key={r} value={r}>{roleLabel[r]}</option>)}
+            </select>
+          </Field>
+          <Field label="Bundesland (für Feiertage)"><StateSelect name="state" defaultValue={user?.state ?? 'NW'} /></Field>
+          <Field label="Eintrittsdatum (Start Überstundenkonto)"><DateField name="employmentStart" required value={user?.employmentStart ?? localISODate(new Date())} /></Field>
+          <Field label="Anfangssaldo Überstunden (h)"><input name="openingOvertimeHours" type="text" inputMode="decimal" defaultValue={String(user?.openingOvertimeHours ?? 0).replace('.', ',')} /></Field>
+          {!user && <Field label="Wochenstunden (Sollzeit)"><input name="weeklyHours" type="number" step="0.5" min="0" max="80" required defaultValue={40} /></Field>}
+          {!user && <Field label="Urlaubstage pro Jahr"><input name="vacationDays" type="number" step="0.5" min="0" max="366" required defaultValue={30} /></Field>}
+          <Field label={user ? 'Neues Passwort (leer = unverändert)' : 'Passwort (min. 10 Zeichen)'}>
+            <input name="password" type="password" minLength={10} required={!user} autoComplete="new-password" />
+          </Field>
+          {user && (
+            <label className="switch" style={{ alignSelf: 'end', paddingBottom: '0.5rem' }}>
+              <input type="checkbox" name="active" defaultChecked={user.active} disabled={self} />
+              <span>Aktiv<small>{self ? 'Dein eigenes Konto kann nicht deaktiviert werden' : 'Inaktive können sich nicht anmelden'}</small></span>
+            </label>
+          )}
+        </div>
+
+        {user && (
+          <>
+            <div className="sub" style={{ marginTop: 0 }}>
+              <h3 style={{ marginBottom: '0.7rem' }}>Sollzeit-Verlauf (Wochenstunden)</h3>
+              <div className="rows">
+                {rows.map((r, i) => (
+                  <div key={i} className="row">
+                    <span className="lbl">{i === 0 ? 'ab Eintritt' : 'gültig ab'}</span>
+                    <DateField required value={r.validFrom} onChange={(v) => setRow(i, { validFrom: v })} label="Gültig ab" />
+                    <input type="number" step="0.5" min="0" max="80" required value={r.weeklyHours} onChange={(e) => setRow(i, { weeklyHours: e.target.value })} style={{ width: 100 }} aria-label="Wochenstunden" /> <span className="muted">Std./Woche</span>
+                    <button type="button" className="icon-btn" title="Zeile entfernen" aria-label="Zeile entfernen" disabled={rows.length <= 1} onClick={() => setRows((l) => l.filter((_, j) => j !== i))}><Trash2 size={17} /></button>
+                  </div>
+                ))}
+              </div>
+              <button type="button" className="btn sm" onClick={() => setRows((l) => [...l, { validFrom: '', weeklyHours: l.at(-1)?.weeklyHours ?? '40' }])}><Plus size={14} /> Zeitraum hinzufügen</button>
+              <p className="muted small">Wirkt auf das Soll im Überstundenkonto ab dem jeweiligen Datum. Jedes Datum nur einmal.</p>
+            </div>
+
+            <div className="sub" style={{ marginTop: 0 }}>
+              <h3 style={{ marginBottom: '0.7rem' }}>Urlaubsanspruch</h3>
+              <div className="rows">
+                {ent.map((r, i) => (
+                  <div key={r.year} className="row">
+                    <span className="lbl"><strong>{r.year}</strong></span>
+                    <input type="number" step="0.5" min="0" max="366" required value={r.days} onChange={(e) => setEntRow(i, { days: e.target.value })} style={{ width: 100 }} aria-label={`Urlaubstage ${r.year}`} /> <span className="muted">Tage</span>
+                    <input type="number" step="0.5" min="0" max="366" required value={r.carryover} onChange={(e) => setEntRow(i, { carryover: e.target.value })} style={{ width: 100 }} aria-label={`Resturlaub aus dem Vorjahr ${r.year}`} /> <span className="muted">Rest aus Vorjahr</span>
+                  </div>
+                ))}
+              </div>
+              <button type="button" className="btn sm" onClick={() => setEnt((l) => { const y = (l.at(-1)?.year ?? thisYear) + 1; return [...l, { year: y, days: l.at(-1)?.days ?? '30', carryover: '0' }]; })}><Plus size={14} /> Jahr hinzufügen</button>
+              <p className="muted small">{bal.data ? `${thisYear}: genommen ${bal.data.taken} · beantragt ${bal.data.pending} · übrig ${bal.data.remaining}` : ''}</p>
+            </div>
+          </>
+        )}
+        <SaveBar dirty pending={save.isPending} error={save.error} onReset={onClose} resetLabel="Abbrechen" />
       </form>
-      <p className="muted small">Wirkt auf das Soll im Überstundenkonto ab dem jeweiligen Datum. Ein bestehendes Datum wird überschrieben.</p>
-      <ErrorMsg error={save.error ?? del.error} />
-    </div>
+    </Card>
   );
 }
 
-function Entitlements({ user }: { user: User }) {
-  const [year, setYear] = useState(new Date().getFullYear());
-  const bal = useQuery({ queryKey: ['balance', year, user.id], queryFn: () => api<Balance>(`/absences/balance?year=${year}&userId=${user.id}`) });
-  const save = useApiMutation((v: { days: number; carryover: number }) => api(`/users/${user.id}/entitlements/${year}`, { method: 'PUT', body: v }), [['balance']]);
-  return (
-    <div className="sub">
-      <div className="card-head"><h3>Urlaubsanspruch</h3><YearPicker year={year} setYear={setYear} /></div>
-      <form key={`${user.id}-${year}-${bal.data?.entitlement}-${bal.data?.carryover}`} className="row wrap" style={{ alignItems: 'end' }} onSubmit={(e) => { const f = formData(e); save.mutate({ days: Number(f.days), carryover: Number(f.carryover) }); }}>
-        <Field label="Tage"><input name="days" type="number" step="0.5" min="0" defaultValue={bal.data?.entitlement ?? 30} style={{ width: 120 }} /></Field>
-        <Field label="Resturlaub Vorjahr"><input name="carryover" type="number" step="0.5" min="0" defaultValue={bal.data?.carryover ?? 0} style={{ width: 140 }} /></Field>
-        <button className="btn">Speichern</button>
-        <span className="muted">genommen {bal.data?.taken ?? 0} · beantragt {bal.data?.pending ?? 0} · übrig {bal.data?.remaining ?? 0}</span>
-      </form>
-      <ErrorMsg error={save.error} />
-    </div>
-  );
-}
-
-/* ====================== Kunden & Projekte ====================== */
+/* ====================== Projekte ====================== */
 function Projects() {
-  const customers = useQuery({ queryKey: ['customers'], queryFn: () => api<Customer[]>('/customers') });
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => api<Project[]>('/projects') });
-  const users = useQuery({ queryKey: ['users'], queryFn: () => api<User[]>('/users') });
-  const [rateFor, setRateFor] = useState<Project | null>(null);
-  const keys = [['customers'], ['projects']];
-  const addCustomer = useApiMutation((v: object) => post('/customers', v), keys);
-  const addProject = useApiMutation((v: object) => post('/projects', v), keys);
-  const patchCustomer = useApiMutation((v: { id: string; body: object }) => api(`/customers/${v.id}`, { method: 'PATCH', body: v.body }), keys);
-  const patchProject = useApiMutation((v: { id: string; body: object }) => api(`/projects/${v.id}`, { method: 'PATCH', body: v.body }), keys);
+  const [draft, setDraft] = useState<Record<string, { name?: string; active?: boolean }>>({});
+  const list = projects.data ?? [];
+  const eff = (p: Project) => ({ name: draft[p.id]?.name ?? p.name, active: draft[p.id]?.active ?? p.active });
+  const changes = list
+    .map((p) => ({ id: p.id, ...(eff(p).name !== p.name ? { name: eff(p).name.trim() } : {}), ...(eff(p).active !== p.active ? { active: eff(p).active } : {}) }))
+    .filter((c) => Object.keys(c).length > 1);
+  const empty = list.some((p) => !eff(p).name.trim());
+
+  const add = useApiMutation((name: string) => post('/projects', { name }), [['projects']]);
+  const save = useApiMutation(() => api('/projects', { method: 'PUT', body: { changes } }), [['projects'], ['entries']], () => setDraft({}));
+  const set = (id: string, patch: { name?: string; active?: boolean }) => setDraft((d) => ({ ...d, [id]: { ...d[id], ...patch } }));
 
   return (
     <>
-      <Card title="Neuer Kunde">
-        <form className="row wrap" style={{ marginBottom: 0 }} onSubmit={(e) => { const f = formData(e); addCustomer.mutate({ name: f.name, number: f.number || null, hourlyRateCents: cents(f.rate) ?? 0 }); e.currentTarget.reset(); }}>
-          <input name="name" placeholder="Kundenname" required className="grow" />
-          <input name="number" placeholder="Kundennr. (optional)" style={{ width: 170 }} />
-          <input name="rate" placeholder="Stundensatz €" inputMode="decimal" style={{ width: 140 }} />
-          <button className="btn primary"><Plus size={16} /> Kunde anlegen</button>
+      <Card title="Neues Projekt">
+        <p className="muted" style={{ marginTop: 0 }}>Projekte sind optional. Bei jeder Zeit kann man ein Projekt wählen – Standard ist immer „Kein Projekt“.</p>
+        <form className="row wrap" style={{ marginBottom: 0 }} onSubmit={(e) => { const f = formData(e); add.mutate(f.name!); e.currentTarget.reset(); }}>
+          <input name="name" placeholder="Projektname" required maxLength={120} className="grow" />
+          <button className="btn primary"><Plus size={16} /> Projekt anlegen</button>
         </form>
-        <ErrorMsg error={addCustomer.error ?? patchCustomer.error ?? addProject.error ?? patchProject.error} />
+        <ErrorMsg error={add.error} />
       </Card>
 
-      {customers.data?.length === 0 && <div className="card empty"><Building2 size={34} /><strong>Noch keine Kunden</strong><span>Lege oben den ersten Kunden an, danach Projekte darunter.</span></div>}
-
-      {customers.data?.map((c) => {
-        const ps = (projects.data ?? []).filter((p) => p.customerId === c.id);
-        return (
-          <div key={c.id} className={`card flush cust ${c.active ? '' : 'inactive'}`}>
-            <div className="cust-head">
-              <span className="cust-ico"><Building2 size={20} /></span>
-              <div className="cust-name"><strong>{c.name}</strong><span>{c.number ? `Kundennr. ${c.number}` : 'ohne Kundennummer'} · {ps.length} {ps.length === 1 ? 'Projekt' : 'Projekte'}</span></div>
-              <label className="row small muted" style={{ gap: '0.4rem' }}>
-                Stundensatz
-                <input className="inline" size={7} defaultValue={money(c.hourlyRateCents)} aria-label={`Stundensatz ${c.name}`}
-                  onBlur={(e) => { const v = cents(e.target.value); if (v !== null && v !== c.hourlyRateCents) patchCustomer.mutate({ id: c.id, body: { hourlyRateCents: v } }); }} /> €/h
-              </label>
-              <button className="btn sm" onClick={() => patchCustomer.mutate({ id: c.id, body: { active: !c.active } })}>
-                {c.active ? <><Archive size={14} /> Archivieren</> : <><RotateCcw size={14} /> Reaktivieren</>}
-              </button>
-            </div>
-
-            {ps.map((p) => (
-              <div key={p.id} className={`proj ${p.active ? '' : 'inactive'}`}>
-                <span className="pname">{p.name}</span>
-                <label className="row small muted" style={{ gap: '0.4rem' }}>
-                  Satz
-                  <input className="inline" size={7} placeholder={money(c.hourlyRateCents)} defaultValue={p.hourlyRateCents != null ? money(p.hourlyRateCents) : ''} aria-label={`Stundensatz ${p.name}`}
-                    onBlur={(e) => { const v = cents(e.target.value); if (v !== (p.hourlyRateCents ?? null)) patchProject.mutate({ id: p.id, body: { hourlyRateCents: v } }); }} /> €/h
-                </label>
-                <button className="link" onClick={() => setRateFor(p)}>Mitarbeitersätze</button>
-                <button className="link" onClick={() => patchProject.mutate({ id: p.id, body: { active: !p.active } })}>{p.active ? 'Archivieren' : 'Reaktivieren'}</button>
-              </div>
-            ))}
-
-            {c.active && (
-              <form className="proj" onSubmit={(e) => { const f = formData(e); addProject.mutate({ customerId: c.id, name: f.name, hourlyRateCents: cents(f.rate) }); e.currentTarget.reset(); }}>
-                <input name="name" placeholder="Neues Projekt …" required className="grow" />
-                <input name="rate" placeholder={`Satz € (leer = ${eur(c.hourlyRateCents)})`} inputMode="decimal" style={{ width: 190 }} />
-                <button className="btn sm"><Plus size={14} /> Projekt</button>
-              </form>
-            )}
-          </div>
-        );
-      })}
-      {rateFor && <UserRates project={rateFor} users={users.data ?? []} close={() => setRateFor(null)} />}
-    </>
-  );
-}
-
-function UserRates({ project, users, close }: { project: Project; users: User[]; close: () => void }) {
-  const rates = useQuery({ queryKey: ['rates', project.id], queryFn: () => api<{ userId: string; rateCents: number }[]>(`/projects/${project.id}/rates`) });
-  const set = useApiMutation((v: { userId: string; rateCents: number }) => api(`/projects/${project.id}/rates/${v.userId}`, { method: 'PUT', body: { rateCents: v.rateCents } }), [['rates']]);
-  const del = useApiMutation((userId: string) => api(`/projects/${project.id}/rates/${userId}`, { method: 'DELETE' }), [['rates']]);
-  return (
-    <Card title={`Mitarbeitersätze – ${project.customerName} › ${project.name}`} actions={<button className="btn" onClick={close}>Schließen</button>}>
-      <p className="muted" style={{ marginTop: 0 }}>Überschreibt den Projekt- bzw. Kundensatz für neue Zeiteinträge. Bestehende Einträge behalten ihren Satz.</p>
-      <table>
-        <tbody>
-          {users.filter((u) => u.active).map((u) => {
-            const r = rates.data?.find((x) => x.userId === u.id);
+      <Card title={`Projekte (${list.length})`}>
+        {list.length === 0 && <div className="empty"><FolderKanban size={34} /><strong>Noch keine Projekte</strong><span>Das ist in Ordnung – Zeiten lassen sich auch ohne Projekt erfassen.</span></div>}
+        <div style={{ margin: '0 -1.35rem -1.15rem' }}>
+          {list.map((p) => {
+            const e = eff(p);
             return (
-              <tr key={u.id}>
-                <td><span className="row"><span className="avatar sm">{initials(u.name)}</span>{u.name}</span></td>
-                <td className="num">
-                  <input key={r?.rateCents ?? 'none'} className="inline" size={8} placeholder="–" defaultValue={r ? money(r.rateCents) : ''}
-                    onBlur={(e) => { const v = cents(e.target.value); if (v === null) { if (r) del.mutate(u.id); } else if (v !== r?.rateCents) set.mutate({ userId: u.id, rateCents: v }); }} /> €/h
-                </td>
-              </tr>
+              <div key={p.id} className={`user-row ${e.active ? '' : 'inactive'}`}>
+                <span className="cust-ico"><FolderKanban size={19} /></span>
+                <input className="grow" value={e.name} maxLength={120} aria-label="Projektname" onChange={(ev) => set(p.id, { name: ev.target.value })} />
+                {draft[p.id] && (e.name !== p.name || e.active !== p.active) && <span className="pending-note">geändert</span>}
+                <label className="switch">
+                  <input type="checkbox" checked={e.active} onChange={(ev) => set(p.id, { active: ev.target.checked })} />
+                  <span>{e.active ? 'Aktiv' : 'Archiviert'}</span>
+                </label>
+              </div>
             );
           })}
-        </tbody>
-      </table>
-      <ErrorMsg error={set.error ?? del.error} />
-    </Card>
+        </div>
+      </Card>
+      {list.length > 0 && <SaveBar dirty={changes.length > 0 && !empty} pending={save.isPending} error={save.error} onSave={() => save.mutate()} onReset={() => setDraft({})} />}
+    </>
   );
 }
 
@@ -314,15 +276,48 @@ function Holidays() {
 /* ====================== Allgemein & Sperren ====================== */
 function SettingsTab() {
   const q = useQuery({ queryKey: ['settings'], queryFn: () => api<Settings>('/settings') });
-  const save = useApiMutation((body: Partial<Settings>) => api('/settings', { method: 'PUT', body }), [['settings'], ['entries'], ['sicknotes'], ['absences'], ['team']]);
-  const st = q.data;
-  if (!st) return null;
+  if (!q.data) return null;
+  return <SettingsForm key={JSON.stringify(q.data)} st={q.data} />;
+}
+
+/** Ein Formular für alle Einstellungen – ein Speichern */
+function SettingsForm({ st }: { st: Settings }) {
+  const init = {
+    companyName: st.companyName,
+    limitOn: st.pastDaysLimit !== null, limitDays: String(st.pastDaysLimit ?? 7),
+    lockedUntil: st.lockedUntil ?? '', bypass: st.chefBypassLock,
+    sickOn: st.sickNoteAfterDays !== null, sickDays: String(st.sickNoteAfterDays ?? 3),
+  };
+  const [d, setD] = useState(init);
+  const dirty = JSON.stringify(d) !== JSON.stringify(init);
+  const upd = (patch: Partial<typeof init>) => setD((x) => ({ ...x, ...patch }));
+  const save = useApiMutation(
+    (body: object) => api('/settings', { method: 'PUT', body }),
+    [['settings'], ['entries'], ['sicknotes'], ['absences'], ['team']],
+  );
   const lockDate = st.effectiveLockedUntil ? new Date(st.effectiveLockedUntil + 'T00:00:00').toLocaleDateString('de-DE') : null;
-  const limited = st.pastDaysLimit !== null;
-  const sickOn = st.sickNoteAfterDays !== null;
 
   return (
-    <>
+    <form
+      className="form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save.mutate({
+          companyName: d.companyName.trim(),
+          pastDaysLimit: d.limitOn ? Number(d.limitDays) : null,
+          lockedUntil: d.lockedUntil || null,
+          chefBypassLock: d.bypass,
+          sickNoteAfterDays: d.sickOn ? Number(d.sickDays) : null,
+        });
+      }}
+    >
+      <Card title="Eigene Firma">
+        <div className="settings-block">
+          <p className="muted">Die eigene Firma ist bei allen Zeiten automatisch der „Kunde“. Weitere Kunden gibt es nicht; wer möchte, bucht eine Zeit zusätzlich auf ein Projekt.</p>
+          <Field label="Firmenname"><input value={d.companyName} required maxLength={120} onChange={(e) => upd({ companyName: e.target.value })} style={{ maxWidth: 420 }} /></Field>
+        </div>
+      </Card>
+
       <Card title="Zeiträume sperren">
         <div className="settings-block">
           <p>
@@ -330,56 +325,44 @@ function SettingsTab() {
             {' '}Gesperrte Zeiten können weder angelegt noch geändert, gelöscht oder verschoben werden.
           </p>
         </div>
-
         <div className="settings-block">
           <h3>Rückwirkend erfassen</h3>
           <label className="switch">
-            <input type="checkbox" checked={limited} onChange={(e) => save.mutate({ pastDaysLimit: e.target.checked ? 7 : null })} />
+            <input type="checkbox" checked={d.limitOn} onChange={(e) => upd({ limitOn: e.target.checked })} />
             <span>Zeiten nur begrenzt in die Vergangenheit erlauben<small>Ältere Zeiten sind gesperrt – die Grenze wandert jeden Tag mit.</small></span>
           </label>
-          <form key={String(st.pastDaysLimit)} className="row wrap" style={{ alignItems: 'end', marginBottom: 0 }} onSubmit={(e) => { const f = formData(e); save.mutate({ pastDaysLimit: Number(f.days) }); }}>
-            <Field label="Höchstens … Tage rückwirkend (0 = nur heute)">
-              <input name="days" type="number" min={0} max={3650} required defaultValue={st.pastDaysLimit ?? 7} disabled={!limited} style={{ width: 120 }} />
-            </Field>
-            <button className="btn" disabled={!limited}>Übernehmen</button>
-          </form>
+          <Field label="Höchstens … Tage rückwirkend (0 = nur heute)">
+            <input type="number" min={0} max={3650} required={d.limitOn} value={d.limitDays} disabled={!d.limitOn} onChange={(e) => upd({ limitDays: e.target.value })} style={{ width: 120 }} />
+          </Field>
           <p className="muted small">Beispiel „7“: Heute und die 7 Tage davor sind bearbeitbar, alles davor ist gesperrt.</p>
         </div>
-
         <div className="settings-block">
           <h3>Zusätzlich fest sperren (z. B. abgerechnete Monate)</h3>
-          <form key={st.lockedUntil ?? 'none'} className="row wrap" style={{ alignItems: 'end', marginBottom: 0 }} onSubmit={(e) => { const f = formData(e); save.mutate({ lockedUntil: f.lockedUntil || null }); }}>
-            <Field label="Gesperrt bis einschließlich"><div style={{ width: 170 }}><DateField name="lockedUntil" value={st.lockedUntil ?? ''} label="Gesperrt bis" /></div></Field>
-            <button className="btn primary">Speichern</button>
-            <button type="button" className="btn" disabled={!st.lockedUntil} onClick={() => save.mutate({ lockedUntil: null })}>Sperre aufheben</button>
-          </form>
+          <Field label="Gesperrt bis einschließlich (leer = keine feste Sperre)"><div style={{ width: 170 }}><DateField value={d.lockedUntil} onChange={(v) => upd({ lockedUntil: v })} label="Gesperrt bis" /></div></Field>
           <p className="muted small">Es gilt immer das spätere Datum aus Rückwirkungsgrenze und fester Sperre.</p>
         </div>
-
         <div className="settings-block">
           <label className="switch">
-            <input type="checkbox" checked={st.chefBypassLock} onChange={(e) => save.mutate({ chefBypassLock: e.target.checked })} />
+            <input type="checkbox" checked={d.bypass} onChange={(e) => upd({ bypass: e.target.checked })} />
             <span>Chef darf gesperrte Zeiträume trotzdem bearbeiten<small>Mitarbeiter bleiben immer gesperrt.</small></span>
           </label>
         </div>
-        <ErrorMsg error={save.error} />
       </Card>
 
       <Card title="Krankmeldung">
         <div className="settings-block">
           <label className="switch">
-            <input type="checkbox" checked={sickOn} onChange={(e) => save.mutate({ sickNoteAfterDays: e.target.checked ? 3 : null })} />
+            <input type="checkbox" checked={d.sickOn} onChange={(e) => upd({ sickOn: e.target.checked })} />
             <span>Ärztliche Krankschreibung ab einer bestimmten Dauer verlangen<small>Mitarbeiter melden sich krank (rot für alle sichtbar). Dauert es länger, sieht der Chef, dass eine Krankschreibung nötig ist, und bestätigt den Eingang.</small></span>
           </label>
-          <form key={String(st.sickNoteAfterDays)} className="row wrap" style={{ alignItems: 'end', marginBottom: 0 }} onSubmit={(e) => { const f = formData(e); save.mutate({ sickNoteAfterDays: Number(f.days) }); }}>
-            <Field label="Krankschreibung nötig, wenn länger als … Kalendertage">
-              <input name="days" type="number" min={1} max={30} required defaultValue={st.sickNoteAfterDays ?? 3} disabled={!sickOn} style={{ width: 120 }} />
-            </Field>
-            <button className="btn" disabled={!sickOn}>Übernehmen</button>
-          </form>
+          <Field label="Krankschreibung nötig, wenn länger als … Kalendertage">
+            <input type="number" min={1} max={30} required={d.sickOn} value={d.sickDays} disabled={!d.sickOn} onChange={(e) => upd({ sickDays: e.target.value })} style={{ width: 120 }} />
+          </Field>
           <p className="muted small">Beispiel „3“: Ab dem 4. Krankheitstag ist eine Krankschreibung nötig. Zusammenhängende Meldungen (auch über Wochenenden/Feiertage hinweg) zählen als eine Krankheit.</p>
         </div>
       </Card>
-    </>
+
+      <SaveBar dirty={dirty} pending={save.isPending} error={save.error} onReset={() => setD(init)} />
+    </form>
   );
 }

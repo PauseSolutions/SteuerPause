@@ -32,8 +32,9 @@
   font-family: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   font-feature-settings: 'cv11', 'ss01';
 }
+/* Dunkle Darstellung: per Systemeinstellung (Standard) oder explizit pro Benutzer (data-theme, in der DB gespeichert) */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     --bg: #110e0e;
     --surface: #1a1616;
     --surface-2: #241e1e;
@@ -58,6 +59,32 @@
     --shadow: 0 1px 2px rgb(0 0 0 / 0.35), 0 6px 22px rgb(0 0 0 / 0.3);
   }
 }
+:root[data-theme='dark'] {
+    --bg: #110e0e;
+    --surface: #1a1616;
+    --surface-2: #241e1e;
+    --border: #342b2b;
+    --text: #f2ecea;
+    --muted: #a89c99;
+    --primary: #b5201e;
+    --primary-hover: #cc2d2a;
+    --primary-soft: #3b1b1a;
+    --primary-ink: #ff8d88;
+    --primary-fg: #ffffff;
+    --success: #4ade80;
+    --success-soft: #12301f;
+    --warn: #fbbf24;
+    --warn-soft: #3a2c0c;
+    --danger: #ff6b6b;
+    --danger-soft: #3d1a1a;
+    --hol: #4b3d10;
+    --we: #1d1818;
+    --logo-mark: #d2332f;
+    --logo-text: #f2ecea;
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.35), 0 6px 22px rgb(0 0 0 / 0.3);
+}
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; }
@@ -154,7 +181,6 @@ input.inline { height: 32px; padding: 0 0.5rem; text-align: right; } input.inlin
 .dfield input.bad { border-color: var(--danger); box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 18%, transparent); }
 .dfield .pick { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
 .dfield .pick:hover { background: var(--surface-2); color: var(--text); }
-.dfield .native { position: absolute; right: 4px; top: 0; width: 32px; height: 100%; opacity: 0; pointer-events: none; padding: 0; border: 0; }
 .tfield { width: 100%; text-align: left; font-variant-numeric: tabular-nums; }
 /* Schalter */
 .switch { display: flex; align-items: center; gap: 0.8rem; cursor: pointer; }
@@ -439,3 +465,72 @@ table.cal td.need { font-weight: 800; color: #fff; background: var(--danger); fo
 .dfield-wrap { width: 150px; }
 .md-hint.warn { background: #fff; color: #b3261e; border-radius: 8px; padding: 0.35rem 0.6rem; font-weight: 600; opacity: 1; }
 .list li > strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+/* Ein Speichern pro Formular */
+.savebar { position: sticky; bottom: 0.8rem; z-index: 8; display: flex; align-items: center; gap: 0.7rem; flex-wrap: wrap; padding: 0.75rem 1rem; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-lg); }
+.savebar.dirty { border-color: color-mix(in srgb, var(--primary) 45%, var(--border)); }
+.savebar-state { font-weight: 600; color: var(--muted); } .savebar.dirty .savebar-state { color: var(--primary-ink); }
+.rows { display: grid; gap: 0.5rem; margin-bottom: 0.7rem; } .rows .row { margin: 0; }
+.rows .row > .dfield { width: 170px; }
+.rows .lbl { width: 5.5rem; color: var(--muted); font-size: 0.85rem; }
+.pending-note { font-size: 0.75rem; color: var(--warn); font-weight: 600; }
+@media (max-width: 900px) { .savebar { bottom: 4.6rem; } }
+
+/* ===== Layout-Fix: linke Spalte „atmet“ nicht mehr, wenn die rechte höher wird ===== */
+.request { align-items: start; grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); }
+.form { align-content: start; }
+.type-chips { align-items: stretch; }
+.type-chip { min-height: 72px; align-content: center; }
+
+/* ===== Kalender (react-day-picker) im Markendesign ===== */
+.rdp-root {
+  --rdp-accent-color: var(--primary); --rdp-accent-background-color: var(--primary-soft);
+  --rdp-day-width: 52px; --rdp-day-height: 50px; --rdp-day_button-width: 48px; --rdp-day_button-height: 46px; --rdp-day_button-border-radius: 14px;
+  --rdp-selected-border: 0; --rdp-today-color: var(--primary-ink); --rdp-months-gap: 2.2rem;
+  --rdp-range_middle-background-color: var(--primary-soft); --rdp-range_middle-color: var(--primary-ink);
+  --rdp-range_start-date-background-color: var(--primary); --rdp-range_end-date-background-color: var(--primary);
+  --rdp-range_start-color: var(--primary-fg); --rdp-range_end-color: var(--primary-fg);
+  --rdp-weekday-opacity: 1; --rdp-weekday-text-transform: uppercase; --rdp-nav-height: 3rem;
+  --rdp-nav_button-width: 2.4rem; --rdp-nav_button-height: 2.4rem;
+  font-size: 1rem; color: var(--text);
+}
+.rdp-month_caption { font-size: 1.1rem; font-weight: 700; text-transform: capitalize; letter-spacing: -0.01em; }
+.rdp-weekday { color: var(--muted); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; }
+.rdp-day_button { font-weight: 550; transition: background 0.1s; }
+.rdp-day:not(.rdp-selected) .rdp-day_button:hover:not(:disabled) { background: var(--surface-2); }
+.rdp-chevron { fill: var(--muted); }
+.rdp-button_next:hover .rdp-chevron, .rdp-button_previous:hover .rdp-chevron { fill: var(--primary-ink); }
+.rdp-button_next, .rdp-button_previous { border-radius: 10px; } .rdp-button_next:hover, .rdp-button_previous:hover { background: var(--surface-2); }
+.rdp-today:not(.rdp-outside) .rdp-day_button { box-shadow: inset 0 0 0 1.5px var(--primary); }
+.rdp-selected { font-size: inherit; }
+.rdp-selected:not(.rdp-range_start):not(.rdp-range_end):not(.rdp-range_middle) .rdp-day_button { background: var(--primary); color: var(--primary-fg); }
+.rdp-range_middle .rdp-day_button:hover { background: color-mix(in srgb, var(--primary) 14%, var(--surface)); }
+.rdp-day.day-we:not(.rdp-selected) .rdp-day_button { color: var(--muted); background: var(--we); }
+.rdp-day.day-hol:not(.rdp-selected) .rdp-day_button { background: var(--hol); color: var(--text); position: relative; }
+.rdp-day.day-hol .rdp-day_button::after { content: ''; position: absolute; bottom: 6px; width: 5px; height: 5px; border-radius: 50%; background: var(--warn); }
+.rdp-day.day-mine:not(.rdp-selected) .rdp-day_button { background: color-mix(in srgb, var(--success) 26%, var(--surface)); }
+.rdp-day.day-pending:not(.rdp-selected) .rdp-day_button { background-image: repeating-linear-gradient(45deg, transparent 0 5px, rgb(255 255 255 / 0.5) 5px 10px); }
+.big-cal { overflow-x: auto; padding-bottom: 0.2rem; }
+
+/* Popover des Datumsfelds */
+.cal-pop { position: fixed; z-index: 2000; width: max-content; padding: 0.9rem 1rem 0.8rem; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow-lg); }
+.cal-pop .rdp-root { --rdp-day-width: 46px; --rdp-day-height: 44px; --rdp-day_button-width: 42px; --rdp-day_button-height: 40px; --rdp-day_button-border-radius: 12px; }
+.cal-pop-foot { display: flex; justify-content: space-between; margin-top: 0.5rem; padding-top: 0.6rem; border-top: 1px solid var(--border); }
+
+/* Zeitraum-Kalender: ein großer Monat (Standard) bzw. zwei Monate auf sehr breiten Bildschirmen */
+.request { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.big-cal .rdp-root { width: fit-content; margin: 0 auto; }
+.big-cal .rdp-root { --rdp-day-width: 62px; --rdp-day-height: 56px; --rdp-day_button-width: 56px; --rdp-day_button-height: 52px; --rdp-day_button-border-radius: 16px; }
+@media (min-width: 1750px) {
+  .request { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+  .big-cal .rdp-root { --rdp-day-width: 52px; --rdp-day-height: 50px; --rdp-day_button-width: 48px; --rdp-day_button-height: 46px; }
+}
+@media (max-width: 1000px) { .request { grid-template-columns: 1fr; } .big-cal .rdp-root { --rdp-day-width: 46px; --rdp-day-height: 46px; --rdp-day_button-width: 42px; --rdp-day_button-height: 42px; } }
+
+/* Kopfzeile: Firma + Darstellung */
+.topbar .company { color: var(--muted); font-weight: 600; margin-left: auto; padding-right: 0.4rem; }
+.theme-switch { display: inline-flex; padding: 0.2rem; gap: 0.15rem; background: var(--surface-2); border-radius: 12px; }
+.theme-switch button { display: grid; place-items: center; width: 34px; height: 30px; border: 0; background: none; border-radius: 9px; color: var(--muted); cursor: pointer; }
+.theme-switch button:hover { color: var(--text); }
+.theme-switch button[aria-pressed='true'] { background: var(--surface); color: var(--primary-ink); box-shadow: 0 1px 3px rgb(0 0 0 / 0.18); }
+@media (max-width: 900px) { .topbar .company { display: none; } .topbar { align-items: center; } .topbar h1 { margin-right: auto; } }

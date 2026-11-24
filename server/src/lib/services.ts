@@ -1,31 +1,8 @@
 import { and, eq, gte, inArray, lte, ne } from 'drizzle-orm';
 import type { Db } from '../db/index.js';
-import { absences, companyHolidays, customers, projects, projectUserRates, vacationEntitlements } from '../db/schema.js';
+import { absences, companyHolidays, vacationEntitlements } from '../db/schema.js';
 import { HttpError } from './http.js';
 import { workingDays } from './holidays.js';
-
-/** Stundensatz-Auflösung: Mitarbeitersatz > Projektsatz > Kundensatz */
-export async function resolveRate(db: Db, projectId: string, userId: string) {
-  const [p] = await db
-    .select({
-      active: projects.active,
-      projectRate: projects.hourlyRateCents,
-      customerRate: customers.hourlyRateCents,
-      customerActive: customers.active,
-    })
-    .from(projects)
-    .innerJoin(customers, eq(customers.id, projects.customerId))
-    .where(eq(projects.id, projectId));
-  if (!p) throw new HttpError(404, 'Projekt nicht gefunden');
-  const [u] = await db
-    .select({ rate: projectUserRates.rateCents })
-    .from(projectUserRates)
-    .where(and(eq(projectUserRates.projectId, projectId), eq(projectUserRates.userId, userId)));
-  return {
-    active: p.active && p.customerActive,
-    rateCents: u?.rate ?? p.projectRate ?? p.customerRate,
-  };
-}
 
 export async function companyOffDays(db: Db, from: string, to: string): Promise<Set<string>> {
   const rows = await db

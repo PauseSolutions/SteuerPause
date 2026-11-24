@@ -36,6 +36,8 @@ export const users = pgTable('users', {
   /** Anfangssaldo des Überstundenkontos (z. B. Übernahme aus dem Altsystem) */
   openingOvertimeHours: doublePrecision('opening_overtime_hours').notNull().default(0),
   active: boolean('active').notNull().default(true),
+  /** Darstellung: system | light | dark – pro Benutzer in der Datenbank */
+  theme: text('theme').notNull().default('system'),
   createdAt: createdAt(),
 });
 
@@ -74,51 +76,19 @@ export const settings = pgTable('settings', {
   pastDaysLimit: integer('past_days_limit'),
   /** Darf der Chef gesperrte Zeiträume trotzdem bearbeiten? */
   chefBypassLock: boolean('chef_bypass_lock').notNull().default(false),
+  /** Name der eigenen Firma (immer der „Kunde“) */
+  companyName: text('company_name').notNull().default('Steuer-Pause'),
   /** Krankschreibung nötig, wenn eine Krankheit länger als so viele Kalendertage dauert (null = nie) */
   sickNoteAfterDays: integer('sick_note_after_days').default(3),
 });
 
-export const customers = pgTable('customers', {
+/** Projekte (optional, nur Name) – die eigene Firma ist immer der „Kunde“ (Einstellungen) */
+export const projects = pgTable('projects', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
-  number: text('number'),
-  /** Standard-Stundensatz in Cent (netto) */
-  hourlyRateCents: integer('hourly_rate_cents').notNull().default(0),
-  note: text('note'),
   active: boolean('active').notNull().default(true),
   createdAt: createdAt(),
 });
-
-export const projects = pgTable(
-  'projects',
-  {
-    id: uuid('id').primaryKey().defaultRandom(),
-    customerId: uuid('customer_id')
-      .notNull()
-      .references(() => customers.id),
-    name: text('name').notNull(),
-    /** überschreibt den Kundensatz, wenn gesetzt */
-    hourlyRateCents: integer('hourly_rate_cents'),
-    active: boolean('active').notNull().default(true),
-    createdAt: createdAt(),
-  },
-  (t) => [index('projects_customer_idx').on(t.customerId)],
-);
-
-/** Mitarbeiterspezifischer Stundensatz je Projekt (überschreibt Projekt- und Kundensatz) */
-export const projectUserRates = pgTable(
-  'project_user_rates',
-  {
-    projectId: uuid('project_id')
-      .notNull()
-      .references(() => projects.id, { onDelete: 'cascade' }),
-    userId: uuid('user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    rateCents: integer('rate_cents').notNull(),
-  },
-  (t) => [primaryKey({ columns: [t.projectId, t.userId] })],
-);
 
 export const timeEntries = pgTable(
   'time_entries',
@@ -127,14 +97,11 @@ export const timeEntries = pgTable(
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id),
-    projectId: uuid('project_id')
-      .notNull()
-      .references(() => projects.id),
+    /** optional – null = „Kein Projekt“ */
+    projectId: uuid('project_id').references(() => projects.id),
     description: text('description').notNull().default(''),
     startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
     endedAt: timestamp('ended_at', { withTimezone: true }),
-    /** Stundensatz-Snapshot zum Zeitpunkt der Erfassung */
-    rateCents: integer('rate_cents').notNull().default(0),
     /** Nachvollziehbarkeit: wann und von wem erfasst bzw. zuletzt geändert */
     createdAt: createdAt(),
     createdBy: uuid('created_by').references(() => users.id),

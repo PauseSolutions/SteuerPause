@@ -7,16 +7,14 @@ import timeGridPlugin from '@fullcalendar/timegrid';
 import { useQuery } from '@tanstack/react-query';
 import { CalendarDays, ChevronLeft, ChevronRight, Clock, Lock, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router';
 import { api, dateTimeDE, hm, localISODate, netHours, typeLabel, type Absence, type Entry, type Holiday, type Me, type Project, type Settings, type User } from '../api';
 import { DateField, ErrorMsg, TimeField, post, useApiMutation, useToast } from '../ui';
 
 /* ---------- Helfer ---------- */
-/** Kundenfarben: kuratierte, zur Marke passende Töne (kein Lila/Neon) – stabil pro Kunde */
+/** Terminfarben: „Kein Projekt“ = Markenrot, Projekte bekommen stabile Töne aus einer zur Marke passenden Palette (kein Lila/Neon) */
 const HUES = [8, 30, 46, 92, 158, 192, 212, 336];
-const hue = (s: string) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return HUES[h % HUES.length]!; };
+const hue = (id?: string | null) => { if (!id) return HUES[0]!; let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return HUES[1 + (h % (HUES.length - 1))]!; };
 const nextDay = (iso: string) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + 1); return localISODate(d); };
-const LAST_PROJECT = 'pause-zeit:last-project';
 const TIP_KEY = 'pause-zeit:tip-dismissed';
 const remember = (k: string) => { try { return localStorage.getItem(k) ?? ''; } catch { return ''; } };
 const store = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* ignorieren */ } };
@@ -42,8 +40,6 @@ function EntryDialog({ init, projects, onClose, onSave, onDelete, pending, error
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { ref.current?.showModal(); }, []);
   const e = init.entry;
-  const lastProject = remember(LAST_PROJECT);
-  const active = projects.filter((p) => p.active);
 
   const [date, setDate] = useState(localISODate(init.start));
   const [start, setStart] = useState(hhmm(init.start));
@@ -51,14 +47,14 @@ function EntryDialog({ init, projects, onClose, onSave, onDelete, pending, error
   const [brk, setBrk] = useState(0);
   const [brkAt, setBrkAt] = useState('');
   const [dur, setDur] = useState('');
-  const [project, setProject] = useState(e?.projectId ?? (active.some((p) => p.id === lastProject) ? lastProject : ''));
+  const [project, setProject] = useState(e?.projectId ?? ''); // Standard: Kein Projekt
   const [desc, setDesc] = useState(e?.description ?? '');
   const [more, setMore] = useState(false);
   const [localErr, setLocalErr] = useState('');
 
   const netMin = Math.max(0, toMin(end) - toMin(start) - brk);
   useEffect(() => setDur(fromMin(netMin)), [netMin]);
-  const grouped = Object.groupBy(projects.filter((p) => p.active || p.id === project), (p) => p.customerName);
+  const selectable = projects.filter((p) => p.active || p.id === project);
 
   const applyDuration = (v: string) => {
     if (!/^\d{1,2}:\d{2}$/.test(v)) return setDur(fromMin(netMin));
@@ -80,8 +76,7 @@ function EntryDialog({ init, projects, onClose, onSave, onDelete, pending, error
       if (new Date(b.getTime() + brk * 60_000) >= en) return setLocalErr('Die Pause muss vor dem Ende enden.');
       breakAt = b.toISOString();
     }
-    store(LAST_PROJECT, project);
-    onSave({ projectId: project, description: desc, startedAt: s.toISOString(), endedAt: en.toISOString(), ...(brk > 0 ? { breakAt, breakMinutes: brk } : {}) }, more);
+    onSave({ projectId: project || null, description: desc, startedAt: s.toISOString(), endedAt: en.toISOString(), ...(brk > 0 ? { breakAt, breakMinutes: brk } : {}) }, more);
   };
 
   /** Vorschau: so wird die Zeit erfasst */
@@ -116,13 +111,10 @@ function EntryDialog({ init, projects, onClose, onSave, onDelete, pending, error
         </div>
 
         <div className="md-body">
-          {active.length === 0 && <p className="notice">Es gibt noch keine Projekte. Lege zuerst unter Einstellungen → Kunden &amp; Projekte eines an.</p>}
-          <label className="md-label">Kunde / Projekt
-            <select required value={project} onChange={(ev) => setProject(ev.target.value)}>
-              <option value="" disabled>Bitte wählen …</option>
-              {Object.entries(grouped).map(([c, ps]) => (
-                <optgroup key={c} label={c}>{ps!.map((p) => <option key={p.id} value={p.id}>{c} / {p.name}{p.active ? '' : ' (archiviert)'}</option>)}</optgroup>
-              ))}
+          <label className="md-label">Projekt (optional)
+            <select value={project} onChange={(ev) => setProject(ev.target.value)}>
+              <option value="">Kein Projekt</option>
+              {selectable.map((p) => <option key={p.id} value={p.id}>{p.name}{p.active ? '' : ' (archiviert)'}</option>)}
             </select>
           </label>
           <label className="md-label">Beschreibung
@@ -143,7 +135,7 @@ function EntryDialog({ init, projects, onClose, onSave, onDelete, pending, error
             <span className="spacer" />
             {!e && <label className="check"><input type="checkbox" checked={more} onChange={(ev) => setMore(ev.target.checked)} /> Weitere erstellen</label>}
             <button type="button" className="btn" onClick={() => ref.current?.close()}>Abbrechen</button>
-            <button className="btn primary" disabled={pending || !project}>Speichern</button>
+            <button className="btn primary" disabled={pending}>Speichern</button>
           </div>
         </div>
       </form>
@@ -167,6 +159,7 @@ export function TimePage({ me }: { me: Me }) {
 
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => api<Project[]>('/projects') });
   const settings = useQuery({ queryKey: ['settings'], queryFn: () => api<Settings>('/settings') });
+  const company = settings.data?.companyName ?? 'Steuer-Pause';
   const users = useQuery({ queryKey: ['users'], queryFn: () => api<User[]>('/users'), enabled: isChef });
   const viewState = isChef ? users.data?.find((u) => u.id === viewUser)?.state ?? me.state : me.state;
 
@@ -217,12 +210,12 @@ export function TimePage({ me }: { me: Me }) {
   const events = useMemo<EventInput[]>(() => {
     const list: EventInput[] = [];
     for (const e of entries.data ?? []) {
-      const h = hue(e.customerId ?? e.customerName);
+      const h = hue(e.projectId);
       list.push({
         id: e.id,
         start: e.startedAt,
         end: e.endedAt!,
-        title: `${e.customerName} / ${e.projectName}`,
+        title: e.projectName ?? company,
         editable: !e.locked,
         backgroundColor: `color-mix(in srgb, hsl(${h} 70% 55%) 30%, var(--surface))`,
         borderColor: `hsl(${h} 60% 42%)`,
@@ -242,7 +235,7 @@ export function TimePage({ me }: { me: Me }) {
       if (end > localISODate(range.from)) list.push({ id: 'lock', start: range.from, end: new Date(Math.min(range.to.getTime(), new Date(end + 'T00:00:00').getTime())), display: 'background', classNames: ['lock-bg'] });
     }
     return list;
-  }, [entries.data, holidays.data, absences.data, viewUser, lockDate, bypass, range]);
+  }, [entries.data, holidays.data, absences.data, viewUser, lockDate, bypass, range, company]);
 
   /* Handler */
   const onDatesSet = (a: DatesSetArg) => {
@@ -275,22 +268,20 @@ export function TimePage({ me }: { me: Me }) {
     if (arg.view.type.startsWith('list'))
       return (
         <span>
-          <strong>{e.customerName}</strong> / {e.projectName}{e.description && <> — {e.description}</>} <strong>· {hm(netHours(e))} h</strong>
+          <strong>{e.projectName ?? company}</strong>{e.description && <> — {e.description}</>} <strong>· {hm(netHours(e))} h</strong>
           {e.locked && ' 🔒'}
           <span className="muted small"> · erstellt {dateTimeDE(e.createdAt)}{e.createdByName && ` (${e.createdByName})`} · geändert {dateTimeDE(e.updatedAt)}{e.updatedByName && ` (${e.updatedByName})`}</span>
         </span>
       );
     return (
       <div className="ev">
-        <div className="ev-head"><span className="ev-title">{e.locked && <Lock size={11} />}{e.customerName}</span><span className="ev-dur">{hm(netHours(e))} h</span></div>
-        <div className="ev-sub">{e.projectName}</div>
+        <div className="ev-head"><span className="ev-title">{e.locked && <Lock size={11} />}{e.projectName ?? company}</span><span className="ev-dur">{hm(netHours(e))} h</span></div>
         {e.description && <div className="ev-desc">{e.description}</div>}
       </div>
     );
   };
 
   const cal = () => calRef.current?.getApi();
-  const noProjects = projects.isSuccess && !projects.data.some((p) => p.active);
   const track = () => {
     const end = new Date(); end.setMinutes(Math.round(end.getMinutes() / 15) * 15, 0, 0);
     setDialog({ start: new Date(end.getTime() - 3_600_000), end });
@@ -304,13 +295,7 @@ export function TimePage({ me }: { me: Me }) {
       {lockDate && (
         <p className="notice"><Lock size={16} /> Zeiten bis einschließlich {new Date(lockDate + 'T00:00:00').toLocaleDateString('de-DE')} sind gesperrt und können nicht mehr geändert werden.</p>
       )}
-      {noProjects && (
-        <p className="notice">
-          Es gibt noch keine Projekte, daher kannst du noch keine Zeit erfassen.{' '}
-          {isChef ? <Link to="/einstellungen/projekte">Jetzt Kunden &amp; Projekte anlegen →</Link> : 'Bitte deinen Chef, Projekte anzulegen.'}
-        </p>
-      )}
-      {tipOpen && !noProjects && (
+      {tipOpen && (
         <p className="notice tip">
           <span><strong>So geht’s:</strong> Im Kalender mit der Maus ziehen, um Zeit einzutragen · Eintrag ziehen = verschieben · unteren Rand ziehen = Dauer ändern · Klick = bearbeiten.</span>
           <button className="icon-btn" aria-label="Hinweis schließen" onClick={() => { store(TIP_KEY, '1'); setTipOpen(false); }}><X size={16} /></button>
@@ -385,7 +370,7 @@ export function TimePage({ me }: { me: Me }) {
           eventContent={eventContent}
           eventDidMount={(info) => {
             const en = info.event.extendedProps.entry as Entry | undefined;
-            if (en) info.el.title = `${en.customerName} / ${en.projectName}\n${hm(netHours(en))} h\n\n${auditText(en)}`;
+            if (en) info.el.title = `${en.projectName ?? company}\n${hm(netHours(en))} h\n\n${auditText(en)}`;
           }}
           datesSet={onDatesSet}
           select={onSelect}

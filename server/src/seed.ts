@@ -1,7 +1,7 @@
 import { count } from 'drizzle-orm';
 import { config } from './config.js';
 import { createDb } from './db/index.js';
-import { customers, projects, users, vacationEntitlements, workSchedules } from './db/schema.js';
+import { projects, settings, users, vacationEntitlements, workSchedules } from './db/schema.js';
 import { hashPassword } from './lib/auth.js';
 
 /**
@@ -24,11 +24,9 @@ if (n > 0) {
   await db.insert(vacationEntitlements).values({ userId: admin!.id, year: new Date().getFullYear(), days: 30 });
   console.log(`Admin angelegt: ${email} / ${password}  (bitte Passwort ändern!)`);
   if (process.env.DEMO) {
-    const [c] = await db.insert(customers).values({ name: 'Muster GmbH', number: 'K-1001', hourlyRateCents: 9500 }).returning();
-    await db.insert(projects).values([
-      { customerId: c!.id, name: 'Website-Relaunch', hourlyRateCents: 11000 },
-      { customerId: c!.id, name: 'Wartung & Support' },
-    ]);
+    // Die eigene Firma ist immer der „Kunde“; Projekte sind optional
+    await db.insert(settings).values({ id: 1, companyName: 'Steuer-Pause' }).onConflictDoNothing();
+    await db.insert(projects).values([{ name: 'Jahresabschlüsse' }, { name: 'Lohn & Gehalt' }, { name: 'Interne Organisation' }]);
     console.log('Demo-Daten angelegt.');
   }
 }
