@@ -6,6 +6,7 @@ import { settings } from '../db/schema.js';
 import { requireRole } from '../lib/auth.js';
 import { STATE_CODES } from '../lib/holidays.js';
 import { dateStr } from '../lib/http.js';
+import { recalcAbsenceDays } from '../lib/services.js';
 import { effectiveLock, getSettings } from '../lib/settings.js';
 
 export function settingsRoutes(db: Db) {
@@ -31,6 +32,7 @@ export function settingsRoutes(db: Db) {
         .parse(req.body);
       await getSettings(db);
       const [s] = await db.update(settings).set(body).where(eq(settings.id, 1)).returning();
+      if (body.companyState !== undefined) await recalcAbsenceDays(db);
       return view(s!);
     });
   };

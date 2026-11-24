@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { config } from '../config.js';
 import { users } from '../db/schema.js';
-import { COOKIE, createSession, destroySession, hashPassword, requireRole, verifyPassword } from '../lib/auth.js';
+import { COOKIE, createSession, destroySession, hashPassword, purgeExpiredSessions, requireRole, revokeSessions, verifyPassword } from '../lib/auth.js';
 import { HttpError } from '../lib/http.js';
 import { effectiveState, getSettings } from '../lib/settings.js';
 import type { Db } from '../db/index.js';
@@ -24,6 +24,7 @@ export function authRoutes(db: Db) {
         dummyHash ??= hashPassword('dummy-password');
         const ok = await verifyPassword(u?.passwordHash ?? (await dummyHash), password);
         if (!u || !ok || !u.active) throw new HttpError(401, 'E-Mail oder Passwort falsch');
+        await purgeExpiredSessions(db);
         const { token, expiresAt } = await createSession(db, u.id);
         reply.setCookie(COOKIE, token, {
           httpOnly: true,
@@ -59,6 +60,7 @@ export function authRoutes(db: Db) {
       const [u] = await db.select().from(users).where(eq(users.id, req.user!.id));
       if (!u || !(await verifyPassword(u.passwordHash, current))) throw new HttpError(400, 'Aktuelles Passwort falsch');
       await db.update(users).set({ passwordHash: await hashPassword(next) }).where(eq(users.id, u.id));
+      await revokeSessions(db, u.id, req.cookies[COOKIE]); // andere Geräte müssen sich neu anmelden
       return { ok: true };
     });
   };

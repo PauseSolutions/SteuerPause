@@ -816,3 +816,35 @@ describe('Pausenpflicht (Arbeitszeitgesetz) & Kontrolle', () => {
     expect(JSON.stringify(seen)).not.toMatch(/"type":"sick"/);
   });
 });
+
+describe('Robustheit', () => {
+  it('doppelte E-Mail beim Ändern = 409, unbekannter Benutzer = 404, erfundenes Datum = 400', async () => {
+    const chef = (await login('admin@t.de')).headers;
+    const a = (await app.inject({ method: 'POST', url: '/api/users', headers: chef, payload: { email: 'dup1@t.de', name: 'D1', role: 'ma', state: null, employmentStart: '2026-01-05', weeklyHours: 40, password: 'passwort-12345' } })).json();
+    await app.inject({ method: 'POST', url: '/api/users', headers: chef, payload: { email: 'dup2@t.de', name: 'D2', role: 'ma', state: null, employmentStart: '2026-01-05', weeklyHours: 40, password: 'passwort-12345' } });
+    expect((await app.inject({ method: 'PATCH', url: `/api/users/${a.id}`, headers: chef, payload: { email: 'dup2@t.de' } })).statusCode).toBe(409);
+    expect((await app.inject({ method: 'PUT', url: '/api/users/00000000-0000-4000-8000-000000000000/entitlements/2027', headers: chef, payload: { days: 30 } })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'POST', url: '/api/absences', headers: chef, payload: { userId: a.id, type: 'vacation', startDate: '2027-02-30', endDate: '2027-02-30' } })).statusCode).toBe(400);
+  });
+
+  it('Passwortwechsel beendet andere Sitzungen; Urlaubstage werden nach neuem betrieblichen freien Tag neu gerechnet', async () => {
+    const chef = (await login('admin@t.de')).headers;
+    // zwei Sitzungen derselben Person
+    const mk = async () => (await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'kollege@t.de', password: 'passwort-12345' } })).headers['set-cookie'] as string;
+    const s1 = { cookie: (await mk()).split(';')[0]! };
+    const s2 = { cookie: (await mk()).split(';')[0]! };
+    expect((await app.inject({ url: '/api/auth/me', headers: s1 })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'POST', url: '/api/auth/password', headers: s2, payload: { current: 'passwort-12345', next: 'neues-passwort-123' } })).statusCode).toBe(200);
+    expect((await app.inject({ url: '/api/auth/me', headers: s1 })).statusCode).toBe(401); // alte Sitzung beendet
+    expect((await app.inject({ url: '/api/auth/me', headers: s2 })).statusCode).toBe(200); // aktuelle bleibt
+
+    const id = (await app.inject({ url: '/api/auth/me', headers: s2 })).json().id;
+    await app.inject({ method: 'PUT', url: `/api/users/${id}/entitlements/2028`, headers: chef, payload: { days: 30 } });
+    const abs = (await app.inject({ method: 'POST', url: '/api/absences', headers: chef, payload: { userId: id, type: 'vacation', startDate: '2028-03-06', endDate: '2028-03-08' } })).json();
+    expect(abs.days).toBe(3);
+    const h = (await app.inject({ method: 'POST', url: '/api/holidays/company', headers: chef, payload: { date: '2028-03-07', name: 'Betriebsausflug' } })).json();
+    expect((await app.inject({ url: `/api/absences/balance?year=2028&userId=${id}`, headers: chef })).json().taken).toBe(2); // 7.3. zählt nicht mehr
+    await app.inject({ method: 'DELETE', url: `/api/holidays/company/${h.id}`, headers: chef });
+    expect((await app.inject({ url: `/api/absences/balance?year=2028&userId=${id}`, headers: chef })).json().taken).toBe(3);
+  });
+});

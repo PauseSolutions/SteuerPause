@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { hash, verify } from '@node-rs/argon2';
-import { and, eq, gt } from 'drizzle-orm';
+import { and, eq, gt, lt, ne } from 'drizzle-orm';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { config } from '../config.js';
 import type { Db } from '../db/index.js';
@@ -29,6 +29,14 @@ export async function createSession(db: Db, userId: string) {
   await db.insert(sessions).values({ id: sha(token), userId, expiresAt });
   return { token, expiresAt };
 }
+
+/** Alle Sitzungen einer Person beenden (außer der übergebenen, z. B. der aktuellen); räumt nebenbei abgelaufene auf */
+export async function revokeSessions(db: Db, userId: string, keepToken?: string) {
+  await db.delete(sessions).where(and(eq(sessions.userId, userId), keepToken ? ne(sessions.id, sha(keepToken)) : undefined));
+  await purgeExpiredSessions(db);
+}
+
+export const purgeExpiredSessions = (db: Db) => db.delete(sessions).where(lt(sessions.expiresAt, new Date()));
 
 export const destroySession = (db: Db, token: string) => db.delete(sessions).where(eq(sessions.id, sha(token)));
 

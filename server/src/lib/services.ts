@@ -1,6 +1,7 @@
 import { and, eq, gte, inArray, lte, ne } from 'drizzle-orm';
 import type { Db } from '../db/index.js';
-import { absences, companyHolidays, vacationEntitlements } from '../db/schema.js';
+import { absences, companyHolidays, users, vacationEntitlements } from '../db/schema.js';
+import { effectiveState, getSettings } from './settings.js';
 import { HttpError } from './http.js';
 import { workingDays } from './holidays.js';
 
@@ -93,3 +94,17 @@ export async function absenceDayMap(db: Db, userId: string, state: string, from:
 }
 
 
+
+/**
+ * Rechnet die gespeicherten Tage aller offenen und genehmigten Abwesenheiten neu (nach Änderung von Feiertagen,
+ * betrieblichen freien Tagen oder Bundesländern) – damit Resturlaub und Überstundenkonto zusammenpassen.
+ */
+export async function recalcAbsenceDays(db: Db) {
+  const s = await getSettings(db);
+  const states = new Map((await db.select({ id: users.id, state: users.state }).from(users)).map((u) => [u.id, effectiveState(u.state, s)]));
+  const rows = await db.select().from(absences).where(inArray(absences.status, ['pending', 'approved']));
+  for (const a of rows) {
+    const days = await countAbsenceDays(db, states.get(a.userId) ?? s.companyState, a.startDate, a.endDate, a.halfDay).catch(() => a.days);
+    if (days !== a.days) await db.update(absences).set({ days }).where(eq(absences.id, a.id));
+  }
+}

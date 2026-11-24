@@ -1,10 +1,11 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { config } from '../config.js';
 import type { Db } from '../db/index.js';
 import { users, vacationEntitlements, workSchedules } from '../db/schema.js';
-import { hashPassword, isPrivileged, requireRole } from '../lib/auth.js';
+import { COOKIE, hashPassword, isPrivileged, requireRole, revokeSessions } from '../lib/auth.js';
+import { recalcAbsenceDays } from '../lib/services.js';
 import { localDate } from '../lib/dates.js';
 import { effectiveState, getSettings } from '../lib/settings.js';
 import { STATE_CODES } from '../lib/holidays.js';
@@ -51,6 +52,11 @@ export function userRoutes(db: Db) {
     });
   };
 
+  const ensureUser = async (id: string) => {
+    const [u] = await db.select({ id: users.id }).from(users).where(eq(users.id, id));
+    if (!u) throw new HttpError(404, 'Benutzer nicht gefunden');
+  };
+
   return async (app: FastifyInstance) => {
     app.addHook('preHandler', requireRole());
 
@@ -71,8 +77,9 @@ export function userRoutes(db: Db) {
       let created;
       try {
         [created] = await db.insert(users).values({ ...rest, passwordHash: await hashPassword(password) }).returning(publicCols);
-      } catch {
-        throw new HttpError(409, 'Diese E-Mail-Adresse ist bereits vergeben');
+      } catch (e) {
+        if (/unique|duplicate/i.test(String((e as Error).message) + String((e as { cause?: Error }).cause?.message))) throw new HttpError(409, 'Diese E-Mail-Adresse ist bereits vergeben');
+        throw e;
       }
       await db.insert(workSchedules).values({ userId: created!.id, validFrom: rest.employmentStart, ...(monthlyHours != null ? { weeklyHours: null, monthlyHours } : { weeklyHours: weeklyHours ?? 40, monthlyHours: null }) });
       // Urlaubsanspruch für das laufende Jahr (später je Jahr anpassbar)
@@ -105,6 +112,10 @@ export function userRoutes(db: Db) {
         throw new HttpError(400, 'Du kannst dir nicht selbst Rechte oder Zugang entziehen');
 
       const set = { ...rest, ...(password ? { passwordHash: await hashPassword(password) } : {}) };
+      if (rest.email) {
+        const [clash] = await db.select({ id: users.id }).from(users).where(and(eq(users.email, rest.email), ne(users.id, id)));
+        if (clash) throw new HttpError(409, 'Diese E-Mail-Adresse ist bereits vergeben');
+      }
       const u = await db.transaction(async (tx) => {
         const [row] = Object.keys(set).length
           ? await tx.update(users).set(set).where(eq(users.id, id)).returning(publicCols)
@@ -121,6 +132,8 @@ export function userRoutes(db: Db) {
             .onConflictDoUpdate({ target: [vacationEntitlements.userId, vacationEntitlements.year], set: { days: e.days, carryover: e.carryover } });
         return row;
       });
+      if (password) await revokeSessions(db, id, id === req.user!.id ? req.cookies[COOKIE] : undefined); // neues Passwort: alte Sitzungen beenden
+      if (rest.state !== undefined) await recalcAbsenceDays(db); // anderes Bundesland = andere Feiertage = andere Urlaubstage
       if (rest.name) queueUserSync(db, id); // Termine im Office-365-Kalender tragen den Namen
       return (await withHours([u]))[0];
     });
@@ -135,6 +148,7 @@ export function userRoutes(db: Db) {
     app.put('/users/:id/schedules/:validFrom', { preHandler: requireRole('chef') }, async (req) => {
       const { id, validFrom } = z.object({ id: uuid, validFrom: dateStr }).parse(req.params);
       const b = z.object({ weeklyHours: weekly.nullish(), monthlyHours: monthly.nullish() }).refine(oneBasis, basisMsg).parse(req.body);
+      await ensureUser(id);
       const weeklyHours = b.weeklyHours ?? null;
       const monthlyHours = b.monthlyHours ?? null;
       const [row] = await db
@@ -163,6 +177,7 @@ export function userRoutes(db: Db) {
     app.put('/users/:id/entitlements/:year', { preHandler: requireRole('chef') }, async (req) => {
       const { id, year } = z.object({ id: uuid, year: z.coerce.number().int().min(2000).max(2100) }).parse(req.params);
       const body = z.object({ days: z.number().min(0).max(366), carryover: z.number().min(0).max(366).default(0) }).parse(req.body);
+      await ensureUser(id);
       const [row] = await db
         .insert(vacationEntitlements)
         .values({ userId: id, year, ...body })

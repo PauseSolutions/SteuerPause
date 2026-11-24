@@ -6,6 +6,7 @@ import { companyHolidays } from '../db/schema.js';
 import { requireRole } from '../lib/auth.js';
 import { holidaysFor, STATES, STATE_CODES } from '../lib/holidays.js';
 import { dateStr, uuid } from '../lib/http.js';
+import { recalcAbsenceDays } from '../lib/services.js';
 
 export function holidayRoutes(db: Db) {
   return async (app: FastifyInstance) => {
@@ -30,18 +31,20 @@ export function holidayRoutes(db: Db) {
     });
 
     app.post('/holidays/company', { preHandler: requireRole('chef') }, async (req, reply) => {
-      const body = z.object({ date: dateStr, name: z.string().min(1) }).parse(req.body);
+      const body = z.object({ date: dateStr, name: z.string().trim().min(1).max(120) }).parse(req.body);
       const [h] = await db
         .insert(companyHolidays)
         .values(body)
         .onConflictDoUpdate({ target: companyHolidays.date, set: { name: body.name } })
         .returning();
+      await recalcAbsenceDays(db);
       return reply.code(201).send(h);
     });
 
     app.delete('/holidays/company/:id', { preHandler: requireRole('chef') }, async (req) => {
       const { id } = z.object({ id: uuid }).parse(req.params);
       await db.delete(companyHolidays).where(eq(companyHolidays.id, id));
+      await recalcAbsenceDays(db);
       return { ok: true };
     });
   };
