@@ -109,12 +109,13 @@ export function ApprovalsPage() {
           <p className="muted" style={{ marginTop: 0 }}>Genehmigte Abwesenheiten kannst du zurücknehmen, zum Beispiel wenn der Mitarbeiter darum bittet. Die Tage werden dem Konto wieder gutgeschrieben.</p>
           <ul className="list">
             {upcoming.data.map((a) => (
-              <li key={a.id}>
+              <li key={a.id} className="ri">
                 <span className="avatar sm">{initials(a.userName)}</span>
-                <strong>{a.userName}</strong>
-                <span className="muted">{typeLabel[a.type]} · {a.startDate === a.endDate ? dateDE(a.startDate) : `${dateDE(a.startDate)} – ${dateDE(a.endDate)}`} · {a.days} {a.days === 1 ? 'Tag' : 'Tage'}</span>
-                <span className="spacer" />
-                <button className="btn ghost-danger" disabled={cancel.isPending} onClick={() => confirm(`${typeLabel[a.type]} von ${a.userName} wirklich zurücknehmen?`) && cancel.mutate(a.id)}><X size={16} /> Zurücknehmen</button>
+                <span className="ri-text">
+                  <strong>{a.userName}</strong>
+                  <span className="muted">{typeLabel[a.type]} · {a.startDate === a.endDate ? dateDE(a.startDate) : `${dateDE(a.startDate)} – ${dateDE(a.endDate)}`} · {a.days} {a.days === 1 ? 'Tag' : 'Tage'}</span>
+                </span>
+                <span className="ri-actions"><button className="btn ghost-danger" disabled={cancel.isPending} onClick={() => confirm(`${typeLabel[a.type]} von ${a.userName} wirklich zurücknehmen?`) && cancel.mutate(a.id)}><X size={16} /> Zurücknehmen</button></span>
               </li>
             ))}
           </ul>
@@ -126,12 +127,13 @@ export function ApprovalsPage() {
         <Card title="Zuletzt entschieden">
           <ul className="list">
             {done.data.map((a) => (
-              <li key={a.id}>
+              <li key={a.id} className="ri">
                 <span className="avatar sm">{initials(a.userName)}</span>
-                <strong>{a.userName}</strong>
-                <span className="muted">{typeLabel[a.type]} · {a.startDate === a.endDate ? dateDE(a.startDate) : `${dateDE(a.startDate)} – ${dateDE(a.endDate)}`} · {a.days} {a.days === 1 ? 'Tag' : 'Tage'}</span>
-                <span className="spacer" />
-                <span className={`badge ${a.status}`}>{statusLabel[a.status]}</span>
+                <span className="ri-text">
+                  <strong>{a.userName}</strong>
+                  <span className="muted">{typeLabel[a.type]} · {a.startDate === a.endDate ? dateDE(a.startDate) : `${dateDE(a.startDate)} – ${dateDE(a.endDate)}`} · {a.days} {a.days === 1 ? 'Tag' : 'Tage'}</span>
+                </span>
+                <span className="ri-actions"><span className={`badge ${a.status}`}>{statusLabel[a.status]}</span></span>
               </li>
             ))}
           </ul>

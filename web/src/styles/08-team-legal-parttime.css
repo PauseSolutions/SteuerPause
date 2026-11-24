@@ -109,3 +109,16 @@ table.cal.sorting th:first-child { width: 17rem; }
 table.cal th.who > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 table.cal tr.muted-row { opacity: 0.45; }
 .sort-ctl input[type="checkbox"] { width: 16px; height: 16px; margin: 0 0.35rem 0 0; accent-color: var(--primary); cursor: pointer; }
+
+/* ===== Listenzeile mit Text und Aktion (Anträge): Raster statt loser Flex-Elemente ===== */
+.list li.ri { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.2rem 0.8rem; align-items: center; }
+.ri-text { display: grid; gap: 0.1rem; min-width: 0; line-height: 1.35; }
+.ri-text strong { overflow-wrap: anywhere; }
+.ri-text .muted { overflow-wrap: anywhere; }
+.ri-actions { display: flex; justify-content: flex-end; }
+@media (max-width: 640px) {
+  .list li.ri { grid-template-columns: auto minmax(0, 1fr); row-gap: 0.55rem; }
+  .list li.ri > .ri-actions { grid-column: 2; justify-content: flex-start; } /* Status-Etikett unter dem Text */
+  .list li.ri > .ri-actions:has(.btn) { grid-column: 1 / -1; justify-content: stretch; } /* Knopf über die volle Breite */
+  .list li.ri > .ri-actions .btn { width: 100%; justify-content: center; }
+}

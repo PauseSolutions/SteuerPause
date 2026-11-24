@@ -37,7 +37,8 @@ table.cal td.need { font-weight: 800; color: #fff; background: var(--danger); fo
 .approval.sick { border-left: 5px solid var(--danger); }
 .dfield-wrap { width: 150px; }
 .md-hint.warn { background: #fff; color: #b3261e; border-radius: 8px; padding: 0.35rem 0.6rem; font-weight: 600; opacity: 1; }
-.list li > strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.list li > strong { min-width: 0; overflow-wrap: anywhere; } /* Namen umbrechen statt abzuschneiden */
+.list li { flex-wrap: wrap; }
 
 /* Ein Speichern pro Formular */
 .savebar { position: sticky; bottom: 0.8rem; z-index: 8; display: flex; align-items: center; gap: 0.7rem; flex-wrap: wrap; padding: 0.75rem 1rem; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-lg); }
