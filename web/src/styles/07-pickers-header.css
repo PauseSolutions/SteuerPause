@@ -1,0 +1,91 @@
+/* ===== Kalender (react-day-picker) im Markendesign ===== */
+.rdp-root {
+  --rdp-accent-color: var(--primary); --rdp-accent-background-color: var(--primary-soft);
+  --rdp-day-width: 52px; --rdp-day-height: 50px; --rdp-day_button-width: 48px; --rdp-day_button-height: 46px; --rdp-day_button-border-radius: 14px;
+  --rdp-selected-border: 0; --rdp-today-color: var(--primary-ink); --rdp-months-gap: 2.2rem;
+  --rdp-range_middle-background-color: var(--primary-soft); --rdp-range_middle-color: var(--primary-ink);
+  --rdp-range_start-date-background-color: var(--primary); --rdp-range_end-date-background-color: var(--primary);
+  --rdp-range_start-color: var(--primary-fg); --rdp-range_end-color: var(--primary-fg);
+  --rdp-weekday-opacity: 1; --rdp-weekday-text-transform: uppercase; --rdp-nav-height: 3rem;
+  --rdp-nav_button-width: 2.4rem; --rdp-nav_button-height: 2.4rem;
+  font-size: 1rem; color: var(--text);
+}
+.rdp-month_caption { font-size: 1.1rem; font-weight: 700; text-transform: capitalize; letter-spacing: -0.01em; }
+.rdp-weekday { color: var(--muted); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; }
+.rdp-day_button { font-weight: 550; transition: background 0.1s; }
+.rdp-day:not(.rdp-selected) .rdp-day_button:hover:not(:disabled) { background: var(--surface-2); }
+.rdp-chevron { fill: var(--muted); }
+.rdp-button_next:hover .rdp-chevron, .rdp-button_previous:hover .rdp-chevron { fill: var(--primary-ink); }
+.rdp-button_next, .rdp-button_previous { border-radius: 10px; } .rdp-button_next:hover, .rdp-button_previous:hover { background: var(--surface-2); }
+.rdp-today:not(.rdp-outside) .rdp-day_button { box-shadow: inset 0 0 0 1.5px var(--primary); }
+.rdp-selected { font-size: inherit; }
+.rdp-selected:not(.rdp-range_start):not(.rdp-range_end):not(.rdp-range_middle) .rdp-day_button { background: var(--primary); color: var(--primary-fg); }
+.rdp-range_middle .rdp-day_button:hover { background: color-mix(in srgb, var(--primary) 14%, var(--surface)); }
+.rdp-day.day-we:not(.rdp-selected) .rdp-day_button { color: var(--muted); background: var(--we); }
+.rdp-day.day-hol:not(.rdp-selected) .rdp-day_button { background: var(--hol); color: var(--text); position: relative; }
+.rdp-day.day-hol .rdp-day_button::after { content: ''; position: absolute; bottom: 6px; width: 5px; height: 5px; border-radius: 50%; background: var(--warn); }
+.rdp-day.day-mine:not(.rdp-selected) .rdp-day_button { background: color-mix(in srgb, var(--success) 26%, var(--surface)); }
+.rdp-day.day-pending:not(.rdp-selected) .rdp-day_button { background-image: repeating-linear-gradient(45deg, transparent 0 5px, rgb(255 255 255 / 0.5) 5px 10px); }
+.big-cal { overflow-x: auto; padding-bottom: 0.2rem; }
+
+/* Popover des Datumsfelds */
+.cal-pop { position: fixed; z-index: 2000; width: max-content; padding: 0.9rem 1rem 0.8rem; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow-lg); }
+.cal-pop .rdp-root { --rdp-day-width: 46px; --rdp-day-height: 44px; --rdp-day_button-width: 42px; --rdp-day_button-height: 40px; --rdp-day_button-border-radius: 12px; }
+.cal-pop-foot { display: flex; justify-content: space-between; margin-top: 0.5rem; padding-top: 0.6rem; border-top: 1px solid var(--border); }
+
+/* Zeitraum-Kalender: ein großer Monat (Standard) bzw. zwei Monate auf sehr breiten Bildschirmen */
+.request { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.big-cal .rdp-root { width: fit-content; margin: 0 auto; }
+.big-cal .rdp-root { --rdp-day-width: 62px; --rdp-day-height: 56px; --rdp-day_button-width: 56px; --rdp-day_button-height: 52px; --rdp-day_button-border-radius: 16px; }
+@media (min-width: 1750px) {
+  .request { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+  .big-cal .rdp-root { --rdp-day-width: 52px; --rdp-day-height: 50px; --rdp-day_button-width: 48px; --rdp-day_button-height: 46px; }
+}
+@media (max-width: 1000px) { .request { grid-template-columns: 1fr; } .big-cal .rdp-root { --rdp-day-width: 46px; --rdp-day-height: 46px; --rdp-day_button-width: 42px; --rdp-day_button-height: 42px; } }
+
+/* Kopfzeile: Firma + Darstellung */
+.topbar .company { color: var(--muted); font-weight: 600; margin-left: auto; padding-right: 0.4rem; }
+.theme-switch { display: inline-flex; padding: 0.2rem; gap: 0.15rem; background: var(--surface-2); border-radius: 12px; }
+.theme-switch button { display: grid; place-items: center; width: 34px; height: 30px; border: 0; background: none; border-radius: 9px; color: var(--muted); cursor: pointer; }
+.theme-switch button:hover { color: var(--text); }
+.theme-switch button[aria-pressed='true'] { background: var(--surface); color: var(--primary-ink); box-shadow: 0 1px 3px rgb(0 0 0 / 0.18); }
+@media (max-width: 900px) { .topbar .company { display: none; } .topbar { align-items: center; } .topbar h1 { margin-right: auto; } }
+.confirm-body p { margin: 0 0 0.7rem; }
+
+/* Hamburger-Menü (mobil) */
+.side-top { display: flex; align-items: flex-start; justify-content: space-between; }
+@keyframes fade { from { opacity: 0; } }
+body.no-scroll { overflow: hidden; }
+.topbar .menu-btn { margin-left: 0.2rem; }
+
+/* Kalender: deutlich kompakter */
+.rdp-root { font-size: 0.92rem; --rdp-nav-height: 2.4rem; --rdp-nav_button-width: 2rem; --rdp-nav_button-height: 2rem; }
+.rdp-month_caption { font-size: 1rem; }
+.cal-pop { padding: 0.7rem 0.8rem 0.6rem; border-radius: 16px; }
+.cal-pop .rdp-root { --rdp-day-width: 38px; --rdp-day-height: 36px; --rdp-day_button-width: 34px; --rdp-day_button-height: 32px; --rdp-day_button-border-radius: 10px; }
+.big-cal .rdp-root { --rdp-day-width: 46px; --rdp-day-height: 42px; --rdp-day_button-width: 42px; --rdp-day_button-height: 38px; --rdp-day_button-border-radius: 12px; }
+@media (min-width: 1750px) { .big-cal .rdp-root { --rdp-day-width: 42px; --rdp-day-height: 40px; --rdp-day_button-width: 38px; --rdp-day_button-height: 36px; } }
+@media (max-width: 1000px) { .big-cal .rdp-root { --rdp-day-width: 40px; --rdp-day-height: 38px; --rdp-day_button-width: 36px; --rdp-day_button-height: 34px; } }
+
+/* react-day-picker rendert Tabellen: globale Tabellenstile (Innenabstand, Linien, Breite) dürfen die Zellgrößen nicht verändern */
+.rdp-root table { width: auto; }
+.rdp-root th, .rdp-root td { padding: 0; border: 0; }
+.rdp-root tbody tr:hover { background: none; }
+.rdp-root .rdp-weekday { padding: 0.35rem 0; }
+
+.steps { margin: 0; padding-left: 1.2rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.8rem; } .steps li { min-width: 0; overflow-wrap: anywhere; } .steps li::marker { font-weight: 700; color: var(--primary-ink); }
+.code { margin: 0.5rem 0; padding: 0.8rem 1rem; background: var(--surface-2); border-radius: 10px; overflow-x: auto; max-width: 100%; font-size: 0.8rem; line-height: 1.5; white-space: pre; overflow-wrap: normal; }
+code { background: var(--surface-2); padding: 0.05rem 0.4rem; border-radius: 6px; font-size: 0.85em; }
+
+.pauses { display: grid; gap: 0.45rem; }
+.pauses-label { font-weight: 600; }
+.pause-row { display: flex; gap: 0.4rem; align-items: center; }
+.pause-row .md-suffix { flex: 1; }
+.pause-x, .pause-add { background: rgb(255 255 255 / 0.16); color: #fff; border: 0; border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; gap: 0.3rem; font: inherit; }
+.pause-x { width: 36px; height: 36px; justify-content: center; }
+.pause-add { justify-self: start; padding: 0.35rem 0.7rem; font-size: 0.85rem; }
+.pause-x:hover, .pause-add:hover { background: rgb(255 255 255 / 0.28); }
+
+.md-hint.warn { display: flex; gap: 0.4rem; align-items: flex-start; line-height: 1.35; }
+.md-hint.warn svg { flex: none; margin-top: 2px; }
+.md-hint.note { background: rgb(255 255 255 / 0.9); color: #6b4a00; border-radius: 8px; padding: 0.35rem 0.6rem; font-weight: 500; opacity: 1; }

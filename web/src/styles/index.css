@@ -1,0 +1,9 @@
+/* Reihenfolge ist wichtig (Kaskade): bitte nicht umsortieren */
+@import './01-tokens.css'; /* Farben, Schrift, Abstände (hell/dunkel) */
+@import './02-base.css'; /* Layout, Karten, Formulare, Tabellen, Badges, Dialoge, Anmeldung */
+@import './03-absences.css'; /* Abwesenheiten, Teamkalender, Genehmigungen */
+@import './04-pages.css'; /* Übersicht, Berichte, Einstellungen */
+@import './05-time.css'; /* Zeiterfassung: Kalender und Erfassungs-Dialog */
+@import './06-responsive.css'; /* Responsive Anpassungen, Formular-Speicherleiste */
+@import './07-pickers-header.css'; /* Datumsauswahl (react-day-picker), Kopfzeile, Hamburger-Menü */
+@import './08-team-legal-parttime.css'; /* Team/Mitarbeiterseite, Rechtliches, Teilzeit, Barrierefreiheit */

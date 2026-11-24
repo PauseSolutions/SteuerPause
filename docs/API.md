@@ -10,7 +10,7 @@ Diese Dokumentation beschreibt die REST-API der Anwendung „Steuer-Pause Zeit�
 |---|---|
 | **Basis-URL** | `https://beta.steuer-pause.de/api` (lokal: `http://localhost:3000/api`) |
 | **Format** | JSON (`Content-Type: application/json`), UTF-8; Ausnahme: CSV-Export |
-| **Fehler** | Statuscode ≥ 400 mit Body `{ "error": "Text" }` – der Text ist **deutsch und direkt anzeigbar** |
+| **Fehler** | Statuscode ≥ 400 mit Body `{ "error": "Text", "code": "maschinenlesbar" }` – der Text ist **deutsch und direkt anzeigbar**, der `code` ist stabil und für Fallunterscheidungen in der App gedacht (siehe Abschnitt 5) |
 | **Zeitpunkte** | ISO-8601 in **UTC**, z. B. `2026-11-24T08:00:00.000Z`. Die App rechnet aus/in die **Ortszeit** (Europe/Berlin) um. |
 | **Kalendertage** | `YYYY-MM-DD` ohne Uhrzeit (Urlaub, Feiertage, Eintritt …) – nie in UTC umrechnen |
 | **Zeitzone der Firma** | `Europe/Berlin` (Server-Einstellung); „Tag“ eines Zeiteintrags = Tag seines Beginns in dieser Zeitzone |
@@ -109,6 +109,9 @@ Ausführlich in `APP.md`. Für die API besonders relevant:
 | `423` | Zeitraum gesperrt | Meldung anzeigen |
 | `429` | zu viele Anmeldeversuche | Meldung anzeigen, später erneut |
 | `500` | Serverfehler (`{ "error": "Interner Fehler" }`) | Erneut versuchen / Meldung |
+
+**Fehlercodes (`code`)** – zusätzlich zum Statuscode, stabil und englisch:
+`validation`, `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict`, `unprocessable`, `period_locked`, `rate_limited`, `internal`, `invalid_credentials`, `too_many_attempts`, `wrong_password`, `time_overlap`, `break_required`, `invalid_break`, `project_archived`, `absence_overlap`, `insufficient_vacation`, `no_workdays`, `reason_required`, `year_boundary`, `already_decided`, `already_cancelled`, `cancel_forbidden`, `sick_note_inactive`, `email_taken`, `name_taken`, `self_demotion`, `last_schedule`, `m365_incomplete`. Neue Codes können hinzukommen; unbekannte Codes wie den Statuscode behandeln.
 
 Validierungsfehler (`400`) haben das Format `"feld: Meldung"`, z. B. `"startDate: Datum im Format JJJJ-MM-TT erwartet"`.
 

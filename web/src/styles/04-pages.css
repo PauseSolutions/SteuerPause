@@ -1,0 +1,36 @@
+/* ============ Übersicht ============ */
+.hello { position: relative; overflow: hidden; }
+.hello .watermark { position: absolute; right: 1.6rem; top: 50%; transform: translateY(-50%); height: 150%; width: auto; opacity: 0.07; pointer-events: none; }
+.hello > * { position: relative; }
+.week-bars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 0.6rem; height: 160px; margin-top: 0.4rem; }
+.wb { display: grid; grid-template-rows: 1fr auto auto; gap: 0.25rem; height: 100%; text-align: center; font-size: 0.75rem; color: var(--muted); }
+.wb .track { position: relative; align-self: stretch; background: var(--surface-2); border-radius: 8px; overflow: hidden; }
+.wb .track i { position: absolute; inset: auto 0 0 0; background: var(--primary); border-radius: 8px 8px 0 0; }
+.wb .track em { position: absolute; left: 0; right: 0; border-top: 1.5px dashed color-mix(in srgb, var(--muted) 60%, transparent); }
+.wb.today span { color: var(--primary-ink); font-weight: 700; } .wb strong { color: var(--text); font-size: 0.8rem; }
+
+/* ============ Berichte ============ */
+.filters { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; padding: 0.8rem; background: var(--surface-2); border-radius: 12px; margin-bottom: 1rem; }
+.filters .dfield { width: 150px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.8rem; margin-bottom: 1rem; }
+.kpi { padding: 0.9rem 1.05rem; border-radius: 12px; background: var(--surface-2); } .kpi .big { font-size: 1.6rem; }
+.hbar { display: flex; align-items: center; gap: 0.7rem; } .hbar .track { flex: 1; height: 8px; background: var(--surface-2); border-radius: 99px; overflow: hidden; min-width: 80px; } .hbar .track i { display: block; height: 100%; background: var(--primary); border-radius: 99px; }
+.mini { display: inline-block; height: 8px; border-radius: 99px; vertical-align: middle; background: var(--success); } .mini.neg { background: var(--danger); }
+
+/* ============ Einstellungen ============ */
+.cust { display: grid; gap: 0; }
+.cust-head { display: flex; align-items: center; gap: 0.9rem; padding: 0.95rem 1.2rem; flex-wrap: wrap; }
+.cust-ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--primary-soft); color: var(--primary-ink); flex: none; }
+.cust-name { flex: 1; min-width: 160px; } .cust-name strong { display: block; } .cust-name span { color: var(--muted); font-size: 0.82rem; }
+.proj { display: flex; align-items: center; gap: 0.9rem; padding: 0.65rem 1.2rem 0.65rem 3.4rem; border-top: 1px solid var(--border); flex-wrap: wrap; }
+.proj .pname { flex: 1; min-width: 140px; font-weight: 550; }
+.proj.inactive, .cust.inactive .cust-head { opacity: 0.55; }
+.user-row { display: flex; align-items: center; gap: 0.9rem; padding: 0.8rem 1.2rem; border-top: 1px solid var(--border); flex-wrap: wrap; }
+.user-row:first-child { border-top: 0; } .user-row .who { flex: 1; min-width: 180px; } .user-row .who strong { display: block; } .user-row .who span { color: var(--muted); font-size: 0.82rem; }
+.user-row.inactive { opacity: 0.55; }
+.settings-block { display: grid; gap: 0.9rem; padding: 1.2rem 0; border-top: 1px solid var(--border); } .settings-block:first-of-type { border-top: 0; padding-top: 0; }
+.settings-block h3 { font-size: 1rem; } .settings-block p { margin: 0; }
+.hol-month { margin-top: 1rem; } .hol-month h3 { text-transform: capitalize; color: var(--muted); font-size: 0.8rem; letter-spacing: 0.06em; }
+.hol-row { display: flex; align-items: center; gap: 0.9rem; padding: 0.5rem 0; border-bottom: 1px solid var(--border); }
+.hol-date { width: 46px; text-align: center; line-height: 1.1; border-radius: 10px; background: var(--hol); padding: 0.3rem 0; } .hol-date b { display: block; font-size: 1.1rem; } .hol-date span { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.hol-date.company { background: var(--primary-soft); }

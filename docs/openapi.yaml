@@ -26,10 +26,15 @@ components:
       type: object
       required:
       - error
+      - code
       properties:
         error:
           type: string
           description: Deutschsprachige Fehlermeldung, direkt anzeigbar
+        code:
+          type: string
+          description: Stabiler maschinenlesbarer Fehlercode (z. B. validation, forbidden, time_overlap, break_required, insufficient_vacation, period_locked). Vollständige Liste in docs/API.md
+          example: validation
 paths:
   /health:
     get:

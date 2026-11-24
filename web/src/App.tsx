@@ -5,7 +5,7 @@ import { NavLink, Navigate, Route, Routes, useLocation, useParams } from 'react-
 import { api, ApiError, isPriv, roleLabel, type Absence, type Me, type Settings as AppSettings, type SickTodo, type Theme } from './api';
 import { Logo } from './Logo';
 import { AbsencesPage } from './pages/Absences';
-import type { AdminTab } from './pages/Admin';
+import type { AdminTab } from './pages/admin';
 import { ApprovalsPage } from './pages/Approvals';
 import { DashboardPage } from './pages/Dashboard';
 import { LoginPage } from './pages/Login';
@@ -15,8 +15,8 @@ import { EmployeePage, TeamPage } from './pages/Team';
 import { Card, ErrorMsg, Field, formData, post, useApiMutation, useToast } from './ui';
 
 // Seltener genutzte, schwere Seiten werden erst bei Bedarf geladen (kleineres Start-Paket; FullCalendar nur in der Zeiterfassung)
-const TimePage = lazy(() => import('./pages/Time').then((m) => ({ default: m.TimePage })));
-const AdminPage = lazy(() => import('./pages/Admin').then((m) => ({ default: m.AdminPage })));
+const TimePage = lazy(() => import('./pages/time').then((m) => ({ default: m.TimePage })));
+const AdminPage = lazy(() => import('./pages/admin').then((m) => ({ default: m.AdminPage })));
 const ReportsPage = lazy(() => import('./pages/Reports').then((m) => ({ default: m.ReportsPage })));
 
 const titles: Record<string, [string, string]> = {

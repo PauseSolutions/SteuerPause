@@ -45,7 +45,8 @@ Eigenständige Web-App für die Steuer-Pause als Alternative zu Clockodo (ohne A
 | Datenbank | **PostgreSQL** mit **Drizzle ORM** (SQL-Migrationen). Ohne `DATABASE_URL` läuft eingebettetes Postgres (**PGlite**) – kein Setup für Entwicklung/Tests |
 | Frontend | **React 19**, Vite, TypeScript, TanStack Query, React Router, **FullCalendar** (Zeitkalender mit Drag & Drop), **react-day-picker** (Datums-/Zeitraum-Kalender), Lucide-Icons, Inter-Schrift; Hell-/Dunkelmodus automatisch |
 | Auth | argon2id-Passwörter, serverseitige Sessions (httpOnly-Cookie), Rate-Limit am Login, Helmet |
-| Tests | Vitest (Feiertage, API, Urlaub, Krankschreibung, Projekte, Berichte, Einstellungen) |
+| Tests | Vitest (Server: Feiertage, API, Urlaub, Krankschreibung, Teilzeit, Projekte, Berichte, Einstellungen, Vertragstests; Web: Komponenten und Hilfsfunktionen), Playwright (E2E im echten Browser) |
+| Gemeinsame Typen | Paket `shared/` (Zod-Schemas): Server und Oberfläche nutzen dieselben API-Typen, Vertragstests prüfen die Antworten dagegen |
 
 ## Dokumentation für die iOS-App
 API, OpenAPI-Datei, Seitenbeschreibungen und Screenshots: [`docs/`](docs/README.md).
@@ -58,7 +59,7 @@ npm run db:seed        # legt den ersten Chef an: admin@example.com / admin-chan
 npm run dev            # API :3000, Web :5173
 ```
 
-Tests: `npm test` · Typen: `npm run typecheck` · Lint: `npm run lint` · alles zusammen (wie die CI): `npm run check`
+E2E-Tests (Browser): `npm run build && npm run test:e2e` (benötigt Playwright-Chromium: `npx playwright install chromium`) · Tests: `npm test` · Typen: `npm run typecheck` · Lint: `npm run lint` · alles zusammen (wie die CI): `npm run check`
 
 **Alle Daten löschen und neu anfangen** (legt nur den ersten Chef neu an):
 
