@@ -1,50 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
-import { Pencil, Plus, Trash2, UserPlus } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { useSearchParams } from 'react-router';
-import { api, DEFAULT_WORKDAYS, hoursLabel, isPartTime, parseWorkdays, workdaysLabel, localISODate, roleLabel, type Balance, type Entitlement, type Me, type Role, type Schedule, type Settings, type User } from '../../api';
-import { TeamTabs } from '../Team';
+import { api, DEFAULT_WORKDAYS, parseWorkdays, localISODate, roleLabel, type Balance, type Entitlement, type Me, type Role, type Schedule, type Settings, type User } from '../../api';
 import { Card, DateField, Field, SaveBar, formData, post, useApiMutation } from '../../ui';
 
-import { initials, StateSelect, WorkdayChips, type StateInfo } from './shared';
-
-/* ====================== Mitarbeiter ====================== */
-export function Users({ me }: { me: Me }) {
-  const users = useQuery({ queryKey: ['users'], queryFn: () => api<User[]>('/users') });
-  const states = useQuery({ queryKey: ['states'], queryFn: () => api<StateInfo[]>('/states'), staleTime: Infinity });
-  const [params] = useSearchParams();
-  const [editId, setEditId] = useState<string | 'new' | null>(params.get('edit')); // Deep-Link aus der Mitarbeiterseite
-  const edit = users.data?.find((u) => u.id === editId);
-  const stateName = (c: string) => states.data?.find((s) => s.code === c)?.name ?? c;
-
-  return (
-    <>
-      <TeamTabs />
-      <Card
-        title={`Mitarbeiter (${users.data?.length ?? 0})`}
-        actions={<button className="btn primary" onClick={() => setEditId('new')}><UserPlus size={16} /> Neuer Mitarbeiter</button>}
-      >
-        <div style={{ margin: '0 -1.35rem -1.15rem' }}>
-          {users.data?.map((u) => (
-            <div key={u.id} className={`user-row ${u.active ? '' : 'inactive'}`}>
-              <span className="avatar">{initials(u.name)}</span>
-              <div className="who"><strong>{u.name}{u.id === me.id && <span className="muted"> (du)</span>}</strong><span>{u.email}</span></div>
-              <span className={`badge ${u.role === 'chef' ? 'brand' : ''}`}>{roleLabel[u.role]}</span>
-              {!u.active && <span className="badge cancelled">inaktiv</span>}
-              <span className="muted small" style={{ minWidth: '12rem' }}>{u.state ? stateName(u.state) : `${stateName(u.effectiveState)} (Firma)`} · {hoursLabel(u)}{isPartTime(u.workdays) ? ` · ${workdaysLabel(u.workdays)}` : ''}</span>
-              <button className="btn sm" onClick={() => setEditId(u.id)}><Pencil size={14} /> Bearbeiten</button>
-            </div>
-          ))}
-        </div>
-      </Card>
-      {editId === 'new' && <UserForm key="new" me={me} onClose={() => setEditId(null)} />}
-      {edit && <UserEditor key={edit.id} me={me} user={edit} onClose={() => setEditId(null)} />}
-    </>
-  );
-}
+import { StateSelect, WorkdayChips, type StateInfo } from './shared';
 
 /** Lädt Sollzeit-Verlauf und Urlaubsansprüche, dann erscheint das Formular (damit „ein Speichern“ alles kennt) */
-function UserEditor({ me, user, onClose }: { me: Me; user: User; onClose: () => void }) {
+export function UserEditor({ me, user, onClose }: { me: Me; user: User; onClose: () => void }) {
   const scheds = useQuery({ queryKey: ['schedules', user.id], queryFn: () => api<Schedule[]>(`/users/${user.id}/schedules`) });
   const ents = useQuery({ queryKey: ['entitlements', user.id], queryFn: () => api<Entitlement[]>(`/users/${user.id}/entitlements`) });
   if (!scheds.data || !ents.data) return <Card><p className="muted" style={{ margin: 0 }}>Lädt …</p></Card>;
@@ -56,7 +19,7 @@ interface SchedRow { validFrom: string; kind: 'weekly' | 'monthly'; hours: strin
 interface EntRow { year: number; days: string; carryover: string; auto?: boolean }
 
 /** Ein Formular, ein Speichern: Stammdaten + Sollzeit-Verlauf + Urlaubsansprüche */
-function UserForm({ me, user, schedules, entitlements, onClose }: { me: Me; user?: User; schedules?: Schedule[]; entitlements?: Entitlement[]; onClose: () => void }) {
+export function UserForm({ me, user, schedules, entitlements, onClose }: { me: Me; user?: User; schedules?: Schedule[]; entitlements?: Entitlement[]; onClose: () => void }) {
   const thisYear = new Date().getFullYear();
   const settingsQ = useQuery({ queryKey: ['settings'], queryFn: () => api<Settings>('/settings') });
   const statesQ = useQuery({ queryKey: ['states'], queryFn: () => api<StateInfo[]>('/states'), staleTime: Infinity });
@@ -75,8 +38,8 @@ function UserForm({ me, user, schedules, entitlements, onClose }: { me: Me; user
     [['users'], ['schedules'], ['entitlements'], ['balance'], ['overtime'], ['holidays'], ['team'], ['workdays'], ['absences']],
     onClose,
   );
-  const setRow = (i: number, patch: Partial<SchedRow>) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch, auto: false } : x)));
-  const setEntRow = (i: number, patch: Partial<EntRow>) => setEnt((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const setRow = (i: number, patch: Partial<SchedRow>) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const setEntRow = (i: number, patch: Partial<EntRow>) => setEnt((r) => r.map((x, j) => (j === i ? { ...x, ...patch, auto: false } : x)));
 
   return (
     <Card title={user ? `${user.name} bearbeiten` : 'Neuer Mitarbeiter'}>

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN, login } from './helpers';
+import { ADMIN, createUser, login } from './helpers';
 
 test('Menü: ein Einstieg für die Administration, Mitarbeiter unter Team, keine Berichte', async ({ page }) => {
   await login(page, ADMIN.email, ADMIN.password);
@@ -17,8 +17,24 @@ test('Menü: ein Einstieg für die Administration, Mitarbeiter unter Team, keine
 
   // Team: Übersicht und Verwaltung
   await nav.getByRole('link', { name: 'Team', exact: true }).click();
-  await page.getByRole('navigation', { name: 'Team' }).getByRole('link', { name: 'Mitarbeiter verwalten' }).click();
+  await expect(page.getByRole('link', { name: 'Mitarbeiter verwalten' })).toHaveCount(0); // kein doppelter Reiter mehr
   await expect(page.getByRole('button', { name: 'Neuer Mitarbeiter' })).toBeVisible();
+});
+
+test('Mitarbeiter: Reiter „Stammdaten“ nach „Überstunden“, Löschen mit Rückfrage', async ({ page }) => {
+  await login(page, ADMIN.email, ADMIN.password);
+  const u = await createUser(page.request, 'Doro Loeschen');
+  await page.getByRole('link', { name: 'Team', exact: true }).click();
+  await page.getByRole('link', { name: /Doro Loeschen/ }).click();
+  const tabs = page.getByRole('tab');
+  await expect(tabs).toHaveText(['Überblick', 'Zeiten', 'Abwesenheiten', 'Überstunden', 'Stammdaten']);
+  await tabs.last().click();
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Doro Loeschen');
+  await page.getByRole('button', { name: 'Mitarbeiter löschen' }).click();
+  await page.getByRole('button', { name: 'Endgültig löschen' }).click();
+  await expect(page).toHaveURL(/\/team$/);
+  await expect(page.getByRole('link', { name: /Doro Loeschen/ })).toHaveCount(0);
+  expect(u.id).toBeTruthy();
 });
 
 test('Übersicht zeigt den Teamkalender und nicht mehr die entfernten Kacheln', async ({ page }) => {

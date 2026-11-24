@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { config } from '../config.js';
 import type { Db } from '../db/index.js';
-import { users, vacationEntitlements, workSchedules } from '../db/schema.js';
+import { absences, timeEntries, users, vacationEntitlements, workSchedules } from '../db/schema.js';
 import { hashPassword, isPrivileged, requireRole, revokeSessions, tokenFromRequest } from '../lib/auth.js';
 import { recalcAbsenceDays, resolveEntitlement } from '../lib/services.js';
 import { localDate } from '../lib/dates.js';
@@ -173,6 +173,27 @@ export function userRoutes(db: Db) {
         .returning();
       await recalcAbsenceDays(db);
       return row;
+    });
+
+    /**
+     * Mitarbeiter endgültig löschen – samt Zeiten, Abwesenheiten, Sollzeiten und Ansprüchen.
+     * Wo der Mitarbeiter bei anderen als „erfasst/entschieden von“ steht, wird der Verweis entfernt.
+     * Sich selbst kann man nicht löschen. Wer nur nicht mehr arbeitet, wird besser deaktiviert.
+     */
+    app.delete('/users/:id', { preHandler: requireRole('chef') }, async (req) => {
+      const { id } = z.object({ id: uuid }).parse(req.params);
+      if (id === req.user!.id) throw new HttpError(409, 'Du kannst dich nicht selbst löschen', 'self_demotion');
+      await ensureUser(id);
+      await db.transaction(async (tx) => {
+        await tx.update(timeEntries).set({ createdBy: null }).where(eq(timeEntries.createdBy, id));
+        await tx.update(timeEntries).set({ updatedBy: null }).where(eq(timeEntries.updatedBy, id));
+        await tx.update(absences).set({ decidedBy: null }).where(eq(absences.decidedBy, id));
+        await tx.update(absences).set({ sickNoteConfirmedBy: null }).where(eq(absences.sickNoteConfirmedBy, id));
+        await tx.delete(timeEntries).where(eq(timeEntries.userId, id));
+        await tx.delete(absences).where(eq(absences.userId, id)); // Kalender-Zuordnungen fallen per Cascade mit
+        await tx.delete(users).where(eq(users.id, id)); // Sitzungen, Sollzeiten, Ansprüche per Cascade
+      });
+      return { ok: true };
     });
 
     app.delete('/users/:id/schedules/:validFrom', { preHandler: requireRole('chef') }, async (req) => {

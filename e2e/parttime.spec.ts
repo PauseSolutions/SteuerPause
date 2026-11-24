@@ -28,7 +28,6 @@ test('Teilzeit (Di–Fr): freie Wochentage zählen nicht als Urlaub und erschein
 test('Mitarbeiter anlegen: Arbeitstage per Knopfleiste wählbar', async ({ page }) => {
   await login(page, ADMIN.email, ADMIN.password);
   await page.getByRole('link', { name: 'Team', exact: true }).click();
-  await page.getByRole('link', { name: 'Mitarbeiter verwalten' }).click();
   await page.getByRole('button', { name: 'Neuer Mitarbeiter' }).click();
   const chips = page.getByRole('group', { name: 'Arbeitstage' });
   await chips.getByRole('button', { name: 'Mo' }).click();

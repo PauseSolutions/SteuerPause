@@ -5,7 +5,6 @@ import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router';
 import { api, ApiError, isPriv, roleLabel, type Absence, type Me, type Settings as AppSettings, type SickTodo, type Theme } from './api';
 import { Logo } from './Logo';
 import { AbsencesPage } from './pages/Absences';
-import { Users as UsersAdmin } from './pages/admin/Users';
 import { ApprovalsPage } from './pages/Approvals';
 import { DashboardPage } from './pages/Dashboard';
 import { LoginPage } from './pages/Login';
@@ -23,10 +22,9 @@ const titles: Record<string, [string, string]> = {
   '/zeit': ['Zeiterfassung', ''],
   '/abwesenheiten': ['Abwesenheiten', 'Urlaub, Krankmeldung und sonstige Abwesenheit – Konto und Meldungen'],
   '/genehmigungen': ['Anträge', 'Teamleitung: offene Anträge und ausstehende AUs'],
-  '/team': ['Team', 'Teamleitung: alle Mitarbeiter auf einen Blick – Klick öffnet die persönliche Seite'],
+  '/team': ['Team', 'Teamleitung: alle Mitarbeiter auf einen Blick, neue Mitarbeiter anlegen – Klick öffnet die persönliche Seite'],
   '/kontrolle': ['Kontrolle', 'Teamleitung: Überstunden, Resturlaub, ausstehende AUs und Zeitverstöße'],
   '/einstellungen': ['Einstellungen', ''],
-  '/team/verwaltung': ['Mitarbeiter verwalten', 'Teamleitung: Benutzer, Rollen, Sollzeit, Arbeitstage und Urlaubsanspruch'],
   '/einstellungen/projekte': ['Einstellungen', 'Projekte für die Zeiterfassung'],
   '/einstellungen/feiertage': ['Einstellungen', 'Gesetzliche Feiertage je Bundesland und betriebliche freie Tage'],
   '/einstellungen/office365': ['Einstellungen', 'Abwesenheiten in den Office-365-Kalender schreiben'],
@@ -145,12 +143,12 @@ export function App() {
             <Route path="/abwesenheiten" element={<AbsencesPage me={user} />} />
             <Route path="/urlaub" element={<Navigate to="/abwesenheiten" replace />} />
             {isPriv(user) && <Route path="/genehmigungen" element={<ApprovalsPage />} />}
-            {isPriv(user) && <Route path="/team" element={<TeamPage />} />}
-            {isPriv(user) && <Route path="/team/verwaltung" element={<UsersAdmin me={user} />} />}
-            {isPriv(user) && <Route path="/team/:id" element={<EmployeePage />} />}
+            {isPriv(user) && <Route path="/team" element={<TeamPage me={user} />} />}
+            <Route path="/team/verwaltung" element={<Navigate to="/team" replace />} />
+            {isPriv(user) && <Route path="/team/:id" element={<EmployeePage me={user} />} />}
             {isPriv(user) && <Route path="/kontrolle" element={<ControlPage />} />}
             {isPriv(user) && <Route path="/einstellungen/*" element={<AdminPage />} />}
-            <Route path="/einstellungen/mitarbeiter" element={<Navigate to="/team/verwaltung" replace />} />
+            <Route path="/einstellungen/mitarbeiter" element={<Navigate to="/team" replace />} />
             <Route path="/admin" element={<Navigate to="/einstellungen" replace />} />
             <Route path="/konto" element={<AccountPage />} />
             <Route path="*" element={<Navigate to="/start" replace />} />

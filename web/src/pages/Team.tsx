@@ -1,14 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, CalendarPlus, ChevronLeft, ChevronRight, MapPin, Pencil, ShieldAlert, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, CalendarPlus, Trash2, UserPlus, ChevronLeft, ChevronRight, MapPin, Pencil, ShieldAlert, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
-import { UserCog, UsersRound } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router';
 import {
   absenceBadge, api, dateDE, hm, hoursLabel, isPartTime, workdaysLabel, hrs, issueLabel, localISODate, monthDE, netHours, roleLabel, signed, typeLabel,
-  type Absence, type Balance, type ComplianceIssue, type Entitlement, type Entry, type IssueCode, type Overtime, type Schedule, type SickTodo, type TeamOverview, type User,
+  type Absence, type Balance, type Me, type ComplianceIssue, type Entitlement, type Entry, type IssueCode, type Overtime, type Schedule, type SickTodo, type TeamOverview, type User,
 } from '../api';
 import { ComplianceList } from '../components/ComplianceList';
-import { Card, ErrorMsg, post, SubNav, useApiMutation } from '../ui';
+import { Card, ConfirmDialog, ErrorMsg, post, useApiMutation } from '../ui';
+import { UserEditor, UserForm } from './admin/Users';
 import { YearPicker } from './Absences';
 
 const initials = (n: string) => n.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
@@ -16,13 +16,9 @@ const num = (n: number) => n.toLocaleString('de-DE', { maximumFractionDigits: 1 
 const range = (a: string, b: string) => (a === b ? dateDE(a) : `${dateDE(a)} – ${dateDE(b)}`);
 const time = (iso: string) => new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 
-/** Reiter der Teamleitung → Team: Übersicht und Verwaltung der Mitarbeiter */
-export function TeamTabs() {
-  return <SubNav label="Team" items={[{ to: '/team', label: 'Übersicht', icon: UsersRound, end: true }, { to: '/team/verwaltung', label: 'Mitarbeiter verwalten', icon: UserCog }]} />;
-}
-
 /* ====================== Team: Übersicht aller Mitarbeiter ====================== */
-export function TeamPage() {
+export function TeamPage({ me }: { me: Me }) {
+  const [creating, setCreating] = useState(false);
   const overview = useQuery({ queryKey: ['overview'], queryFn: () => api<TeamOverview>('/overview/team?months=6') });
   const users = useQuery({ queryKey: ['users'], queryFn: () => api<User[]>('/users') });
   const byId = new Map((users.data ?? []).map((u) => [u.id, u]));
@@ -30,8 +26,11 @@ export function TeamPage() {
 
   return (
     <>
-      <TeamTabs />
-      <p className="muted" style={{ marginTop: 0 }}>Ein Klick auf einen Mitarbeiter öffnet die persönliche Seite mit allen Informationen: Stammdaten, Urlaub, Zeiten, Abwesenheiten und Überstunden.</p>
+      <div className="row wrap" style={{ marginBottom: '1rem', justifyContent: 'space-between' }}>
+        <p className="muted" style={{ margin: 0 }}>Ein Klick auf einen Mitarbeiter öffnet die persönliche Seite mit allen Informationen: Überblick, Zeiten, Abwesenheiten, Überstunden und Stammdaten.</p>
+        <button type="button" className="btn primary" onClick={() => setCreating(true)}><UserPlus size={16} /> Neuer Mitarbeiter</button>
+      </div>
+      {creating && <UserForm key="new" me={me} onClose={() => setCreating(false)} />}
       <div className="team-grid">
         {list.map((u) => {
           const full = byId.get(u.id);
@@ -65,11 +64,13 @@ export function TeamPage() {
 }
 
 /* ====================== Persönliche Seite eines Mitarbeiters ====================== */
-type Tab = 'overview' | 'time' | 'absences' | 'overtime';
-const tabLabel: Record<Tab, string> = { overview: 'Überblick', time: 'Zeiten', absences: 'Abwesenheiten', overtime: 'Überstunden' };
+type Tab = 'overview' | 'time' | 'absences' | 'overtime' | 'master';
+const tabLabel: Record<Tab, string> = { overview: 'Überblick', time: 'Zeiten', absences: 'Abwesenheiten', overtime: 'Überstunden', master: 'Stammdaten' };
 
-export function EmployeePage() {
+export function EmployeePage({ me }: { me: Me }) {
   const { id = '' } = useParams();
+  const navigate = useNavigate();
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const thisYear = new Date().getFullYear();
   const [tab, setTab] = useState<Tab>('overview');
   const [year, setYear] = useState(thisYear);
@@ -90,6 +91,8 @@ export function EmployeePage() {
   const schedules = useQuery({ queryKey: ['schedules', id], queryFn: () => api<Schedule[]>(`/users/${id}/schedules`), enabled: !!id });
   const entitlements = useQuery({ queryKey: ['entitlements', id], queryFn: () => api<Entitlement[]>(`/users/${id}/entitlements`), enabled: !!id });
   const absences = useQuery({ queryKey: ['absences', 'emp', id, year], queryFn: () => api<Absence[]>(`/absences?year=${year}&userId=${id}`), enabled: !!id });
+
+  const del = useApiMutation(() => api(`/users/${id}`, { method: 'DELETE' }), [['users'], ['overview'], ['team'], ['workdays'], ['absences'], ['pending'], ['sicknotes']], () => navigate('/team'));
 
   if (users.data && !user) return <Card><p>Mitarbeiter nicht gefunden. <Link className="link" to="/team">Zurück zur Übersicht</Link></p></Card>;
   if (!user) return null;
@@ -116,7 +119,7 @@ export function EmployeePage() {
           </div>
           <div className="row" style={{ marginLeft: 'auto', flexWrap: 'wrap' }}>
             <Link className="btn" to={`/abwesenheiten?for=${id}`}><CalendarPlus size={16} /> Abwesenheit eintragen</Link>
-            <Link className="btn" to={`/team/verwaltung?edit=${id}`}><Pencil size={16} /> Stammdaten bearbeiten</Link>
+            <button type="button" className="btn" onClick={() => setTab('master')}><Pencil size={16} /> Stammdaten bearbeiten</button>
           </div>
         </div>
       </div>
@@ -193,6 +196,22 @@ export function EmployeePage() {
       {tab === 'time' && <TimeTab userId={id} issues={issues.data?.issues ?? []} />}
       {tab === 'absences' && <AbsencesTab userId={id} year={year} list={absences.data ?? []} />}
       {tab === 'overtime' && <OvertimeTab data={overtime.data} />}
+      {tab === 'master' && (
+        <>
+          <UserEditor key={user.id} me={me} user={user} onClose={() => setTab('overview')} />
+          {user.id !== me.id && (
+            <Card title="Mitarbeiter löschen">
+              <p className="muted" style={{ marginTop: 0 }}>Löscht {user.name} endgültig – mit allen Zeiten, Abwesenheiten, Sollzeiten und Urlaubsansprüchen. Das lässt sich nicht rückgängig machen. Wer nur nicht mehr arbeitet, wird besser über „Aktiv“ im Formular oben deaktiviert; dann bleiben die Daten erhalten.</p>
+              <button type="button" className="btn danger" onClick={() => setConfirmDelete(true)}><Trash2 size={16} /> Mitarbeiter löschen</button>
+            </Card>
+          )}
+        </>
+      )}
+      {confirmDelete && (
+        <ConfirmDialog title={`${user.name} löschen?`} confirmLabel="Endgültig löschen" pending={del.isPending} error={del.error} onConfirm={() => del.mutate()} onCancel={() => setConfirmDelete(false)}>
+          <p><strong>{user.name}</strong> wird mit allen Zeiten, Abwesenheiten, Sollzeiten und Urlaubsansprüchen gelöscht. Das lässt sich nicht rückgängig machen.</p>
+        </ConfirmDialog>
+      )}
     </>
   );
 }

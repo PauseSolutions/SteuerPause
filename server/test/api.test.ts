@@ -1144,3 +1144,20 @@ describe('Urlaubsanspruch: neue Jahre automatisch, Resturlaub wird übernommen',
     expect((await app.inject({ url: `/api/absences/balance?year=${y + 2}&userId=${u.id}`, headers: chef })).json()).toMatchObject({ entitlement: 28, carryover: 33 });
   });
 });
+
+describe('Mitarbeiter löschen', () => {
+  it('löscht samt Daten, nicht sich selbst, nur Chef', async () => {
+    const chef = (await login('admin@t.de')).headers;
+    const u = (await app.inject({ method: 'POST', url: '/api/users', headers: chef, payload: { email: 'del@t.de', name: 'Del Me', role: 'ma', state: null, employmentStart: '2026-01-05', weeklyHours: 40, password: 'passwort-12345' } })).json();
+    await app.inject({ method: 'POST', url: '/api/time/entries', headers: chef, payload: { userId: u.id, startedAt: '2026-01-12T07:00:00Z', endedAt: '2026-01-12T11:00:00Z' } });
+    await app.inject({ method: 'POST', url: '/api/absences', headers: chef, payload: { userId: u.id, type: 'vacation', startDate: '2026-02-09', endDate: '2026-02-10' } });
+    const me = (await app.inject({ url: '/api/auth/me', headers: chef })).json();
+    expect((await app.inject({ method: 'DELETE', url: `/api/users/${me.id}`, headers: chef })).statusCode).toBe(409);
+    const emp = (await login('emp@t.de')).headers;
+    expect((await app.inject({ method: 'DELETE', url: `/api/users/${u.id}`, headers: emp })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'DELETE', url: `/api/users/${u.id}`, headers: chef })).statusCode).toBe(200);
+    const list = (await app.inject({ url: '/api/users', headers: chef })).json();
+    expect(list.some((x: { id: string }) => x.id === u.id)).toBe(false);
+    expect((await app.inject({ method: 'DELETE', url: `/api/users/${u.id}`, headers: chef })).statusCode).toBe(404);
+  });
+});
