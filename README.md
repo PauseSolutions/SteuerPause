@@ -47,7 +47,6 @@ Eigenständige Web-App für die Steuer-Pause als Alternative zu Clockodo (ohne A
 ## Starten (Entwicklung)
 
 ```bash
-cd app
 npm install
 npm run db:seed        # legt den ersten Chef an: admin@example.com / admin-change-me-now  (DEMO=1 für Beispieldaten)
 npm run dev            # API :3000, Web :5173
@@ -87,13 +86,13 @@ Migrationen werden beim Start automatisch ausgeführt; nach Schema-Änderungen `
 Der Container enthält Frontend und Server (ein Prozess, Port 3000). Beim Start laufen die Datenbank-Migrationen automatisch, und beim allerersten Start wird der Admin angelegt.
 
 **Variante A – Docker Compose (einfachste, App + PostgreSQL in einem Stack)**
-1. In Coolify: *New Resource → Docker Compose*, GitHub-Repo wählen, Branch angeben, **Base Directory `/app`**, Compose-Datei **`/docker-compose.prod.yml`**.
+1. In Coolify: *New Resource → Docker Compose*, GitHub-Repo wählen, Branch angeben, **Base Directory `/`**, Compose-Datei **`/docker-compose.prod.yml`**.
 2. Unter *Environment Variables* setzen: `POSTGRES_PASSWORD` (nur Buchstaben/Ziffern, `openssl rand -hex 24`), `SECRETS_KEY` (`openssl rand -base64 48`), `ADMIN_PASSWORD` (Start-Passwort). Optional: `ADMIN_EMAIL`, `ADMIN_STATE` (Bundesland der Firma, z. B. `NW`), `APP_TIMEZONE`.
 3. Beim Service `app` die **Domain** eintragen (z. B. `https://zeit.example.de:3000` – der Port gibt den Container-Port an). HTTPS holt Coolify automatisch.
 4. Deploy. Anmelden mit `ADMIN_EMAIL` / `ADMIN_PASSWORD`, dann das Passwort in der App ändern.
 
 **Variante B – nur die App (Dockerfile) + Coolify-PostgreSQL**
-Neue Ressource *Dockerfile*, Base Directory `/app`, Port `3000`; eine PostgreSQL-Datenbank in Coolify anlegen und deren interne URL als `DATABASE_URL` setzen; dazu `SECRETS_KEY`, `ADMIN_PASSWORD`.
+Neue Ressource *Dockerfile*, Base Directory `/`, Port `3000`; eine PostgreSQL-Datenbank in Coolify anlegen und deren interne URL als `DATABASE_URL` setzen; dazu `SECRETS_KEY`, `ADMIN_PASSWORD`.
 
 **Wichtig**
 - Die Daten liegen in der PostgreSQL (Volume `pgdata`). Aktiviere in Coolify die automatischen **Backups** der Datenbank.
