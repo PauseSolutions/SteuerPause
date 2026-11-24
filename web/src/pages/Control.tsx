@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { ShieldAlert, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { api, issueLabel, monthDE, type IssueCode, type TeamOverview } from '../api';
 import { ComplianceList } from '../components/ComplianceList';
 import { Card } from '../ui';
@@ -46,7 +47,7 @@ export function ControlPage() {
                 const total = v.entitlement + v.carryover;
                 return (
                   <tr key={u.id}>
-                    <td><strong>{u.name}</strong></td>
+                    <td><Link to={`/team/${u.id}`} className="link"><strong>{u.name}</strong></Link></td>
                     <td className={`num ${u.overtime.balanceHours < 0 ? 'neg' : 'pos'}`}><strong>{signed(u.overtime.balanceHours)} h</strong></td>
                     <td>
                       <div className="row wrap" style={{ gap: '0.3rem' }}>

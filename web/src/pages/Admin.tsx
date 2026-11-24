@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { CircleAlert, CircleCheck, FolderKanban, Info, Pencil, Plus, RefreshCw, Trash2, UserPlus, Plug } from 'lucide-react';
 import { useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { api, dateTimeDE, hoursLabel, localISODate, roleLabel, type Balance, type Entitlement, type Holiday, type Me, type Project, type Role, type Schedule, type Settings, type User } from '../api';
 import { Card, ConfirmDialog, DateField, ErrorMsg, Field, SaveBar, formData, post, useApiMutation } from '../ui';
 import { YearPicker } from './Absences';
@@ -36,7 +37,8 @@ function StateSelect({ name, defaultValue, value, onChange, inheritLabel }: { na
 function Users({ me }: { me: Me }) {
   const users = useQuery({ queryKey: ['users'], queryFn: () => api<User[]>('/users') });
   const states = useQuery({ queryKey: ['states'], queryFn: () => api<StateInfo[]>('/states'), staleTime: Infinity });
-  const [editId, setEditId] = useState<string | 'new' | null>(null);
+  const [params] = useSearchParams();
+  const [editId, setEditId] = useState<string | 'new' | null>(params.get('edit')); // Deep-Link aus der Mitarbeiterseite
   const edit = users.data?.find((u) => u.id === editId);
   const stateName = (c: string) => states.data?.find((s) => s.code === c)?.name ?? c;
 

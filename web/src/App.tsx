@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BarChart3, CalendarDays, CalendarOff, CircleCheckBig, Clock, FolderKanban, KeyRound, LayoutDashboard, LogOut, Cloud, Menu, Monitor, Moon, Palmtree, Settings, ShieldCheck, Sun, Users, X } from 'lucide-react';
+import { BarChart3, CalendarDays, CalendarOff, CircleCheckBig, Clock, FolderKanban, KeyRound, LayoutDashboard, LogOut, Cloud, Menu, Monitor, Moon, Palmtree, Settings, ShieldCheck, Sun, Users, UsersRound, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation, useParams } from 'react-router';
 import { api, ApiError, isPriv, roleLabel, type Absence, type Me, type Settings as AppSettings, type SickTodo, type Theme } from './api';
@@ -10,6 +10,7 @@ import { ApprovalsPage } from './pages/Approvals';
 import { DashboardPage } from './pages/Dashboard';
 import { LoginPage } from './pages/Login';
 import { ControlPage } from './pages/Control';
+import { EmployeePage, TeamPage } from './pages/Team';
 import { ReportsPage } from './pages/Reports';
 import { TimePage } from './pages/Time';
 import { Card, ErrorMsg, Field, formData, post, useApiMutation, useToast } from './ui';
@@ -19,6 +20,7 @@ const titles: Record<string, [string, string]> = {
   '/zeit': ['Zeiterfassung', ''],
   '/abwesenheiten': ['Abwesenheiten', 'Urlaub, Krankmeldung und sonstige Abwesenheit – Konto und Meldungen'],
   '/genehmigungen': ['Anträge', 'Teamleitung: offene Anträge und ausstehende AUs'],
+  '/team': ['Team', 'Teamleitung: alle Mitarbeiter auf einen Blick – Klick öffnet die persönliche Seite'],
   '/kontrolle': ['Kontrolle', 'Teamleitung: Überstunden, Resturlaub, ausstehende AUs und Zeitverstöße'],
   '/berichte': ['Berichte', 'Teamleitung: Stunden und Überstundenkonto'],
   '/einstellungen/mitarbeiter': ['Mitarbeiter', 'Benutzer, Rollen, Sollzeit und Urlaubsanspruch'],
@@ -71,7 +73,7 @@ export function App() {
     qc.setQueryData(['me'], null);
     setMenuOpen(false);
   };
-  const [title, subtitle] = titles[loc.pathname] ?? ['', ''];
+  const [title, subtitle] = titles[loc.pathname] ?? (loc.pathname.startsWith('/team/') ? ['Mitarbeiter', 'Alle Informationen auf einer Seite'] : ['', '']);
   type NavItem = { to: string; label: string; icon: typeof Clock; badge?: number };
   // Mitarbeiter sehen nur das, was sie selbst betrifft: Übersicht, Zeiterfassung, Abwesenheiten.
   const main: NavItem[] = [
@@ -83,6 +85,7 @@ export function App() {
   const teamlead: NavItem[] = isPriv(user)
     ? [
         { to: '/genehmigungen', label: 'Anträge', icon: CircleCheckBig, badge: (pending.data?.length ?? 0) + (sickTodo.data?.length ?? 0) },
+        { to: '/team', label: 'Team', icon: UsersRound },
         { to: '/kontrolle', label: 'Kontrolle', icon: ShieldCheck },
         { to: '/berichte', label: 'Berichte', icon: BarChart3 },
       ]
@@ -142,6 +145,8 @@ export function App() {
             <Route path="/abwesenheiten" element={<AbsencesPage me={user} />} />
             <Route path="/urlaub" element={<Navigate to="/abwesenheiten" replace />} />
             {isPriv(user) && <Route path="/genehmigungen" element={<ApprovalsPage />} />}
+            {isPriv(user) && <Route path="/team" element={<TeamPage />} />}
+            {isPriv(user) && <Route path="/team/:id" element={<EmployeePage />} />}
             {isPriv(user) && <Route path="/kontrolle" element={<ControlPage />} />}
             {isPriv(user) && <Route path="/berichte" element={<ReportsPage me={user} />} />}
             {isPriv(user) && <Route path="/einstellungen" element={<Navigate to="/einstellungen/mitarbeiter" replace />} />}

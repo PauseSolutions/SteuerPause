@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { CalendarOff, ChevronLeft, ChevronRight, Info, Palmtree, Send, ShieldAlert, ShieldCheck, Thermometer, TriangleAlert, Users } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { DayPicker } from 'react-day-picker';
+import { useSearchParams } from 'react-router';
 import { de } from 'react-day-picker/locale';
 import { absenceBadge, api, dateDE, dateTimeDE, localISODate, typeLabel, type Absence, type AbsenceType, type Balance, type Holiday, type Me, type Settings, type User } from '../api';
 import { Card, DateField, ErrorMsg, isoToDE, post, useApiMutation, useToast } from '../ui';
@@ -15,7 +16,8 @@ const iso = (y: number, m: number, d: number) => `${y}-${pad(m + 1)}-${pad(d)}`;
 export function AbsencesPage({ me }: { me: Me }) {
   const isChef = me.role === 'chef';
   const [year, setYear] = useState(new Date().getFullYear());
-  const [forUser, setForUser] = useState(me.id);
+  const [params] = useSearchParams();
+  const [forUser, setForUser] = useState(me.role === 'chef' ? (params.get('for') ?? me.id) : me.id); // Deep-Link aus der Mitarbeiterseite
   const [type, setType] = useState<AbsenceType>('vacation');
   // Beim Öffnen ist bewusst kein Tag vorausgewählt
   const [from, setFrom] = useState('');
