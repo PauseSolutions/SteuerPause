@@ -267,6 +267,15 @@ function useMonths() {
 function RangeCalendar({ from, to, onPick, state, userId, offDow = [] }: { from: string; to: string; onPick: (from: string, to: string) => void; state: string; userId: string; offDow?: number[] }) {
   const [month, setMonth] = useState(from ? dateOf(from) : new Date());
   const months = useMonths();
+  // Wird der Beginn in den Feldern geändert, springt der Kalender zum gewählten Zeitraum (sonst sieht man die Auswahl nicht)
+  useEffect(() => {
+    if (!from) return;
+    const d = dateOf(from);
+    const first = new Date(month.getFullYear(), month.getMonth(), 1);
+    const last = new Date(month.getFullYear(), month.getMonth() + months, 0);
+    if (d < first || d > last) setMonth(new Date(d.getFullYear(), d.getMonth(), 1));
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- nur bei geändertem Beginn
+  }, [from]);
   const years = [...new Set([month.getFullYear(), new Date(month.getFullYear(), month.getMonth() + months - 1, 1).getFullYear()])];
 
   const holidays = useQuery({
@@ -296,9 +305,11 @@ function RangeCalendar({ from, to, onPick, state, userId, offDow = [] }: { from:
         modifiersClassNames={{ holiday: 'day-hol', halfday: 'day-half', mine: 'day-mine', pending: 'day-pending day-mine', weekend: 'day-we' }}
       />
       <div className="rc-legend">
+        <span><i style={{ background: 'var(--primary)' }} /> gewählter Zeitraum</span>
         <span><i style={{ background: 'var(--hol)' }} /> Feiertag</span>
+        {halfDates.length > 0 && <span><i style={{ background: 'linear-gradient(135deg, var(--hol) 50%, transparent 50%)', border: '1px solid var(--border)' }} /> halber Tag frei</span>}
+        <span><i style={{ background: 'var(--we)' }} /> Wochenende / kein Arbeitstag</span>
         <span><i style={{ background: 'color-mix(in srgb, var(--success) 30%, var(--surface))' }} /> bereits eingetragen</span>
-        <span><i style={{ background: 'var(--primary)' }} /> gewählt</span>
       </div>
     </div>
   );

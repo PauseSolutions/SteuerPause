@@ -23,7 +23,6 @@
 .rdp-range_middle .rdp-day_button:hover { background: color-mix(in srgb, var(--primary) 14%, var(--surface)); }
 .rdp-day.day-we:not(.rdp-selected) .rdp-day_button { color: var(--muted); background: var(--we); }
 .rdp-day.day-hol:not(.rdp-selected) .rdp-day_button { background: var(--hol); color: var(--text); position: relative; }
-.rdp-day.day-hol .rdp-day_button::after { content: ''; position: absolute; bottom: 6px; width: 5px; height: 5px; border-radius: 50%; background: var(--warn); }
 .rdp-day.day-mine:not(.rdp-selected) .rdp-day_button { background: color-mix(in srgb, var(--success) 26%, var(--surface)); }
 .rdp-day.day-pending:not(.rdp-selected) .rdp-day_button { background-image: repeating-linear-gradient(45deg, transparent 0 5px, rgb(255 255 255 / 0.5) 5px 10px); }
 .big-cal { overflow-x: auto; padding-bottom: 0.2rem; }
