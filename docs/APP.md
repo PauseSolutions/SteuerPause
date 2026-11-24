@@ -9,7 +9,7 @@ Dieses Dokument beschreibt, **was die Web-App kann, wie sie aufgebaut ist und wi
 - **Zeiten erfassen** (Beginn/Ende + Pausen, optional Projekt) in einem Kalender mit Drag & Drop.
 - **Abwesenheiten:** Urlaub beantragen, Krankmeldung, Sonstiges – mit Genehmigung, Urlaubskonto, Feiertagen je Bundesland.
 - **Überstundenkonto** mit Sollzeit-Verlauf.
-- **Teamleitung:** Anträge bearbeiten, ärztliche Bescheinigungen (AU) bestätigen, Mitarbeiter-Seiten, Kontrolle (Überstunden, Resturlaub, Verstöße gegen das Arbeitszeitgesetz), Mitarbeiter verwalten, Einstellungen (Sperren u. a.).
+- **Teamleitung:** Anträge bearbeiten, ärztliche Bescheinigungen (AU) bestätigen, Mitarbeiter-Seiten (inkl. Anlegen, Stammdaten, Archivieren, Löschen), Kontrolle (Überstunden, Resturlaub, Verstöße gegen das Arbeitszeitgesetz), Einstellungen (Sperren, Office 365, Benachrichtigungen u. a.).
 - **Keine Kunden, keine Stundensätze, keine Abrechnung** – Projekte sind optional.
 - Optional: Abgleich der Abwesenheiten mit einem gemeinsamen **Office-365-Kalender**.
 - Sprache: **Deutsch** (de-DE), Datumsformat `TT.MM.JJJJ`, Zeiten 24-Stunden, Zahlen mit Komma (`7,50`).
@@ -233,7 +233,7 @@ Marke **Steuer-Pause**, Logo als Vektor (Wortmarke „STEUER PAUSE“ + rotes Ze
 ### 5.3 Komponenten (Mapping auf SwiftUI-Vorschlag)
 | Web | iOS-Vorschlag |
 |---|---|
-| Seitenleiste | `TabView` mit 3 Tabs (Übersicht, Zeit, Abwesenheiten) + für Chefs 4. Tab „Team“ (Anträge, Team, Kontrolle, Berichte, Administration als Liste) und Menü „Mehr“ (Konto, Impressum, Datenschutz, Abmelden) |
+| Seitenleiste | `TabView` mit 3 Tabs (Übersicht, Zeit, Abwesenheiten) + für die Teamleitung ein 4. Tab „Team“ (Anträge, Team mit Mitarbeiterseiten, Kontrolle, Einstellungen als Liste) und Menü „Mehr“ (Konto, Impressum, Datenschutz, Abmelden) |
 | Wochenkalender (FullCalendar) | eigene Wochenansicht (`ScrollView` + `Canvas`/Grid) oder Tagesansicht auf dem iPhone; Drag/Resize mit Gesten |
 | Karten/Kacheln | `GroupBox`/eigene Card-Views, Radius 14 |
 | Status-Badge | `Text` mit `Capsule`-Hintergrund |
