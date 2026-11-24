@@ -2,10 +2,13 @@ import { and, desc, eq, gte, isNull, lt } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Db } from '../db/index.js';
-import { customers, projects, timeEntries, users } from '../db/schema.js';
+import { customers, projects, services, timeEntries, users } from '../db/schema.js';
 import { isPrivileged, requireRole, type AuthUser } from '../lib/auth.js';
 import { HttpError, uuid } from '../lib/http.js';
 import { resolveRate } from '../lib/services.js';
+import { config } from '../config.js';
+import { localDate } from '../lib/dates.js';
+import { assertUnlocked, getSettings, isLocked } from '../lib/settings.js';
 
 const entryCols = {
   id: timeEntries.id,
@@ -15,6 +18,8 @@ const entryCols = {
   projectName: projects.name,
   customerId: customers.id,
   customerName: customers.name,
+  serviceId: timeEntries.serviceId,
+  serviceName: services.name,
   description: timeEntries.description,
   startedAt: timeEntries.startedAt,
   endedAt: timeEntries.endedAt,
@@ -31,7 +36,21 @@ export function timeRoutes(db: Db) {
       .from(timeEntries)
       .innerJoin(projects, eq(projects.id, timeEntries.projectId))
       .innerJoin(customers, eq(customers.id, projects.customerId))
-      .innerJoin(users, eq(users.id, timeEntries.userId));
+      .innerJoin(users, eq(users.id, timeEntries.userId))
+      .leftJoin(services, eq(services.id, timeEntries.serviceId));
+  const day = (d: Date) => localDate(d, config.timezone);
+
+  /** Leistung prüfen: aktiv? Pflicht laut Einstellungen? */
+  async function checkService(serviceId: string | null | undefined) {
+    const s = await getSettings(db);
+    if (!serviceId) {
+      if (s.serviceRequired) throw new HttpError(400, 'Bitte eine Leistung wählen');
+      return null;
+    }
+    const [svc] = await db.select().from(services).where(eq(services.id, serviceId));
+    if (!svc || !svc.active) throw new HttpError(400, 'Leistung nicht gefunden oder archiviert');
+    return svc.id;
+  }
 
   /** Eigene Einträge – oder (Leitung) die eines anderen Benutzers */
   const targetUser = (actor: AuthUser, userId?: string) => {
@@ -43,7 +62,7 @@ export function timeRoutes(db: Db) {
   async function load(id: string, actor: AuthUser) {
     const [e] = await db.select().from(timeEntries).where(eq(timeEntries.id, id));
     if (!e) throw new HttpError(404, 'Eintrag nicht gefunden');
-    if (e.userId !== actor.id && actor.role !== 'admin') throw new HttpError(403, 'Keine Berechtigung');
+    if (e.userId !== actor.id && actor.role !== 'chef') throw new HttpError(403, 'Keine Berechtigung');
     return e;
   }
 
@@ -66,9 +85,13 @@ export function timeRoutes(db: Db) {
         .object({ from: z.coerce.date(), to: z.coerce.date(), userId: uuid.optional() })
         .parse(req.query);
       const uid = targetUser(req.user!, q.userId);
-      return base()
-        .where(and(eq(timeEntries.userId, uid), gte(timeEntries.startedAt, q.from), lt(timeEntries.startedAt, q.to)))
-        .orderBy(desc(timeEntries.startedAt));
+      const [rows, st] = await Promise.all([
+        base()
+          .where(and(eq(timeEntries.userId, uid), gte(timeEntries.startedAt, q.from), lt(timeEntries.startedAt, q.to)))
+          .orderBy(desc(timeEntries.startedAt)),
+        getSettings(db),
+      ]);
+      return rows.map((e) => ({ ...e, locked: isLocked(st, req.user!, day(e.startedAt)) }));
     });
 
     app.get('/time/running', async (req) => {
@@ -77,14 +100,17 @@ export function timeRoutes(db: Db) {
     });
 
     app.post('/time/start', async (req, reply) => {
-      const body = z.object({ projectId: uuid, description: z.string().default('') }).parse(req.body);
+      const body = z.object({ projectId: uuid, serviceId: uuid.nullish(), description: z.string().default('') }).parse(req.body);
       const r = await checkProject(body.projectId, req.user!.id);
+      const serviceId = await checkService(body.serviceId);
+      await assertUnlocked(db, req.user!, day(new Date()));
       try {
         const [e] = await db
           .insert(timeEntries)
           .values({
             userId: req.user!.id,
             projectId: body.projectId,
+            serviceId,
             description: body.description,
             startedAt: new Date(),
             billable: r.billable,
@@ -119,21 +145,25 @@ export function timeRoutes(db: Db) {
       const body = z
         .object({
           projectId: uuid,
+          serviceId: uuid.nullish(),
           description: z.string().default(''),
           billable: z.boolean().optional(),
           userId: uuid.optional(),
         })
         .and(timing)
         .parse(req.body);
-      if (body.userId && body.userId !== req.user!.id && req.user!.role !== 'admin')
+      if (body.userId && body.userId !== req.user!.id && req.user!.role !== 'chef')
         throw new HttpError(403, 'Nur Admins dürfen für andere Zeit erfassen');
       const uid = body.userId ?? req.user!.id;
       const r = await checkProject(body.projectId, uid);
+      const serviceId = await checkService(body.serviceId);
+      await assertUnlocked(db, req.user!, day(body.startedAt));
       const [e] = await db
         .insert(timeEntries)
         .values({
           userId: uid,
           projectId: body.projectId,
+          serviceId,
           description: body.description,
           startedAt: body.startedAt,
           endedAt: body.endedAt,
@@ -150,6 +180,7 @@ export function timeRoutes(db: Db) {
       const body = z
         .object({
           projectId: uuid,
+          serviceId: uuid.nullable(),
           description: z.string(),
           billable: z.boolean(),
           startedAt: z.coerce.date(),
@@ -160,7 +191,9 @@ export function timeRoutes(db: Db) {
       const start = body.startedAt ?? existing.startedAt;
       const end = body.endedAt === undefined ? existing.endedAt : body.endedAt;
       if (end) timing.parse({ startedAt: start, endedAt: end });
+      await assertUnlocked(db, req.user!, day(existing.startedAt), day(start));
       const patch: Partial<typeof timeEntries.$inferInsert> = { ...body };
+      if (body.serviceId !== undefined) patch.serviceId = await checkService(body.serviceId);
       if (body.projectId && body.projectId !== existing.projectId) {
         const r = await checkProject(body.projectId, existing.userId);
         patch.rateCents = r.rateCents;
@@ -172,7 +205,8 @@ export function timeRoutes(db: Db) {
 
     app.delete('/time/entries/:id', async (req) => {
       const { id } = z.object({ id: uuid }).parse(req.params);
-      await load(id, req.user!);
+      const existing = await load(id, req.user!);
+      await assertUnlocked(db, req.user!, day(existing.startedAt));
       await db.delete(timeEntries).where(eq(timeEntries.id, id));
       return { ok: true };
     });

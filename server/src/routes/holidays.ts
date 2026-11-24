@@ -29,7 +29,7 @@ export function holidayRoutes(db: Db) {
       ].sort((a, b) => a.date.localeCompare(b.date));
     });
 
-    app.post('/holidays/company', { preHandler: requireRole('admin') }, async (req, reply) => {
+    app.post('/holidays/company', { preHandler: requireRole('chef') }, async (req, reply) => {
       const body = z.object({ date: dateStr, name: z.string().min(1) }).parse(req.body);
       const [h] = await db
         .insert(companyHolidays)
@@ -39,7 +39,7 @@ export function holidayRoutes(db: Db) {
       return reply.code(201).send(h);
     });
 
-    app.delete('/holidays/company/:id', { preHandler: requireRole('admin') }, async (req) => {
+    app.delete('/holidays/company/:id', { preHandler: requireRole('chef') }, async (req) => {
       const { id } = z.object({ id: uuid }).parse(req.params);
       await db.delete(companyHolidays).where(eq(companyHolidays.id, id));
       return { ok: true };

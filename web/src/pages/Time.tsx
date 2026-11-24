@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
-import { api, dateDE, eur, hrs, isPriv, localISODate, timeDE, toLocalInput, type Entry, type Me, type Project } from '../api';
+import { api, dateDE, eur, hrs, isPriv, localISODate, timeDE, toLocalInput, type Entry, type Me, type Project, type Service, type Settings } from '../api';
 import { Card, ErrorMsg, Field, formData, post, useApiMutation } from '../ui';
 
 const mondayOf = (d: Date) => {
@@ -13,6 +13,15 @@ const clock = (h: number) => {
   const s = Math.max(0, Math.floor(h * 3600));
   return [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map((n) => String(n).padStart(2, '0')).join(':');
 };
+
+function ServiceSelect({ services, required, value, onChange, defaultValue = '', name = 'serviceId' }: { services: Service[]; required?: boolean; value?: string; onChange?: (v: string) => void; defaultValue?: string; name?: string }) {
+  return (
+    <select name={name} required={required} {...(onChange ? { value, onChange: (e: React.ChangeEvent<HTMLSelectElement>) => onChange(e.target.value) } : { defaultValue })}>
+      <option value="" disabled={required}>{required ? 'Leistung wählen …' : 'Ohne Leistung'}</option>
+      {services.filter((s) => s.active || s.id === value || s.id === defaultValue).map((s) => <option key={s.id} value={s.id}>{s.name}{s.active ? '' : ' (archiviert)'}</option>)}
+    </select>
+  );
+}
 
 function ProjectSelect({ projects, name = 'projectId', value, onChange, defaultValue = '' }: { projects: Project[]; name?: string; value?: string; onChange?: (v: string) => void; defaultValue?: string }) {
   const byCustomer = Object.groupBy(projects.filter((p) => p.active), (p) => p.customerName);
@@ -32,10 +41,14 @@ export function TimePage({ me }: { me: Me }) {
   const [editing, setEditing] = useState<Entry | null>(null);
   const [project, setProject] = useState('');
   const [desc, setDesc] = useState('');
+  const [service, setService] = useState('');
 
   const from = week;
   const to = new Date(week.getFullYear(), week.getMonth(), week.getDate() + 7);
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => api<Project[]>('/projects') });
+  const services = useQuery({ queryKey: ['services'], queryFn: () => api<Service[]>('/services') });
+  const settings = useQuery({ queryKey: ['settings'], queryFn: () => api<Settings>('/settings') });
+  const svcRequired = settings.data?.serviceRequired ?? false;
   const running = useQuery({ queryKey: ['running'], queryFn: () => api<Entry | null>('/time/running') });
   const entries = useQuery({
     queryKey: ['entries', localISODate(week)],
@@ -49,7 +62,7 @@ export function TimePage({ me }: { me: Me }) {
   }, [running.data]);
 
   const keys = [['running'], ['entries']];
-  const start = useApiMutation(() => post('/time/start', { projectId: project, description: desc }), keys, () => setDesc(''));
+  const start = useApiMutation(() => post('/time/start', { projectId: project, serviceId: service || null, description: desc }), keys, () => setDesc(''));
   const stop = useApiMutation(() => post('/time/stop'), keys);
   const del = useApiMutation((id: string) => api(`/time/entries/${id}`, { method: 'DELETE' }), keys);
   const add = useApiMutation((v: object) => post('/time/entries', v), keys);
@@ -70,20 +83,24 @@ export function TimePage({ me }: { me: Me }) {
 
   return (
     <>
+      {settings.data?.effectiveLockedUntil && (
+        <p className="notice">🔒 Zeiten bis einschließlich {new Date(settings.data.effectiveLockedUntil + 'T00:00:00').toLocaleDateString('de-DE')} sind gesperrt und können nicht mehr geändert werden.</p>
+      )}
       <Card title="Timer">
         {r ? (
           <div className="timer">
             <div>
               <div className="clock">{clock((now - new Date(r.startedAt).getTime()) / 3_600_000)}</div>
-              <div className="muted">{r.customerName} › {r.projectName} {r.description && `· ${r.description}`}</div>
+              <div className="muted">{r.customerName} › {r.projectName}{r.serviceName && ` · ${r.serviceName}`} {r.description && `· ${r.description}`}</div>
             </div>
             <button className="btn danger" onClick={() => stop.mutate()}>Stopp</button>
           </div>
         ) : (
           <div className="row">
             <ProjectSelect projects={projects.data ?? []} name="p" value={project} onChange={setProject} />
+            <ServiceSelect services={services.data ?? []} required={svcRequired} value={service} onChange={setService} name="s" />
             <input placeholder="Woran arbeitest du?" value={desc} onChange={(e) => setDesc(e.target.value)} className="grow" />
-            <button className="btn primary" disabled={!project} onClick={() => start.mutate()}>Start</button>
+            <button className="btn primary" disabled={!project || (svcRequired && !service)} onClick={() => start.mutate()}>Start</button>
           </div>
         )}
         <ErrorMsg error={start.error ?? stop.error} />
@@ -94,10 +111,11 @@ export function TimePage({ me }: { me: Me }) {
           className="row wrap"
           onSubmit={(e) => {
             const f = formData(e);
-            add.mutate({ projectId: f.projectId, description: f.description, startedAt: new Date(f.start!).toISOString(), endedAt: new Date(f.end!).toISOString(), billable: f.billable === 'on' });
+            add.mutate({ projectId: f.projectId, serviceId: f.serviceId || null, description: f.description, startedAt: new Date(f.start!).toISOString(), endedAt: new Date(f.end!).toISOString(), billable: f.billable === 'on' });
           }}
         >
           <ProjectSelect projects={projects.data ?? []} />
+          <ServiceSelect services={services.data ?? []} required={svcRequired} />
           <input name="description" placeholder="Beschreibung" className="grow" />
           <input name="start" type="datetime-local" required defaultValue={toLocalInput(new Date(new Date().setHours(9, 0, 0, 0)))} />
           <input name="end" type="datetime-local" required defaultValue={toLocalInput(new Date(new Date().setHours(10, 0, 0, 0)))} />
@@ -126,15 +144,17 @@ export function TimePage({ me }: { me: Me }) {
                 {list.map((e) => (
                   <tr key={e.id}>
                     <td className="grow">
-                      <strong>{e.projectName}</strong> <span className="muted">{e.customerName}</span>
+                      <strong>{e.projectName}</strong> <span className="muted">{e.customerName}</span>{e.serviceName && <span className="badge">{e.serviceName}</span>}
                       <div>{e.description}</div>
                     </td>
                     <td className="nowrap">{timeDE(e.startedAt)} – {e.endedAt ? timeDE(e.endedAt) : 'läuft'}</td>
                     <td className="num">{hrs(hoursOf(e, now))} h</td>
                     {priv && <td className="num muted">{e.billable ? eur(Math.round(hoursOf(e, now) * e.rateCents)) : 'nicht abr.'}</td>}
                     <td className="nowrap">
-                      {e.endedAt && <button className="link" onClick={() => setEditing(e)}>Bearbeiten</button>}{' '}
-                      <button className="link danger" onClick={() => confirm('Eintrag löschen?') && del.mutate(e.id)}>Löschen</button>
+                      {e.locked ? <span className="muted" title="Zeitraum ist gesperrt">🔒 gesperrt</span> : <>
+                        {e.endedAt && <button className="link" onClick={() => setEditing(e)}>Bearbeiten</button>}{' '}
+                        <button className="link danger" onClick={() => confirm('Eintrag löschen?') && del.mutate(e.id)}>Löschen</button>
+                      </>}
                     </td>
                   </tr>
                 ))}
@@ -151,11 +171,12 @@ export function TimePage({ me }: { me: Me }) {
             className="form"
             onSubmit={(ev) => {
               const f = formData(ev);
-              save.mutate({ id: editing.id, body: { projectId: f.projectId, description: f.description, startedAt: new Date(f.start!).toISOString(), endedAt: new Date(f.end!).toISOString(), billable: f.billable === 'on' } });
+              save.mutate({ id: editing.id, body: { projectId: f.projectId, serviceId: f.serviceId || null, description: f.description, startedAt: new Date(f.start!).toISOString(), endedAt: new Date(f.end!).toISOString(), billable: f.billable === 'on' } });
             }}
           >
             <h2>Eintrag bearbeiten</h2>
             <Field label="Projekt"><ProjectSelect projects={projects.data ?? []} defaultValue={editing.projectId} /></Field>
+            <Field label="Leistung"><ServiceSelect services={services.data ?? []} required={svcRequired} defaultValue={editing.serviceId ?? ''} /></Field>
             <Field label="Beschreibung"><input name="description" defaultValue={editing.description} /></Field>
             <Field label="Beginn"><input name="start" type="datetime-local" required defaultValue={toLocalInput(new Date(editing.startedAt))} /></Field>
             <Field label="Ende"><input name="end" type="datetime-local" required defaultValue={toLocalInput(new Date(editing.endedAt!))} /></Field>

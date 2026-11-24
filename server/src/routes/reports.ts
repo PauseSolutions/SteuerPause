@@ -3,27 +3,27 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { config } from '../config.js';
 import type { Db } from '../db/index.js';
-import { customers, projects, timeEntries, users } from '../db/schema.js';
+import { customers, projects, services, timeEntries, users } from '../db/schema.js';
 import { isPrivileged, requireRole } from '../lib/auth.js';
 import { hoursBetween, localDate, startOfLocalDay } from '../lib/dates.js';
-import { addDays, fmt, parseDate, workingDays } from '../lib/holidays.js';
+import { addDays, fmt, parseDate } from '../lib/holidays.js';
 import { dateStr, HttpError, uuid } from '../lib/http.js';
-import { absenceDayMap, companyOffDays } from '../lib/services.js';
+import { computeOvertime, round2 } from '../lib/overtime.js';
 
 const filter = z.object({
   from: dateStr,
   to: dateStr,
-  groupBy: z.enum(['customer', 'project', 'user', 'day']).default('project'),
+  groupBy: z.enum(['customer', 'project', 'service', 'user', 'day']).default('project'),
   userId: uuid.optional(),
   customerId: uuid.optional(),
   projectId: uuid.optional(),
+  serviceId: uuid.optional(),
 });
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export function reportRoutes(db: Db) {
   async function rows(q: z.infer<typeof filter>, actor: { id: string; role: string }) {
-    const priv = actor.role === 'admin' || actor.role === 'manager';
+    const priv = actor.role === 'chef';
     const userId = priv ? q.userId : actor.id; // Mitarbeiter sehen nur sich selbst
     const from = startOfLocalDay(q.from, config.timezone);
     const to = startOfLocalDay(fmt(addDays(parseDate(q.to), 1)), config.timezone);
@@ -36,6 +36,8 @@ export function reportRoutes(db: Db) {
         projectName: projects.name,
         customerId: customers.id,
         customerName: customers.name,
+        serviceId: timeEntries.serviceId,
+        serviceName: services.name,
         description: timeEntries.description,
         startedAt: timeEntries.startedAt,
         endedAt: timeEntries.endedAt,
@@ -46,6 +48,7 @@ export function reportRoutes(db: Db) {
       .innerJoin(projects, eq(projects.id, timeEntries.projectId))
       .innerJoin(customers, eq(customers.id, projects.customerId))
       .innerJoin(users, eq(users.id, timeEntries.userId))
+      .leftJoin(services, eq(services.id, timeEntries.serviceId))
       .where(
         and(
           gte(timeEntries.startedAt, from),
@@ -53,6 +56,7 @@ export function reportRoutes(db: Db) {
           userId ? eq(timeEntries.userId, userId) : undefined,
           q.customerId ? eq(customers.id, q.customerId) : undefined,
           q.projectId ? eq(projects.id, q.projectId) : undefined,
+          q.serviceId ? eq(timeEntries.serviceId, q.serviceId) : undefined,
         ),
       )
       .orderBy(timeEntries.startedAt);
@@ -82,7 +86,9 @@ export function reportRoutes(db: Db) {
             ? [e.customerId, e.customerName, undefined]
             : q.groupBy === 'user'
               ? [e.userId, e.userName, undefined]
-              : q.groupBy === 'day'
+              : q.groupBy === 'service'
+                ? [e.serviceId ?? 'none', e.serviceName ?? 'Ohne Leistung', undefined]
+                : q.groupBy === 'day'
                 ? [e.date, e.date, undefined]
                 : [e.projectId, e.projectName, e.customerName];
         const g = groups.get(key) ?? { key, label, sub, hours: 0, billableHours: 0, revenueCents: 0 };
@@ -111,7 +117,7 @@ export function reportRoutes(db: Db) {
       const priv = isPrivileged(req.user!);
       const de = (n: number) => n.toFixed(2).replace('.', ',');
       const esc = (s: string) => `"${s.replace(/"/g, '""').replace(/^([=+\-@])/, "'$1")}"`; // CSV-Injection entschärfen
-      const head = ['Datum', 'Mitarbeiter', 'Kunde', 'Projekt', 'Beschreibung', 'Beginn', 'Ende', 'Stunden', 'Abrechenbar', ...(priv ? ['Satz €/h', 'Umsatz €'] : [])];
+      const head = ['Datum', 'Mitarbeiter', 'Kunde', 'Projekt', 'Leistung', 'Beschreibung', 'Beginn', 'Ende', 'Stunden', 'Abrechenbar', ...(priv ? ['Satz €/h', 'Umsatz €'] : [])];
       const time = (d: Date | null) =>
         d ? new Intl.DateTimeFormat('de-DE', { timeZone: config.timezone, hour: '2-digit', minute: '2-digit' }).format(d) : '';
       const lines = list.map((e) =>
@@ -120,6 +126,7 @@ export function reportRoutes(db: Db) {
           esc(e.userName),
           esc(e.customerName),
           esc(e.projectName),
+          esc(e.serviceName ?? ''),
           esc(e.description),
           time(e.startedAt),
           time(e.endedAt),
@@ -134,34 +141,14 @@ export function reportRoutes(db: Db) {
       return '﻿' + [head.join(';'), ...lines].join('\r\n');
     });
 
-    /** Soll/Ist-Stunden eines Monats (Soll = Arbeitstage ohne Feiertage/Abwesenheit × Wochenstunden/5) */
-    app.get('/reports/balance', async (req) => {
-      const q = z
-        .object({ year: z.coerce.number().int(), month: z.coerce.number().int().min(1).max(12), userId: uuid.optional() })
-        .parse(req.query);
+    /** Überstundenkonto: monatliche Soll/Ist-Werte und laufender Saldo ab Eintritt (inkl. Anfangssaldo) */
+    app.get('/reports/overtime', async (req) => {
+      const q = z.object({ userId: uuid.optional(), through: dateStr.optional() }).parse(req.query);
       const me = req.user!;
       if (q.userId && q.userId !== me.id && !isPrivileged(me)) throw new HttpError(403, 'Keine Berechtigung');
-      const [u] = await db.select().from(users).where(eq(users.id, q.userId ?? me.id));
-      if (!u) throw new HttpError(404, 'Benutzer nicht gefunden');
-      const first = `${q.year}-${String(q.month).padStart(2, '0')}-01`;
-      const last = fmt(new Date(Date.UTC(q.year, q.month, 0)));
-      const off = await companyOffDays(db, first, last);
-      const days = workingDays(first, last, u.state, off);
-      const absent = await absenceDayMap(db, u.id, u.state, first, last);
-      const absentDays = [...absent.values()].reduce((a, b) => a + b, 0);
-      const dailyTarget = u.weeklyHours / 5;
-      const target = (days.length - absentDays) * dailyTarget;
-      const entries = await rows({ from: first, to: last, groupBy: 'day', userId: u.id }, me.role === 'employee' ? me : { id: me.id, role: 'admin' });
-      const actual = entries.reduce((s, e) => s + e.hours, 0);
-      return {
-        userId: u.id,
-        userName: u.name,
-        workingDays: days.length,
-        absenceDays: absentDays,
-        targetHours: round2(target),
-        actualHours: round2(actual),
-        balanceHours: round2(actual - target),
-      };
+      const today = localDate(new Date(), config.timezone);
+      const through = q.through && q.through < today ? q.through : today; // Zukunft zählt nicht
+      return computeOvertime(db, q.userId ?? me.id, through);
     });
   };
 }

@@ -1,11 +1,14 @@
 import { and, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { config } from '../config.js';
 import type { Db } from '../db/index.js';
-import { users, vacationEntitlements } from '../db/schema.js';
+import { users, vacationEntitlements, workSchedules } from '../db/schema.js';
 import { hashPassword, isPrivileged, requireRole } from '../lib/auth.js';
+import { localDate } from '../lib/dates.js';
 import { STATE_CODES } from '../lib/holidays.js';
 import { dateStr, HttpError, uuid } from '../lib/http.js';
+import { weeklyHoursOn } from '../lib/schedule.js';
 
 const publicCols = {
   id: users.id,
@@ -13,55 +16,59 @@ const publicCols = {
   name: users.name,
   role: users.role,
   state: users.state,
-  weeklyHours: users.weeklyHours,
   employmentStart: users.employmentStart,
+  openingOvertimeHours: users.openingOvertimeHours,
   active: users.active,
 };
 
 const userBody = z.object({
   email: z.string().email().transform((s) => s.toLowerCase()),
   name: z.string().min(1),
-  role: z.enum(['admin', 'manager', 'employee']),
+  role: z.enum(['chef', 'ma']),
   state: z.enum(STATE_CODES as [string, ...string[]]),
-  weeklyHours: z.number().min(0).max(80),
-  employmentStart: dateStr.nullable().optional(),
-  active: z.boolean().optional(),
+  employmentStart: dateStr,
+  openingOvertimeHours: z.number().min(-10000).max(10000),
+  active: z.boolean(),
 });
+const weekly = z.number().min(0).max(80);
 
 export function userRoutes(db: Db) {
+  const withHours = async <T extends { id: string }>(rows: T[]) => {
+    const all = await db.select().from(workSchedules);
+    const today = localDate(new Date(), config.timezone);
+    return rows.map((u) => ({ ...u, weeklyHours: weeklyHoursOn(all.filter((s) => s.userId === u.id), today) }));
+  };
+
   return async (app: FastifyInstance) => {
     app.addHook('preHandler', requireRole());
 
     app.get('/users', async (req) => {
-      const rows = await db.select(publicCols).from(users).orderBy(users.name);
-      // Mitarbeiter sehen nur Namen/IDs der Kollegen (für Teamkalender), keine Details
+      const rows = await withHours(await db.select(publicCols).from(users).orderBy(users.name));
+      // MA sehen von Kollegen nur Namen (für den Teamkalender)
       if (!isPrivileged(req.user!))
         return rows.map((u) => (u.id === req.user!.id ? u : { id: u.id, name: u.name, active: u.active }));
       return rows;
     });
 
-    app.post('/users', { preHandler: requireRole('admin') }, async (req, reply) => {
-      const body = userBody.extend({ password: z.string().min(10, 'Mindestens 10 Zeichen') }).parse(req.body);
-      const { password, ...rest } = body;
+    app.post('/users', { preHandler: requireRole('chef') }, async (req, reply) => {
+      const { password, weeklyHours, ...rest } = userBody
+        .partial({ active: true, openingOvertimeHours: true })
+        .extend({ password: z.string().min(10, 'Mindestens 10 Zeichen'), weeklyHours: weekly })
+        .parse(req.body);
+      let created;
       try {
-        const [u] = await db
-          .insert(users)
-          .values({ ...rest, passwordHash: await hashPassword(password) })
-          .returning(publicCols);
-        return reply.code(201).send(u);
+        [created] = await db.insert(users).values({ ...rest, passwordHash: await hashPassword(password) }).returning(publicCols);
       } catch {
         throw new HttpError(409, 'Diese E-Mail-Adresse ist bereits vergeben');
       }
+      await db.insert(workSchedules).values({ userId: created!.id, validFrom: rest.employmentStart, weeklyHours });
+      return reply.code(201).send((await withHours([created!]))[0]);
     });
 
-    app.patch('/users/:id', { preHandler: requireRole('admin') }, async (req) => {
+    app.patch('/users/:id', { preHandler: requireRole('chef') }, async (req) => {
       const { id } = z.object({ id: uuid }).parse(req.params);
-      const body = userBody
-        .partial()
-        .extend({ password: z.string().min(10).optional() })
-        .parse(req.body);
-      const { password, ...rest } = body;
-      if (id === req.user!.id && (rest.active === false || (rest.role && rest.role !== 'admin')))
+      const { password, ...rest } = userBody.partial().extend({ password: z.string().min(10).optional() }).parse(req.body);
+      if (id === req.user!.id && (rest.active === false || (rest.role && rest.role !== 'chef')))
         throw new HttpError(400, 'Du kannst dir nicht selbst Rechte oder Zugang entziehen');
       const [u] = await db
         .update(users)
@@ -69,7 +76,33 @@ export function userRoutes(db: Db) {
         .where(eq(users.id, id))
         .returning(publicCols);
       if (!u) throw new HttpError(404, 'Benutzer nicht gefunden');
-      return u;
+      return (await withHours([u]))[0];
+    });
+
+    // Sollzeit-Verlauf (Wochenstunden mit Gültigkeitsbeginn)
+    app.get('/users/:id/schedules', async (req) => {
+      const { id } = z.object({ id: uuid }).parse(req.params);
+      if (id !== req.user!.id && !isPrivileged(req.user!)) throw new HttpError(403, 'Keine Berechtigung');
+      return db.select().from(workSchedules).where(eq(workSchedules.userId, id)).orderBy(workSchedules.validFrom);
+    });
+
+    app.put('/users/:id/schedules/:validFrom', { preHandler: requireRole('chef') }, async (req) => {
+      const { id, validFrom } = z.object({ id: uuid, validFrom: dateStr }).parse(req.params);
+      const { weeklyHours } = z.object({ weeklyHours: weekly }).parse(req.body);
+      const [row] = await db
+        .insert(workSchedules)
+        .values({ userId: id, validFrom, weeklyHours })
+        .onConflictDoUpdate({ target: [workSchedules.userId, workSchedules.validFrom], set: { weeklyHours } })
+        .returning();
+      return row;
+    });
+
+    app.delete('/users/:id/schedules/:validFrom', { preHandler: requireRole('chef') }, async (req) => {
+      const { id, validFrom } = z.object({ id: uuid, validFrom: dateStr }).parse(req.params);
+      const rows = await db.select().from(workSchedules).where(eq(workSchedules.userId, id));
+      if (rows.length <= 1) throw new HttpError(400, 'Mindestens ein Sollzeit-Eintrag muss bestehen bleiben');
+      await db.delete(workSchedules).where(and(eq(workSchedules.userId, id), eq(workSchedules.validFrom, validFrom)));
+      return { ok: true };
     });
 
     // Urlaubsanspruch je Jahr
@@ -79,7 +112,7 @@ export function userRoutes(db: Db) {
       return db.select().from(vacationEntitlements).where(eq(vacationEntitlements.userId, id)).orderBy(vacationEntitlements.year);
     });
 
-    app.put('/users/:id/entitlements/:year', { preHandler: requireRole('admin') }, async (req) => {
+    app.put('/users/:id/entitlements/:year', { preHandler: requireRole('chef') }, async (req) => {
       const { id, year } = z.object({ id: uuid, year: z.coerce.number().int().min(2000).max(2100) }).parse(req.params);
       const body = z.object({ days: z.number().min(0).max(366), carryover: z.number().min(0).max(366).default(0) }).parse(req.body);
       const [row] = await db
@@ -90,7 +123,7 @@ export function userRoutes(db: Db) {
       return row;
     });
 
-    app.delete('/users/:id/entitlements/:year', { preHandler: requireRole('admin') }, async (req) => {
+    app.delete('/users/:id/entitlements/:year', { preHandler: requireRole('chef') }, async (req) => {
       const { id, year } = z.object({ id: uuid, year: z.coerce.number() }).parse(req.params);
       await db.delete(vacationEntitlements).where(and(eq(vacationEntitlements.userId, id), eq(vacationEntitlements.year, year)));
       return { ok: true };

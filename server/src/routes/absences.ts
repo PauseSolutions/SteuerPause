@@ -141,14 +141,12 @@ export function absenceRoutes(db: Db) {
       return reply.code(201).send(a);
     });
 
-    app.post('/absences/:id/decision', { preHandler: requireRole('admin', 'manager') }, async (req) => {
+    app.post('/absences/:id/decision', { preHandler: requireRole('chef') }, async (req) => {
       const { id } = z.object({ id: uuid }).parse(req.params);
       const body = z.object({ approve: z.boolean(), note: z.string().max(500).nullish() }).parse(req.body);
       const [a] = await db.select().from(absences).where(eq(absences.id, id));
       if (!a) throw new HttpError(404, 'Antrag nicht gefunden');
       if (a.status !== 'pending') throw new HttpError(409, 'Der Antrag wurde bereits entschieden');
-      if (a.userId === req.user!.id && req.user!.role !== 'admin')
-        throw new HttpError(403, 'Eigene Anträge können nicht selbst genehmigt werden');
       const [u] = await db
         .update(absences)
         .set({

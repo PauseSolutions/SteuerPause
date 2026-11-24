@@ -14,7 +14,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 
-export const roleEnum = pgEnum('role', ['admin', 'manager', 'employee']);
+export const roleEnum = pgEnum('role', ['chef', 'ma']);
 export const absenceTypeEnum = pgEnum('absence_type', ['vacation', 'sick', 'other']);
 export const absenceStatusEnum = pgEnum('absence_status', [
   'pending',
@@ -30,11 +30,13 @@ export const users = pgTable('users', {
   email: text('email').notNull().unique(),
   name: text('name').notNull(),
   passwordHash: text('password_hash').notNull(),
-  role: roleEnum('role').notNull().default('employee'),
+  role: roleEnum('role').notNull().default('ma'),
   /** Bundesland-Kürzel (BW, BY, BE, …) – bestimmt die Feiertage */
   state: text('state').notNull().default('NW'),
-  weeklyHours: doublePrecision('weekly_hours').notNull().default(40),
-  employmentStart: date('employment_start', { mode: 'string' }),
+  /** Eintrittsdatum – ab hier läuft das Überstundenkonto */
+  employmentStart: date('employment_start', { mode: 'string' }).notNull(),
+  /** Anfangssaldo des Überstundenkontos (z. B. Übernahme aus dem Altsystem) */
+  openingOvertimeHours: doublePrecision('opening_overtime_hours').notNull().default(0),
   active: boolean('active').notNull().default(true),
   createdAt: createdAt(),
 });
@@ -51,6 +53,41 @@ export const sessions = pgTable(
   },
   (t) => [index('sessions_user_idx').on(t.userId)],
 );
+
+/** Sollzeit-Verlauf: Wochenstunden gelten ab `validFrom` bis zum nächsten Eintrag */
+export const workSchedules = pgTable(
+  'work_schedules',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    validFrom: date('valid_from', { mode: 'string' }).notNull(),
+    weeklyHours: doublePrecision('weekly_hours').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.validFrom] })],
+);
+
+/** Leistungen („Entwicklung“, „Beratung“ …), pro Zeiteintrag wählbar */
+export const services = pgTable('services', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull().unique(),
+  active: boolean('active').notNull().default(true),
+  createdAt: createdAt(),
+});
+
+/** Genau eine Zeile (id = 1): globale Einstellungen inkl. Zeitraum-Sperre */
+export const settings = pgTable('settings', {
+  id: integer('id').primaryKey().default(1),
+  /** Einträge bis einschließlich diesem Datum sind gesperrt */
+  lockedUntil: date('locked_until', { mode: 'string' }),
+  /** Vormonat automatisch sperren, sobald der Monatstag `autoLockAfterDays` erreicht ist */
+  autoLockEnabled: boolean('auto_lock_enabled').notNull().default(false),
+  autoLockAfterDays: integer('auto_lock_after_days').notNull().default(5),
+  /** Darf der Chef gesperrte Zeiträume trotzdem bearbeiten? */
+  chefBypassLock: boolean('chef_bypass_lock').notNull().default(false),
+  /** Leistung bei jedem Zeiteintrag verpflichtend */
+  serviceRequired: boolean('service_required').notNull().default(false),
+});
 
 export const customers = pgTable('customers', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -105,6 +142,7 @@ export const timeEntries = pgTable(
     projectId: uuid('project_id')
       .notNull()
       .references(() => projects.id),
+    serviceId: uuid('service_id').references(() => services.id),
     description: text('description').notNull().default(''),
     startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
     /** null = Timer läuft */

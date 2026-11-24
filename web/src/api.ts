@@ -19,13 +19,19 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
   return data as T;
 }
 
-export type Role = 'admin' | 'manager' | 'employee';
-export interface Me { id: string; name: string; email: string; role: Role; state: string; weeklyHours: number }
-export interface User extends Me { employmentStart: string | null; active: boolean }
+export type Role = 'chef' | 'ma';
+export interface Me { id: string; name: string; email: string; role: Role; state: string }
+export interface User extends Me { employmentStart: string; openingOvertimeHours: number; weeklyHours: number; active: boolean }
+export interface Schedule { userId: string; validFrom: string; weeklyHours: number }
+export interface Service { id: string; name: string; active: boolean }
+export interface Settings { lockedUntil: string | null; autoLockEnabled: boolean; autoLockAfterDays: number; chefBypassLock: boolean; serviceRequired: boolean; effectiveLockedUntil: string | null }
+export interface OvertimeMonth { month: string; workingDays: number; absenceDays: number; targetHours: number; actualHours: number; balanceHours: number; cumulativeHours: number }
+export interface Overtime { userName: string; openingHours: number; months: OvertimeMonth[]; balanceHours: number; through: string }
 export interface Customer { id: string; name: string; number: string | null; hourlyRateCents: number; note: string | null; active: boolean }
 export interface Project { id: string; name: string; customerId: string; customerName: string; hourlyRateCents?: number | null; customerRateCents?: number; billable: boolean; active: boolean }
 export interface Entry {
   id: string; userId: string; userName: string; projectId: string; projectName: string; customerName: string;
+  serviceId: string | null; serviceName: string | null; locked?: boolean;
   description: string; startedAt: string; endedAt: string | null; billable: boolean; rateCents: number;
 }
 export type AbsenceType = 'vacation' | 'sick' | 'other';
@@ -46,5 +52,7 @@ export const localISODate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth
 export const toLocalInput = (d: Date) => `${localISODate(d)}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 export const typeLabel: Record<AbsenceType, string> = { vacation: 'Urlaub', sick: 'Krank', other: 'Sonstiges' };
 export const statusLabel: Record<AbsenceStatus, string> = { pending: 'Offen', approved: 'Genehmigt', rejected: 'Abgelehnt', cancelled: 'Storniert' };
-export const roleLabel: Record<Role, string> = { admin: 'Admin', manager: 'Teamleitung', employee: 'Mitarbeiter' };
-export const isPriv = (u: Me) => u.role !== 'employee';
+export const roleLabel: Record<Role, string> = { chef: 'Chef', ma: 'MA' };
+export const monthDE = (ym: string) => new Date(ym + '-01T00:00:00').toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+export const signed = (h: number) => `${h > 0 ? '+' : ''}${hrs(h)}`;
+export const isPriv = (u: Me) => u.role === 'chef';

@@ -55,3 +55,6 @@ table.cal th.who { text-align: left; width: 9rem; font-size: .8rem; color: var(-
 .abs.vacation { background: #86efac; } .abs.sick { background: #fca5a5; } .abs.other { background: #cbd5e1; } .abs.pending { background-image: repeating-linear-gradient(45deg, transparent 0 4px, #fff8 4px 8px); }
 .legend { display: inline-block; width: .9rem; height: .9rem; border-radius: 3px; vertical-align: middle; margin: 0 .2rem 0 .8rem; border: 1px solid var(--line); }
 @media (max-width: 700px) { .timer { flex-direction: column; align-items: stretch; gap: .8rem; } .nav { gap: .6rem; } }
+
+.notice { margin: 0; padding: .6rem 1rem; border: 1px solid var(--warn); border-radius: 8px; background: color-mix(in srgb, var(--warn) 12%, var(--card)); }
+input.inline.wide { text-align: left; width: 100%; max-width: 28rem; } hr { border: 0; border-top: 1px solid var(--line); margin: 1rem 0; }

@@ -32,7 +32,7 @@ export function App() {
         <NavLink to="/urlaub">Urlaub</NavLink>
         {isPriv(user) && <NavLink to="/genehmigungen">Genehmigungen</NavLink>}
         <NavLink to="/berichte">Berichte</NavLink>
-        {user.role === 'admin' && <NavLink to="/admin">Verwaltung</NavLink>}
+        {isPriv(user) && <NavLink to="/admin">Verwaltung</NavLink>}
         <span className="spacer" />
         <NavLink to="/konto" className="who">{user.name} · {roleLabel[user.role]}</NavLink>
         <button className="link" onClick={logout}>Abmelden</button>
@@ -43,7 +43,7 @@ export function App() {
           <Route path="/urlaub" element={<AbsencesPage me={user} />} />
           {isPriv(user) && <Route path="/genehmigungen" element={<ApprovalsPage />} />}
           <Route path="/berichte" element={<ReportsPage me={user} />} />
-          {user.role === 'admin' && <Route path="/admin" element={<AdminPage me={user} />} />}
+          {isPriv(user) && <Route path="/admin" element={<AdminPage me={user} />} />}
           <Route path="/konto" element={<AccountPage />} />
           <Route path="*" element={<Navigate to="/zeit" replace />} />
         </Routes>

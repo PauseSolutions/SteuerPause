@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { api, dateDE, eur, roleLabel, type Balance, type Customer, type Holiday, type Me, type Project, type Role, type User } from '../api';
+import { api, dateDE, eur, localISODate, roleLabel, type Balance, type Customer, type Holiday, type Me, type Project, type Role, type Schedule, type Service, type Settings, type User } from '../api';
 import { Card, ErrorMsg, Field, formData, post, useApiMutation } from '../ui';
 import { YearPicker } from './Absences';
 
@@ -8,17 +8,21 @@ interface StateInfo { code: string; name: string }
 const cents = (v: string | undefined) => (v ? Math.round(parseFloat(v.replace(',', '.')) * 100) : null);
 
 export function AdminPage({ me }: { me: Me }) {
-  const [tab, setTab] = useState<'users' | 'projects' | 'holidays'>('users');
+  const [tab, setTab] = useState<'users' | 'projects' | 'services' | 'holidays' | 'settings'>('users');
   return (
     <>
       <div className="tabs">
         <button className={tab === 'users' ? 'on' : ''} onClick={() => setTab('users')}>Benutzer</button>
         <button className={tab === 'projects' ? 'on' : ''} onClick={() => setTab('projects')}>Kunden &amp; Projekte</button>
+        <button className={tab === 'services' ? 'on' : ''} onClick={() => setTab('services')}>Leistungen</button>
         <button className={tab === 'holidays' ? 'on' : ''} onClick={() => setTab('holidays')}>Feiertage</button>
+        <button className={tab === 'settings' ? 'on' : ''} onClick={() => setTab('settings')}>Einstellungen</button>
       </div>
       {tab === 'users' && <Users me={me} />}
       {tab === 'projects' && <Projects />}
+      {tab === 'services' && <Services />}
       {tab === 'holidays' && <Holidays />}
+      {tab === 'settings' && <SettingsTab />}
     </>
   );
 }
@@ -67,9 +71,10 @@ function Users({ me }: { me: Me }) {
               save.mutate({
                 id: edit?.id,
                 body: {
-                  name: f.name, email: f.email, role: f.role, state: f.state, weeklyHours: Number(f.weeklyHours),
-                  employmentStart: f.employmentStart || null,
-                  ...(edit ? { active: f.active === 'on' } : {}),
+                  name: f.name, email: f.email, role: f.role, state: f.state,
+                  employmentStart: f.employmentStart,
+                  openingOvertimeHours: Number((f.openingOvertimeHours || '0').replace(',', '.')),
+                  ...(edit ? { active: f.active === 'on' } : { weeklyHours: Number(f.weeklyHours) }),
                   ...(f.password ? { password: f.password } : {}),
                 },
               });
@@ -83,8 +88,9 @@ function Users({ me }: { me: Me }) {
               </select>
             </Field>
             <Field label="Bundesland (Feiertage)"><StateSelect name="state" defaultValue={edit?.state ?? 'NW'} /></Field>
-            <Field label="Wochenstunden"><input name="weeklyHours" type="number" step="0.5" min="0" max="80" required defaultValue={edit?.weeklyHours ?? 40} /></Field>
-            <Field label="Eintrittsdatum"><input name="employmentStart" type="date" defaultValue={edit?.employmentStart ?? ''} /></Field>
+            {!edit && <Field label="Wochenstunden (Sollzeit)"><input name="weeklyHours" type="number" step="0.5" min="0" max="80" required defaultValue={40} /></Field>}
+            <Field label="Eintrittsdatum (Start Überstundenkonto)"><input name="employmentStart" type="date" required defaultValue={edit?.employmentStart ?? localISODate(new Date())} /></Field>
+            <Field label="Anfangssaldo Überstunden (h)"><input name="openingOvertimeHours" type="text" inputMode="decimal" defaultValue={String(edit?.openingOvertimeHours ?? 0).replace('.', ',')} /></Field>
             <Field label={edit ? 'Neues Passwort (leer = unverändert)' : 'Passwort (min. 10 Zeichen)'}>
               <input name="password" type="password" minLength={10} required={!edit} autoComplete="new-password" />
             </Field>
@@ -95,10 +101,41 @@ function Users({ me }: { me: Me }) {
             </div>
             <ErrorMsg error={save.error} />
           </form>
+          {edit && <Schedules user={edit} />}
           {edit && <Entitlements user={edit} />}
         </Card>
       )}
     </>
+  );
+}
+
+function Schedules({ user }: { user: User }) {
+  const list = useQuery({ queryKey: ['schedules', user.id], queryFn: () => api<Schedule[]>(`/users/${user.id}/schedules`) });
+  const keys = [['schedules'], ['users'], ['overtime']];
+  const save = useApiMutation((v: { validFrom: string; weeklyHours: number }) => api(`/users/${user.id}/schedules/${v.validFrom}`, { method: 'PUT', body: { weeklyHours: v.weeklyHours } }), keys);
+  const del = useApiMutation((validFrom: string) => api(`/users/${user.id}/schedules/${validFrom}`, { method: 'DELETE' }), keys);
+  return (
+    <div className="sub">
+      <h3>Sollzeit-Verlauf (Wochenstunden)</h3>
+      <table>
+        <tbody>
+          {list.data?.map((s, i) => (
+            <tr key={s.validFrom}>
+              <td>{i === 0 ? 'ab Eintritt, ' : ''}gültig ab {dateDE(s.validFrom)}</td>
+              <td className="num"><strong>{s.weeklyHours} Std./Woche</strong></td>
+              <td>{(list.data?.length ?? 0) > 1 && <button className="link danger" onClick={() => confirm('Eintrag löschen?') && del.mutate(s.validFrom)}>Löschen</button>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <form className="row wrap" onSubmit={(e) => { const f = formData(e); save.mutate({ validFrom: f.validFrom!, weeklyHours: Number(f.weeklyHours) }); e.currentTarget.reset(); }}>
+        <Field label="Neu ab"><input name="validFrom" type="date" required /></Field>
+        <Field label="Wochenstunden"><input name="weeklyHours" type="number" step="0.5" min="0" max="80" required /></Field>
+        <button className="btn">Hinzufügen / ändern</button>
+      </form>
+      <p className="muted small">Wirkt auf das Soll im Überstundenkonto ab dem jeweiligen Datum. Ein bestehendes Datum wird überschrieben.</p>
+      <ErrorMsg error={save.error ?? del.error} />
+    </div>
   );
 }
 
@@ -249,6 +286,81 @@ function Holidays() {
           <button className="btn primary">Hinzufügen</button>
         </form>
         <ErrorMsg error={add.error ?? del.error} />
+      </Card>
+    </>
+  );
+}
+
+function Services() {
+  const list = useQuery({ queryKey: ['services'], queryFn: () => api<Service[]>('/services') });
+  const add = useApiMutation((name: string) => post('/services', { name }), [['services']]);
+  const patch = useApiMutation((v: { id: string; body: object }) => api(`/services/${v.id}`, { method: 'PATCH', body: v.body }), [['services'], ['entries'], ['summary']]);
+  return (
+    <Card title="Leistungen">
+      <p className="muted">Eine Leistung (z. B. „Entwicklung“, „Beratung“) wird je Zeiteintrag gewählt und kann in den Berichten ausgewertet werden. Archivierte Leistungen bleiben in alten Einträgen erhalten.</p>
+      <form className="row wrap" onSubmit={(e) => { const f = formData(e); add.mutate(f.name!); e.currentTarget.reset(); }}>
+        <input name="name" placeholder="Neue Leistung" required maxLength={80} className="grow" />
+        <button className="btn primary">Anlegen</button>
+      </form>
+      <ErrorMsg error={add.error ?? patch.error} />
+      <table>
+        <thead><tr><th>Name</th><th>Status</th><th /></tr></thead>
+        <tbody>
+          {list.data?.map((sv) => (
+            <tr key={sv.id} className={sv.active ? '' : 'inactive'}>
+              <td>
+                <input className="inline wide" defaultValue={sv.name} maxLength={80}
+                  onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== sv.name) patch.mutate({ id: sv.id, body: { name: v } }); else e.target.value = sv.name; }} />
+              </td>
+              <td>{sv.active ? 'aktiv' : 'archiviert'}</td>
+              <td><button className="link" onClick={() => patch.mutate({ id: sv.id, body: { active: !sv.active } })}>{sv.active ? 'Archivieren' : 'Reaktivieren'}</button></td>
+            </tr>
+          ))}
+          {list.data?.length === 0 && <tr><td colSpan={3} className="muted">Noch keine Leistungen angelegt.</td></tr>}
+        </tbody>
+      </table>
+    </Card>
+  );
+}
+
+function SettingsTab() {
+  const q = useQuery({ queryKey: ['settings'], queryFn: () => api<Settings>('/settings') });
+  const save = useApiMutation((body: Partial<Settings>) => api('/settings', { method: 'PUT', body }), [['settings'], ['entries']]);
+  const st = q.data;
+  if (!st) return null;
+  const endOfPrevMonth = () => { const d = new Date(); return localISODate(new Date(d.getFullYear(), d.getMonth(), 0)); };
+  const lockDate = st.effectiveLockedUntil ? new Date(st.effectiveLockedUntil + 'T00:00:00').toLocaleDateString('de-DE') : null;
+  return (
+    <>
+      <Card title="Zeiträume sperren">
+        <p>
+          {lockDate ? <>Aktuell gesperrt: alle Zeiten <strong>bis einschließlich {lockDate}</strong>.</> : <>Aktuell ist <strong>kein Zeitraum gesperrt</strong>.</>}
+          {' '}Gesperrte Zeiten können weder angelegt noch geändert oder gelöscht werden (auch nicht durch Verschieben).
+        </p>
+        <form key={st.lockedUntil ?? 'none'} className="row wrap" onSubmit={(e) => { const f = formData(e); save.mutate({ lockedUntil: f.lockedUntil || null }); }}>
+          <Field label="Manuell sperren bis einschließlich"><input name="lockedUntil" type="date" defaultValue={st.lockedUntil ?? ''} /></Field>
+          <button className="btn primary">Speichern</button>
+          <button type="button" className="btn" onClick={() => save.mutate({ lockedUntil: endOfPrevMonth() })}>Bis Ende Vormonat sperren</button>
+          <button type="button" className="btn" disabled={!st.lockedUntil} onClick={() => save.mutate({ lockedUntil: null })}>Manuelle Sperre aufheben</button>
+        </form>
+        <hr />
+        <label className="check">
+          <input type="checkbox" checked={st.autoLockEnabled} onChange={(e) => save.mutate({ autoLockEnabled: e.target.checked })} /> Vormonat automatisch sperren
+        </label>
+        <form key={st.autoLockAfterDays} className="row wrap" onSubmit={(e) => { const f = formData(e); save.mutate({ autoLockAfterDays: Number(f.days) }); }}>
+          <Field label="… ab dem Tag des Folgemonats (1–28)"><input name="days" type="number" min={1} max={28} defaultValue={st.autoLockAfterDays} disabled={!st.autoLockEnabled} /></Field>
+          <button className="btn" disabled={!st.autoLockEnabled}>Übernehmen</button>
+        </form>
+        <p className="muted small">Beispiel „5“: Der Oktober ist ab dem 5. November gesperrt. Es gilt immer das spätere Datum aus manueller und automatischer Sperre.</p>
+        <label className="check">
+          <input type="checkbox" checked={st.chefBypassLock} onChange={(e) => save.mutate({ chefBypassLock: e.target.checked })} /> Chef darf gesperrte Zeiträume trotzdem bearbeiten
+        </label>
+        <ErrorMsg error={save.error} />
+      </Card>
+      <Card title="Zeiterfassung">
+        <label className="check">
+          <input type="checkbox" checked={st.serviceRequired} onChange={(e) => save.mutate({ serviceRequired: e.target.checked })} /> Leistung ist bei jedem Zeiteintrag Pflicht
+        </label>
       </Card>
     </>
   );

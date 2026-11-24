@@ -6,14 +6,13 @@ import { config } from '../config.js';
 import type { Db } from '../db/index.js';
 import { sessions, users } from '../db/schema.js';
 
-export type Role = 'admin' | 'manager' | 'employee';
+export type Role = 'chef' | 'ma';
 export interface AuthUser {
   id: string;
   email: string;
   name: string;
   role: Role;
   state: string;
-  weeklyHours: number;
 }
 
 export const COOKIE = 'sid';
@@ -39,7 +38,6 @@ export async function userFromToken(db: Db, token: string | undefined): Promise<
       name: users.name,
       role: users.role,
       state: users.state,
-      weeklyHours: users.weeklyHours,
     })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
@@ -61,4 +59,4 @@ export const requireRole =
     if (roles.length && !roles.includes(req.user.role)) return reply.code(403).send({ error: 'Keine Berechtigung' });
   };
 
-export const isPrivileged = (u: AuthUser) => u.role === 'admin' || u.role === 'manager';
+export const isPrivileged = (u: AuthUser) => u.role === 'chef';

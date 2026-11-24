@@ -25,9 +25,9 @@ beforeAll(async () => {
   const rows = await handle.db
     .insert(users)
     .values([
-      { email: 'admin@t.de', name: 'Admin', role: 'admin', state: 'NW', passwordHash: pw },
-      { email: 'chef@t.de', name: 'Chefin', role: 'manager', state: 'BY', passwordHash: pw },
-      { email: 'emp@t.de', name: 'Mitarbeiter', role: 'employee', state: 'BY', passwordHash: pw },
+      { email: 'admin@t.de', name: 'Admin', role: 'chef', state: 'NW', employmentStart: '2026-01-01', passwordHash: pw },
+      { email: 'chef@t.de', name: 'Chefin', role: 'chef', state: 'BY', employmentStart: '2026-01-01', passwordHash: pw },
+      { email: 'emp@t.de', name: 'Mitarbeiter', role: 'ma', state: 'BY', employmentStart: '2026-01-01', passwordHash: pw },
     ])
     .returning();
   await handle.db.insert(vacationEntitlements).values(rows.map((u) => ({ userId: u.id, year: 2027, days: 30 })));
@@ -145,12 +145,131 @@ describe('Urlaub', () => {
     expect(await get('true')).toBe(0.5);
   });
 
-  it('Soll/Ist-Saldo berücksichtigt Feiertage und Urlaub', async () => {
-    const emp = (await login('emp@t.de')).headers;
-    const b = (await app.inject({ url: '/api/reports/balance?year=2027&month=1', headers: emp })).json();
-    // Jan 2027 BY: 21 Werktage − 1.1. (Fr) − 6.1. (Mi) = 19; Urlaub 4 Tage genehmigt
-    expect(b.workingDays).toBe(19);
-    expect(b.absenceDays).toBe(4);
-    expect(b.targetHours).toBe((19 - 4) * 8);
+});
+
+describe('Rollen', () => {
+  it('nur Chef sieht Verwaltung; MA sieht keine Kollegen-Details und keine Sätze', async () => {
+    const ma = (await login('emp@t.de')).headers;
+    const chef = (await login('admin@t.de')).headers;
+    expect((await app.inject({ method: 'POST', url: '/api/users', headers: ma, payload: {} })).statusCode).toBe(403);
+    const list = (await app.inject({ url: '/api/users', headers: ma })).json();
+    const other = list.find((u: { name: string }) => u.name === 'Chefin');
+    expect(other.email).toBeUndefined();
+    const all = (await app.inject({ url: '/api/users', headers: chef })).json();
+    expect(all.find((u: { name: string }) => u.name === 'Chefin').email).toBe('chef@t.de'); // Chef sieht Details
   });
 });
+
+describe('Überstundenkonto & Sollzeit-Verlauf', () => {
+  it('rechnet Soll mit Verlauf, Abwesenheit und Anfangssaldo', async () => {
+    const chef = (await login('admin@t.de')).headers;
+    const created = await app.inject({
+      method: 'POST', url: '/api/users', headers: chef,
+      payload: { email: 'ot@t.de', name: 'Ü-Konto', role: 'ma', state: 'NW', employmentStart: '2026-01-05', weeklyHours: 40, openingOvertimeHours: 10, password: 'passwort-12345' },
+    });
+    expect(created.statusCode).toBe(201);
+    const u = created.json();
+    expect(u.weeklyHours).toBe(40);
+
+    // ab 02.02. nur noch 20 Std./Woche
+    expect((await app.inject({ method: 'PUT', url: `/api/users/${u.id}/schedules/2026-02-02`, headers: chef, payload: { weeklyHours: 20 } })).statusCode).toBe(200);
+    // letzter Eintrag darf nicht gelöscht werden, wenn er der einzige wäre
+    const sch = (await app.inject({ url: `/api/users/${u.id}/schedules`, headers: chef })).json();
+    expect(sch).toHaveLength(2);
+
+    await app.inject({ method: 'PUT', url: `/api/users/${u.id}/entitlements/2026`, headers: chef, payload: { days: 30 } });
+    const abs = await app.inject({ method: 'POST', url: '/api/absences', headers: chef, payload: { userId: u.id, type: 'vacation', startDate: '2026-02-09', endDate: '2026-02-10' } });
+    expect(abs.json().status).toBe('approved'); // durch Chef erfasst → direkt genehmigt
+
+    const cust = (await app.inject({ method: 'POST', url: '/api/customers', headers: chef, payload: { name: 'ÜK' } })).json();
+    const proj = (await app.inject({ method: 'POST', url: '/api/projects', headers: chef, payload: { customerId: cust.id, name: 'ÜP' } })).json();
+    // 12.01.2026 08:00–16:00 Berlin (UTC+1) = 8 Std.
+    const e = await app.inject({ method: 'POST', url: '/api/time/entries', headers: chef, payload: { userId: u.id, projectId: proj.id, startedAt: '2026-01-12T07:00:00Z', endedAt: '2026-01-12T15:00:00Z' } });
+    expect(e.statusCode).toBe(201);
+
+    const r = (await app.inject({ url: `/api/reports/overtime?userId=${u.id}&through=2026-02-27`, headers: chef })).json();
+    expect(r.months.map((m: { month: string }) => m.month)).toEqual(['2026-01', '2026-02']);
+    const [jan, feb] = r.months;
+    expect(jan.targetHours).toBe(160); // 20 Arbeitstage ab Mo 05.01. × 8
+    expect(jan.actualHours).toBe(8);
+    expect(jan.cumulativeHours).toBe(10 + 8 - 160);
+    expect(feb.absenceDays).toBe(2);
+    expect(feb.targetHours).toBe((20 - 2) * 4); // 20 Arbeitstage × 4 Std., 2 Tage Urlaub
+    expect(r.balanceHours).toBe(10 + 8 - 160 - 72);
+
+    // MA sieht nur das eigene Konto
+    const ma = (await login('emp@t.de')).headers;
+    expect((await app.inject({ url: `/api/reports/overtime?userId=${u.id}`, headers: ma })).statusCode).toBe(403);
+    expect((await app.inject({ url: '/api/reports/overtime', headers: ma })).statusCode).toBe(200);
+  });
+});
+
+describe('Leistungen', () => {
+  it('Chef pflegt Leistungen; Auswahl je Zeiteintrag; Pflicht-Einstellung; Auswertung', async () => {
+    const chef = (await login('admin@t.de')).headers;
+    const ma = (await login('emp@t.de')).headers;
+    expect((await app.inject({ method: 'POST', url: '/api/services', headers: ma, payload: { name: 'X' } })).statusCode).toBe(403);
+
+    const dev = (await app.inject({ method: 'POST', url: '/api/services', headers: chef, payload: { name: 'Entwicklung' } })).json();
+    expect((await app.inject({ method: 'POST', url: '/api/services', headers: chef, payload: { name: 'Entwicklung' } })).statusCode).toBe(409);
+    const ren = await app.inject({ method: 'PATCH', url: `/api/services/${dev.id}`, headers: chef, payload: { name: 'Software-Entwicklung' } });
+    expect(ren.json().name).toBe('Software-Entwicklung');
+
+    const projects = (await app.inject({ url: '/api/projects', headers: ma })).json();
+    const mk = (serviceId?: string | null) =>
+      app.inject({ method: 'POST', url: '/api/time/entries', headers: ma, payload: { projectId: projects[0].id, serviceId, startedAt: '2027-04-01T08:00:00Z', endedAt: '2027-04-01T10:00:00Z' } });
+    expect((await mk(dev.id)).json().serviceId).toBe(dev.id);
+    expect((await mk()).statusCode).toBe(201); // optional
+
+    await app.inject({ method: 'PUT', url: '/api/settings', headers: chef, payload: { serviceRequired: true } });
+    expect((await mk()).statusCode).toBe(400);
+    await app.inject({ method: 'PUT', url: '/api/settings', headers: chef, payload: { serviceRequired: false } });
+
+    const rep = (await app.inject({ url: '/api/reports/summary?from=2027-04-01&to=2027-04-30&groupBy=service', headers: chef })).json();
+    const byName = Object.fromEntries(rep.groups.map((g: { label: string; hours: number }) => [g.label, g.hours]));
+    expect(byName['Software-Entwicklung']).toBe(2);
+    expect(byName['Ohne Leistung']).toBe(2);
+
+    await app.inject({ method: 'PATCH', url: `/api/services/${dev.id}`, headers: chef, payload: { active: false } });
+    expect((await mk(dev.id)).statusCode).toBe(400); // archiviert
+  });
+});
+
+describe('Sperren von Zeiträumen', () => {
+  it('sperrt Anlegen/Ändern/Löschen; Chef-Ausnahme nur per Einstellung', async () => {
+    const chef = (await login('admin@t.de')).headers;
+    const ma = (await login('emp@t.de')).headers;
+    const projects = (await app.inject({ url: '/api/projects', headers: ma })).json();
+    const mk = (headers: typeof ma, day: string) =>
+      app.inject({ method: 'POST', url: '/api/time/entries', headers, payload: { projectId: projects[0].id, startedAt: `${day}T08:00:00Z`, endedAt: `${day}T09:00:00Z` } });
+
+    const open = (await mk(ma, '2027-05-10')).json(); // vor der Sperre angelegt
+    expect(open.id).toBeTruthy();
+
+    const put = await app.inject({ method: 'PUT', url: '/api/settings', headers: chef, payload: { lockedUntil: '2027-05-31' } });
+    expect(put.json().effectiveLockedUntil).toBe('2027-05-31');
+    expect((await app.inject({ method: 'PUT', url: '/api/settings', headers: ma, payload: { lockedUntil: null } })).statusCode).toBe(403);
+
+    expect((await mk(ma, '2027-05-20')).statusCode).toBe(423);
+    expect((await mk(chef, '2027-05-20')).statusCode).toBe(423); // Chef standardmäßig auch gesperrt
+    expect((await mk(ma, '2027-06-02')).statusCode).toBe(201);   // nach der Sperre ok
+
+    expect((await app.inject({ method: 'PATCH', url: `/api/time/entries/${open.id}`, headers: ma, payload: { description: 'x' } })).statusCode).toBe(423);
+    expect((await app.inject({ method: 'DELETE', url: `/api/time/entries/${open.id}`, headers: ma })).statusCode).toBe(423);
+    // Verschieben aus der Sperre heraus ist ebenfalls verboten (Alt-Datum liegt in der Sperre)
+    expect((await app.inject({ method: 'PATCH', url: `/api/time/entries/${open.id}`, headers: ma, payload: { startedAt: '2027-06-10T08:00:00Z', endedAt: '2027-06-10T09:00:00Z' } })).statusCode).toBe(423);
+
+    const list = (await app.inject({ url: `/api/time/entries?from=2027-05-01T00:00:00Z&to=2027-07-01T00:00:00Z`, headers: ma })).json();
+    expect(list.find((e: { id: string }) => e.id === open.id).locked).toBe(true);
+    expect(list.filter((e: { locked: boolean }) => !e.locked).length).toBeGreaterThan(0);
+
+    // Chef-Ausnahme aktivieren
+    await app.inject({ method: 'PUT', url: '/api/settings', headers: chef, payload: { chefBypassLock: true } });
+    expect((await mk(chef, '2027-05-20')).statusCode).toBe(201);
+    expect((await mk(ma, '2027-05-21')).statusCode).toBe(423); // MA bleibt gesperrt
+
+    await app.inject({ method: 'PUT', url: '/api/settings', headers: chef, payload: { lockedUntil: null, chefBypassLock: false } });
+    expect((await mk(ma, '2027-05-22')).statusCode).toBe(201);
+  });
+});
+
