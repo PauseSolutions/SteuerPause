@@ -1280,12 +1280,16 @@ describe('Eigene Reihenfolge im Teamkalender', () => {
     const emp = (await login('emp@t.de')).headers;
     const a = (await app.inject({ url: '/api/users', headers: chef })).json() as { id: string }[];
     const ids = a.map((u) => u.id).reverse();
-    expect((await app.inject({ url: '/api/auth/team-order', headers: chef })).json()).toEqual({ ids: [] }); // Standard: alphabetisch
+    expect((await app.inject({ url: '/api/auth/team-order', headers: chef })).json()).toEqual({ ids: [], hidden: [] }); // Standard: alphabetisch
     expect((await app.inject({ method: 'PUT', url: '/api/auth/team-order', headers: chef, payload: { ids } })).statusCode).toBe(200);
-    expect((await app.inject({ url: '/api/auth/team-order', headers: chef })).json()).toEqual({ ids });
-    expect((await app.inject({ url: '/api/auth/team-order', headers: emp })).json()).toEqual({ ids: [] }); // andere sehen ihre eigene Reihenfolge
+    expect((await app.inject({ url: '/api/auth/team-order', headers: chef })).json()).toEqual({ ids, hidden: [] });
+    expect((await app.inject({ url: '/api/auth/team-order', headers: emp })).json()).toEqual({ ids: [], hidden: [] }); // andere sehen ihre eigene Reihenfolge
     expect((await app.inject({ method: 'PUT', url: '/api/auth/team-order', headers: chef, payload: { ids: ['kein-uuid'] } })).statusCode).toBe(400);
-    expect((await app.inject({ method: 'PUT', url: '/api/auth/team-order', headers: chef, payload: { ids: [] } })).json()).toEqual({ ids: [] });
+    // Kollegen ausblenden (pro Person) – die Reihenfolge bleibt dabei erhalten
+    const hide = [ids[0]!];
+    expect((await app.inject({ method: 'PUT', url: '/api/auth/team-order', headers: chef, payload: { ids, hidden: hide } })).json()).toEqual({ ids, hidden: hide });
+    expect((await app.inject({ url: '/api/auth/team-order', headers: emp })).json().hidden).toEqual([]); // nur für die eigene Ansicht
+    expect((await app.inject({ method: 'PUT', url: '/api/auth/team-order', headers: chef, payload: { ids: [], hidden: [] } })).json()).toEqual({ ids: [], hidden: [] });
     expect((await app.inject({ url: '/api/auth/team-order' })).statusCode).toBe(401);
   });
 });

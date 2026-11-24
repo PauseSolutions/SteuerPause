@@ -137,16 +137,19 @@ export function authRoutes(db: Db) {
     });
 
     /** Eigene Darstellung (hell/dunkel/system) – pro Benutzer in der Datenbank gespeichert */
-    /** Eigene Reihenfolge der Kollegen im Teamkalender (pro Person gespeichert) */
+    /** Eigene Ansicht des Teamkalenders: Reihenfolge der Kollegen und ausgeblendete Kollegen (pro Person gespeichert) */
     app.get('/auth/team-order', { preHandler: requireRole() }, async (req) => {
-      const [u] = await db.select({ order: users.teamOrder }).from(users).where(eq(users.id, req.user!.id));
-      return { ids: u?.order ?? [] };
+      const [u] = await db.select({ order: users.teamOrder, hidden: users.teamHidden }).from(users).where(eq(users.id, req.user!.id));
+      return { ids: u?.order ?? [], hidden: u?.hidden ?? [] };
     });
     app.put('/auth/team-order', { preHandler: requireRole() }, async (req) => {
-      const { ids } = z.object({ ids: z.array(z.string().uuid()).max(500) }).parse(req.body);
-      const unique = [...new Set(ids)];
-      await db.update(users).set({ teamOrder: unique.length ? unique : null }).where(eq(users.id, req.user!.id));
-      return { ids: unique };
+      const uuids = z.array(z.string().uuid()).max(500);
+      const body = z.object({ ids: uuids, hidden: uuids.optional() }).parse(req.body);
+      const ids = [...new Set(body.ids)];
+      const hidden = body.hidden ? [...new Set(body.hidden)] : undefined;
+      await db.update(users).set({ teamOrder: ids.length ? ids : null, ...(hidden ? { teamHidden: hidden.length ? hidden : null } : {}) }).where(eq(users.id, req.user!.id));
+      const [u] = await db.select({ hidden: users.teamHidden }).from(users).where(eq(users.id, req.user!.id));
+      return { ids, hidden: u?.hidden ?? [] };
     });
 
     app.put('/auth/theme', { preHandler: requireRole() }, async (req) => {

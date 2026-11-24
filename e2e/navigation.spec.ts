@@ -126,14 +126,14 @@ test('Übersicht: Reihenfolge der Kollegen ändern, bleibt nach dem Neuladen erh
   await expect.poll(async () => (await names()).length).toBeGreaterThan(2);
   const before = (await names()).map((n) => n.replace(/\s+/g, ' ').trim());
   const first = before[0]!;
-  await page.getByRole('button', { name: 'Reihenfolge' }).click();
+  await page.getByRole('button', { name: 'Ansicht anpassen' }).click();
   await page.getByRole('button', { name: new RegExp(`${first.split(' ')[0]}.* nach unten`) }).first().click();
   await expect.poll(async () => (await names())[1]).toContain(first.split(' ')[0]!);
   await page.reload();
   await expect.poll(async () => (await names())[1]).toContain(first.split(' ')[0]!);
   // zurück zu alphabetisch
-  await page.getByRole('button', { name: 'Reihenfolge' }).click();
-  await page.getByRole('button', { name: 'Alphabetisch' }).click();
+  await page.getByRole('button', { name: 'Ansicht anpassen' }).click();
+  await page.getByRole('button', { name: 'Zurücksetzen' }).click();
   await expect.poll(async () => (await names())[0]).toContain(first.split(' ')[0]!);
 });
 
@@ -149,4 +149,25 @@ test('Vertragsende in den Stammdaten setzen → Team zeigt „Vertrag endet“',
   await expect(page.getByText(`Vertrag endet am`)).toBeVisible();
   await page.getByRole('link', { name: 'Alle Mitarbeiter' }).click();
   await expect(page.getByRole('link', { name: /Ende Gelaende/ }).getByText(/Vertrag endet 30\.06\./)).toBeVisible();
+});
+
+test('Übersicht: Kollegen im Teamkalender abwählen, nach „Fertig“ nur noch die gewählten', async ({ page }) => {
+  await login(page, ADMIN.email, ADMIN.password);
+  await createUser(page.request, 'Hanna Hidden');
+  await page.goto('/start');
+  const rowOf = (name: string) => page.locator('table.cal tbody tr', { hasText: name });
+  await expect(rowOf('Hanna Hidden')).toBeVisible();
+  await page.getByRole('button', { name: 'Ansicht anpassen' }).click();
+  await page.getByLabel('Hanna Hidden im Kalender anzeigen').uncheck();
+  await expect(rowOf('Hanna Hidden')).toBeVisible(); // beim Anpassen noch sichtbar (abgedunkelt)
+  await page.getByRole('button', { name: 'Fertig' }).click();
+  await expect(rowOf('Hanna Hidden')).toHaveCount(0);
+  await expect(page.getByText(/ausgeblendet/)).toBeVisible();
+  await page.reload();
+  await expect(rowOf('Hanna Hidden')).toHaveCount(0); // bleibt gespeichert
+  // zurücksetzen
+  await page.getByRole('button', { name: 'Ansicht anpassen' }).click();
+  await page.getByRole('button', { name: 'Zurücksetzen' }).click();
+  await page.getByRole('button', { name: 'Fertig' }).click();
+  await expect(rowOf('Hanna Hidden')).toBeVisible();
 });

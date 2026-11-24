@@ -4083,9 +4083,9 @@ paths:
           content: *id001
   /auth/team-order:
     get:
-      summary: Eigene Reihenfolge im Teamkalender lesen
-      description: 'Liefert die persönlich gespeicherte Reihenfolge der Kollegen (Benutzer-IDs). Nicht
-        genannte Personen folgen alphabetisch; leere Liste = alphabetisch.
+      summary: Eigene Ansicht des Teamkalenders lesen
+      description: 'Reihenfolge der Kollegen (`ids`) und ausgeblendete Kollegen (`hidden`) – pro angemeldeter
+        Person gespeichert. Nicht genannte Personen folgen alphabetisch; leere Listen = alle, alphabetisch.
 
 
         Zugriff: angemeldet'
@@ -4106,10 +4106,15 @@ paths:
                     items:
                       type: string
                       format: uuid
+                  hidden:
+                    type: array
+                    items:
+                      type: string
+                      format: uuid
     put:
-      summary: Eigene Reihenfolge im Teamkalender speichern
-      description: 'Speichert die Reihenfolge pro angemeldeter Person in der Datenbank; andere sehen ihre
-        eigene. `ids: []` setzt auf alphabetisch zurück.
+      summary: Eigene Ansicht des Teamkalenders speichern
+      description: 'Reihenfolge der Kollegen (`ids`) und ausgeblendete Kollegen (`hidden`) – pro angemeldeter
+        Person gespeichert. Nicht genannte Personen folgen alphabetisch; leere Listen = alle, alphabetisch.
 
 
         Zugriff: angemeldet'
@@ -4130,6 +4135,12 @@ paths:
                   items:
                     type: string
                     format: uuid
+                hidden:
+                  type: array
+                  maxItems: 500
+                  items:
+                    type: string
+                    format: uuid
               required:
               - ids
       responses:
@@ -4141,6 +4152,11 @@ paths:
                 type: object
                 properties:
                   ids:
+                    type: array
+                    items:
+                      type: string
+                      format: uuid
+                  hidden:
                     type: array
                     items:
                       type: string

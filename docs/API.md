@@ -140,7 +140,7 @@ Validierungsfehler (`400`) haben das Format `"feld: Meldung"`, z. B. `"startDate
 - `DELETE /auth/sessions/{id}` – Eine Sitzung beenden
 - `PUT /auth/theme` – Darstellung speichern
 - `POST /auth/password` – Eigenes Passwort ändern
-- `GET/PUT /auth/team-order` – eigene Reihenfolge der Kollegen im Teamkalender: `{ ids: [Benutzer-ID …] }` (pro angemeldeter Person gespeichert; nicht genannte folgen alphabetisch; leere Liste = alphabetisch)
+- `GET/PUT /auth/team-order` – eigene Ansicht des Teamkalenders: `{ ids: [Benutzer-ID …], hidden: [Benutzer-ID …] }` – Reihenfolge der Kollegen und die ausgeblendeten (pro angemeldeter Person gespeichert; nicht genannte folgen alphabetisch; leere Listen = alle, alphabetisch)
 - `POST /auth/forgot` – Passwort vergessen (ohne Anmeldung): `{ email }` → immer `200` mit neutraler Meldung; bei bestehendem aktivem Konto geht eine E-Mail mit Einmal-Link (1 Stunde gültig, höchstens 1 pro Minute)
 - `POST /auth/reset` – Neues Passwort mit dem Link-Token: `{ token, password }` (min. 10 Zeichen) → `200`; ungültig/abgelaufen/benutzt → `400` mit `code: invalid_token`; beendet alle Sitzungen der Person
 - `GET/PUT /integrations/notifications` (Chef) – E-Mail-Benachrichtigungen: `notifyNewRequest`, `notifyDecision` (an/aus), `mailSender`, `appUrl`; `notifyPasswordReset` ist immer `true`. `POST /integrations/notifications/test` sendet eine Testnachricht an den angemeldeten Chef

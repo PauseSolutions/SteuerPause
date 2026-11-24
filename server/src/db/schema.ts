@@ -43,6 +43,8 @@ export const users = pgTable('users', {
   archived: boolean('archived').notNull().default(false),
   /** Eigene Reihenfolge der Kollegen im Teamkalender (Benutzer-IDs); nicht genannte folgen alphabetisch */
   teamOrder: jsonb('team_order').$type<string[]>(),
+  /** Kollegen, die diese Person im Teamkalender nicht sehen möchte (Benutzer-IDs) */
+  teamHidden: jsonb('team_hidden').$type<string[]>(),
   /** Darstellung: system | light | dark – pro Benutzer in der Datenbank */
   theme: text('theme').notNull().default('system'),
   createdAt: createdAt(),

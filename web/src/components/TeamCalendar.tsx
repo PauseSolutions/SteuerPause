@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronLeft, ChevronRight, GripVertical, RotateCcw, Users } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { absenceBadge, api, isoWeekday, localISODate, typeLabel, workdaysOn, type Absence, type Holiday, type Me, type User, type UserWorkdays } from '../api';
 import { Card } from '../ui';
 
@@ -28,21 +28,33 @@ export function TeamCalendar({ me }: { me: Me }) {
   const halfDay = new Map((holidays.data ?? []).filter((h) => h.half).map((h) => [h.date, h.name])); // betrieblich halbe Tage
   // Eigene Reihenfolge der Kollegen (pro Person in der Datenbank); nicht genannte folgen alphabetisch
   const qc = useQueryClient();
-  const orderQ = useQuery({ queryKey: ['teamOrder'], queryFn: () => api<{ ids: string[] }>('/auth/team-order') });
+  const orderQ = useQuery({ queryKey: ['teamOrder'], queryFn: () => api<{ ids: string[]; hidden: string[] }>('/auth/team-order') });
   const [sorting, setSorting] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
   const rank = new Map((orderQ.data?.ids ?? []).map((uid, i) => [uid, i]));
-  const rows = (users.data ?? []).filter((u) => !u.archived).sort((a, b) => (rank.get(a.id) ?? 1e6) - (rank.get(b.id) ?? 1e6) || a.name.localeCompare(b.name, 'de'));
-  const saveOrder = (ids: string[]) => {
-    qc.setQueryData(['teamOrder'], { ids }); // sofort anzeigen
-    api('/auth/team-order', { method: 'PUT', body: { ids } }).catch(() => qc.invalidateQueries({ queryKey: ['teamOrder'] }));
+  const [localHidden, setLocalHidden] = useState<string[] | null>(null); // sofortige Anzeige des Häkchens, bis der Server-Stand da ist
+  useEffect(() => { setLocalHidden(null); }, [orderQ.data]);
+  const hiddenIds = new Set(localHidden ?? orderQ.data?.hidden ?? []);
+  const all = (users.data ?? []).filter((u) => !u.archived).sort((a, b) => (rank.get(a.id) ?? 1e6) - (rank.get(b.id) ?? 1e6) || a.name.localeCompare(b.name, 'de'));
+  // Beim Anpassen sind alle sichtbar (mit Häkchen); danach nur noch die gewählten
+  const rows = sorting ? all : all.filter((u) => !hiddenIds.has(u.id));
+  const hiddenCount = all.filter((u) => hiddenIds.has(u.id)).length;
+  const saveView = (ids: string[], hidden: string[]) => {
+    qc.setQueryData(['teamOrder'], { ids, hidden }); // sofort anzeigen
+    api('/auth/team-order', { method: 'PUT', body: { ids, hidden } }).catch(() => qc.invalidateQueries({ queryKey: ['teamOrder'] }));
   };
   const move = (uid: string, to: number) => {
-    const ids = rows.map((r) => r.id);
+    const ids = all.map((r) => r.id);
     const from = ids.indexOf(uid);
     if (from < 0 || to < 0 || to >= ids.length || to === from) return;
     ids.splice(to, 0, ...ids.splice(from, 1));
-    saveOrder(ids);
+    saveView(ids, [...hiddenIds]);
+  };
+  const toggleShown = (uid: string) => {
+    const next = new Set(hiddenIds);
+    if (next.has(uid)) next.delete(uid); else next.add(uid);
+    setLocalHidden([...next]);
+    saveView(all.map((r) => r.id), [...next]);
   };
   // Wie viele sind an einem Tag da? (Werktag, kein Feiertag, nicht frei wegen Teilzeit, keine genehmigte Abwesenheit)
   const presentOn = (day: number) => {
@@ -63,8 +75,8 @@ export function TeamCalendar({ me }: { me: Me }) {
       title="Team: wer ist wann da?"
       actions={
         <div className="row wrap" style={{ margin: 0 }}>
-        <button type="button" className={`btn sm ${sorting ? 'primary' : ''}`} aria-pressed={sorting} onClick={() => setSorting((v) => !v)} title="Reihenfolge der Kollegen ändern – wird nur für dich gespeichert">{sorting ? <><Check size={15} /> Fertig</> : <><ArrowUpDown size={15} /> Reihenfolge</>}</button>
-        {sorting && !!orderQ.data?.ids.length && <button type="button" className="btn sm" onClick={() => saveOrder([])} title="Zurück zur alphabetischen Reihenfolge"><RotateCcw size={15} /> Alphabetisch</button>}
+        <button type="button" className={`btn sm ${sorting ? 'primary' : ''}`} aria-pressed={sorting} onClick={() => setSorting((v) => !v)} title="Kollegen ein-/ausblenden und die Reihenfolge ändern – wird nur für dich gespeichert">{sorting ? <><Check size={15} /> Fertig</> : <><ArrowUpDown size={15} /> Ansicht anpassen</>}</button>
+        {sorting && (!!orderQ.data?.ids.length || hiddenCount > 0) && <button type="button" className="btn sm" onClick={() => saveView([], [])} title="Alle Kollegen anzeigen, alphabetisch sortiert"><RotateCcw size={15} /> Zurücksetzen</button>}
         <div className="seg">
           <button type="button" aria-label="Vorheriger Monat" onClick={() => setMonth(new Date(y, m - 1, 1))}><ChevronLeft size={17} /></button>
           <button type="button" style={{ cursor: 'default', minWidth: '9.5rem', justifyContent: 'center', textTransform: 'capitalize' }}>{month.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })}</button>
@@ -74,7 +86,7 @@ export function TeamCalendar({ me }: { me: Me }) {
       }
     >
       {todayPresent != null && (
-        <p className="cal-summary"><strong>{todayPresent}</strong> von {rows.length} {rows.length === 1 ? 'Person ist' : 'Personen sind'} heute da{rows.length - todayPresent > 0 && <> · <strong>{rows.length - todayPresent}</strong> abwesend oder frei</>}</p>
+        <p className="cal-summary"><strong>{todayPresent}</strong> von {rows.length} {rows.length === 1 ? 'Person ist' : 'Personen sind'} heute da{rows.length - todayPresent > 0 && <> · <strong>{rows.length - todayPresent}</strong> abwesend oder frei</>}{hiddenCount > 0 && !sorting && <span className="muted"> · {hiddenCount} ausgeblendet</span>}</p>
       )}
       <div className="scroll" tabIndex={0} role="region" aria-label="Teamkalender, mit Pfeiltasten scrollbar">
         <table className={`cal ${sorting ? 'sorting' : ''}`}>
@@ -90,9 +102,10 @@ export function TeamCalendar({ me }: { me: Me }) {
           </thead>
           <tbody>
             {rows.map((u, ri) => (
-              <tr key={u.id} className={dragId === u.id ? 'dragging' : ''} draggable={sorting} onDragStart={(e) => { setDragId(u.id); e.dataTransfer.effectAllowed = 'move'; }} onDragEnd={() => setDragId(null)} onDragOver={(e) => { if (sorting && dragId) e.preventDefault(); }} onDrop={(e) => { e.preventDefault(); if (dragId) move(dragId, ri); setDragId(null); }}>
+              <tr key={u.id} className={`${dragId === u.id ? 'dragging' : ''} ${sorting && hiddenIds.has(u.id) ? 'muted-row' : ''}`} draggable={sorting} onDragStart={(e) => { setDragId(u.id); e.dataTransfer.effectAllowed = 'move'; }} onDragEnd={() => setDragId(null)} onDragOver={(e) => { if (sorting && dragId) e.preventDefault(); }} onDrop={(e) => { e.preventDefault(); if (dragId) move(dragId, ri); setDragId(null); }}>
                 <th className="who"><span>{sorting && (
                     <span className="sort-ctl">
+                      <input type="checkbox" checked={!hiddenIds.has(u.id)} onChange={() => toggleShown(u.id)} aria-label={`${u.name} im Kalender anzeigen`} title="Im Kalender anzeigen" />
                       <GripVertical size={15} className="grip" aria-hidden="true" />
                       <button type="button" className="icon-btn" aria-label={`${u.name} nach oben`} disabled={ri === 0} onClick={() => move(u.id, ri - 1)}><ArrowUp size={14} /></button>
                       <button type="button" className="icon-btn" aria-label={`${u.name} nach unten`} disabled={ri === rows.length - 1} onClick={() => move(u.id, ri + 1)}><ArrowDown size={14} /></button>
