@@ -38,20 +38,34 @@ const timing = z
   .refine((v) => v.endedAt > v.startedAt, { message: 'Ende muss nach dem Beginn liegen', path: ['endedAt'] })
   .refine((v) => (v.endedAt.getTime() - v.startedAt.getTime()) / 3_600_000 <= MAX_HOURS, { message: `Maximal ${MAX_HOURS} Stunden pro Eintrag`, path: ['endedAt'] });
 
-/** Pause: Beginn + Minuten. Daraus entstehen zwei Einträge (vor und nach der Pause). */
-const pause = z.object({ breakAt: z.coerce.date().optional(), breakMinutes: z.number().int().min(0).max(600).default(0) });
+/**
+ * Pausen: entweder mehrere (`breaks`) oder – wie bisher – eine (`breakAt` + `breakMinutes`).
+ * Aus Beginn/Ende und n Pausen entstehen n + 1 Einträge.
+ */
+const pause = z.object({
+  breakAt: z.coerce.date().optional(),
+  breakMinutes: z.number().int().min(0).max(600).default(0),
+  breaks: z.array(z.object({ at: z.coerce.date(), minutes: z.number().int().min(1).max(600) })).max(6).optional(),
+});
 
-/** Teilt [start, end] um die Pause; liefert 1 oder 2 Zeitspannen */
-function splitAroundBreak(start: Date, end: Date, p: { breakAt?: Date; breakMinutes: number }): { startedAt: Date; endedAt: Date }[] {
-  if (!p.breakMinutes) return [{ startedAt: start, endedAt: end }];
-  if (!p.breakAt) throw new HttpError(400, 'Bitte angeben, wann die Pause beginnt');
-  const breakEnd = new Date(p.breakAt.getTime() + p.breakMinutes * 60_000);
-  if (p.breakAt <= start) throw new HttpError(400, 'Die Pause muss nach dem Beginn starten');
-  if (breakEnd >= end) throw new HttpError(400, 'Die Pause muss vor dem Ende enden');
-  return [
-    { startedAt: start, endedAt: p.breakAt },
-    { startedAt: breakEnd, endedAt: end },
-  ];
+/** Teilt [start, end] um die Pausen; liefert mindestens eine Zeitspanne */
+function splitAroundBreak(start: Date, end: Date, p: z.infer<typeof pause>): { startedAt: Date; endedAt: Date }[] {
+  const list = p.breaks ?? (p.breakMinutes ? [{ at: p.breakAt as Date, minutes: p.breakMinutes }] : []);
+  if (list.length === 0) return [{ startedAt: start, endedAt: end }];
+  const sorted = [...list].sort((a, b) => (a.at?.getTime() ?? 0) - (b.at?.getTime() ?? 0));
+  const parts: { startedAt: Date; endedAt: Date }[] = [];
+  let from = start;
+  for (const [i, br] of sorted.entries()) {
+    if (!br.at) throw new HttpError(400, 'Bitte angeben, wann die Pause beginnt');
+    const label = sorted.length > 1 ? `Die ${i + 1}. Pause` : 'Die Pause';
+    const brEnd = new Date(br.at.getTime() + br.minutes * 60_000);
+    if (br.at <= from) throw new HttpError(400, `${label} muss nach dem Beginn bzw. der vorherigen Pause starten`);
+    if (brEnd >= end) throw new HttpError(400, `${label} muss vor dem Ende enden`);
+    parts.push({ startedAt: from, endedAt: br.at });
+    from = brEnd;
+  }
+  parts.push({ startedAt: from, endedAt: end });
+  return parts;
 }
 
 export function timeRoutes(db: Db) {
@@ -197,18 +211,17 @@ export function timeRoutes(db: Db) {
           .set({ projectId, ...(body.projectId !== undefined ? { deletedProjectName: null } : {}), description, startedAt: parts[0]!.startedAt, endedAt: parts[0]!.endedAt, updatedAt: now, updatedBy: req.user!.id })
           .where(eq(timeEntries.id, id))
           .returning();
-        // Pause beim Bearbeiten: der Eintrag wird geteilt, der zweite Teil neu angelegt
-        let second;
-        if (parts[1]) {
-          [second] = await tx
-            .insert(timeEntries)
-            .values({
-              userId: existing.userId, projectId, description, startedAt: parts[1].startedAt, endedAt: parts[1].endedAt,
-              createdBy: req.user!.id, updatedBy: req.user!.id,
-            })
-            .returning();
-        }
-        return { ...first!, parts: second ? [first!, second] : [first!], warnings: warningsFor(spans) };
+        // Pausen beim Bearbeiten: der Eintrag wird geteilt, die weiteren Teile werden neu angelegt
+        const more = parts.length > 1
+          ? await tx
+              .insert(timeEntries)
+              .values(parts.slice(1).map((pt) => ({
+                userId: existing.userId, projectId, description, startedAt: pt.startedAt, endedAt: pt.endedAt,
+                createdBy: req.user!.id, updatedBy: req.user!.id,
+              })))
+              .returning()
+          : [];
+        return { ...first!, parts: [first!, ...more], warnings: warningsFor(spans) };
       });
     });
 

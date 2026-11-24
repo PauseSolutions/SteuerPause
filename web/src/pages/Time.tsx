@@ -41,8 +41,9 @@ function EntryDialog({ init, projects, onClose, onSave, onDelete, pending, error
   const [date, setDate] = useState(localISODate(init.start));
   const [start, setStart] = useState(hhmm(init.start));
   const [end, setEnd] = useState(hhmm(init.end));
-  const [brk, setBrk] = useState(0);
-  const [brkAt, setBrkAt] = useState('');
+  const [brks, setBrks] = useState<{ at: string; min: number }[]>([{ at: '', min: 0 }]);
+  const brk = brks.reduce((sum, b) => sum + (b.min || 0), 0); // Pausenminuten gesamt
+  const setBrk = (i: number, patch: Partial<{ at: string; min: number }>) => setBrks((l) => l.map((b, n) => (n === i ? { ...b, ...patch } : b)));
   const [dur, setDur] = useState('');
   const DELETED = '__deleted__';
   const initialProject = e?.projectId ?? (e?.deletedProjectName ? DELETED : ''); // Standard: Kein Projekt
@@ -67,23 +68,35 @@ function EntryDialog({ init, projects, onClose, onSave, onDelete, pending, error
     const s = new Date(`${date}T${start}`);
     const en = new Date(`${date}T${end}`);
     if (!(en > s)) return setLocalErr('Das Ende muss nach dem Beginn liegen.');
-    let breakAt: string | undefined;
-    if (brk > 0) {
-      if (!brkAt) return setLocalErr('Bitte angeben, wann die Pause beginnt.');
-      const b = new Date(`${date}T${brkAt}`);
-      if (b <= s) return setLocalErr('Die Pause muss nach dem Beginn starten.');
-      if (new Date(b.getTime() + brk * 60_000) >= en) return setLocalErr('Die Pause muss vor dem Ende enden.');
-      breakAt = b.toISOString();
+    const used = brks.filter((b) => b.min > 0).sort((x, y) => toMin(x.at) - toMin(y.at));
+    let prevEnd = s;
+    for (const [i, b] of used.entries()) {
+      const nr = used.length > 1 ? `Die ${i + 1}. Pause` : 'Die Pause';
+      if (!b.at) return setLocalErr('Bitte angeben, wann die Pause beginnt.');
+      const bs = new Date(`${date}T${b.at}`);
+      if (bs <= prevEnd) return setLocalErr(`${nr} muss nach dem Beginn bzw. der vorherigen Pause starten.`);
+      prevEnd = new Date(bs.getTime() + b.min * 60_000);
+      if (prevEnd >= en) return setLocalErr(`${nr} muss vor dem Ende enden.`);
     }
+    const breaks = used.map((b) => ({ at: new Date(`${date}T${b.at}`).toISOString(), minutes: b.min }));
     // Beim Bearbeiten wird das Projekt nur gesendet, wenn es geändert wurde (so bleibt „gelöscht“ erhalten, wenn man es nicht anfasst)
     const projectPart = !e || project !== initialProject ? { projectId: project === DELETED ? undefined : project || null } : {};
-    onSave({ ...projectPart, description: desc, startedAt: s.toISOString(), endedAt: en.toISOString(), ...(brk > 0 ? { breakAt, breakMinutes: brk } : {}) }, more);
+    onSave({ ...projectPart, description: desc, startedAt: s.toISOString(), endedAt: en.toISOString(), ...(breaks.length ? { breaks } : {}) }, more);
   };
 
   /** Vorschau: so wird die Zeit erfasst */
-  const pauseOk = brk > 0 && !!brkAt && toMin(brkAt) > toMin(start) && toMin(brkAt) + brk < toMin(end);
-  const parts = pauseOk ? `${start}–${brkAt} und ${fromMin(toMin(brkAt) + brk)}–${end}` : '';
-  const pauseWarn = brk > 0 && !!brkAt && !pauseOk ? `Die Pause (${brkAt}–${fromMin(Math.min(toMin(brkAt) + brk, 24 * 60 - 1))}) muss zwischen ${start} und ${end} liegen.` : '';
+  const usedB = brks.filter((b) => b.min > 0 && b.at).sort((x, y) => toMin(x.at) - toMin(y.at));
+  let cursor = toMin(start);
+  let pauseOk = usedB.length > 0 && usedB.length === brks.filter((b) => b.min > 0).length;
+  const segs: string[] = [];
+  for (const b of usedB) {
+    if (toMin(b.at) <= cursor || toMin(b.at) + b.min >= toMin(end)) { pauseOk = false; break; }
+    segs.push(`${fromMin(cursor)}–${b.at}`);
+    cursor = toMin(b.at) + b.min;
+  }
+  if (pauseOk) segs.push(`${fromMin(cursor)}–${end}`);
+  const parts = pauseOk ? segs.join(' und ') : '';
+  const pauseWarn = usedB.length > 0 && !pauseOk ? `Die Pausen müssen nacheinander zwischen ${start} und ${end} liegen und dürfen sich nicht überschneiden.` : '';
 
   return (
     <dialog ref={ref} className="modal tt-modal" onClose={onClose} onClick={(ev) => ev.target === ref.current && onClose()}>
@@ -100,14 +113,21 @@ function EntryDialog({ init, projects, onClose, onSave, onDelete, pending, error
           </label>
           <label>Beginn<TimeField required value={start} onChange={setStart} label="Beginn" /></label>
           <label>Ende<TimeField required value={end} onChange={setEnd} label="Ende" /></label>
-          <label className="md-full">Pause (ab 6 Std. Pflicht)
-            <span className="md-suffix pause">
-              <span>um</span><TimeField value={brkAt} onChange={setBrkAt} label="Pausenbeginn" />
-              <span>für</span><input type="number" min={0} max={600} step={5} value={brk || ''} placeholder="0" onChange={(ev) => setBrk(Math.max(0, Number(ev.target.value) || 0))} aria-label="Pausendauer in Minuten" />
-              <span>Min.</span>
-            </span>
-          </label>
-          {parts && <span className="md-full md-hint">Wird als zwei Einträge erfasst: {parts}</span>}
+          <div className="md-full pauses">
+            <span className="pauses-label">{brks.length > 1 ? 'Pausen' : 'Pause'} (ab 6 Std. Pflicht)</span>
+            {brks.map((b, i) => (
+              <div key={i} className="pause-row">
+                <span className="md-suffix pause">
+                  <span>um</span><TimeField value={b.at} onChange={(v) => setBrk(i, { at: v })} label={`Pausenbeginn ${i + 1}`} />
+                  <span>für</span><input type="number" min={0} max={600} step={5} value={b.min || ''} placeholder="0" onChange={(ev) => setBrk(i, { min: Math.max(0, Number(ev.target.value) || 0) })} aria-label={`Pausendauer ${i + 1} in Minuten`} />
+                  <span>Min.</span>
+                </span>
+                {brks.length > 1 && <button type="button" className="pause-x" aria-label="Pause entfernen" onClick={() => setBrks((l) => l.filter((_, n) => n !== i))}><X size={16} /></button>}
+              </div>
+            ))}
+            {brks.length < 5 && <button type="button" className="pause-add" onClick={() => setBrks((l) => [...l, { at: '', min: 0 }])}><Plus size={14} /> Weitere Pause</button>}
+          </div>
+          {parts && <span className="md-full md-hint">Wird als {segs.length === 2 ? 'zwei' : segs.length} Einträge erfasst: {parts}</span>}
           {(() => {
             const span = toMin(end) - toMin(start);
             const need = span - brk > 540 ? 45 : span - brk > 360 ? 30 : 0;

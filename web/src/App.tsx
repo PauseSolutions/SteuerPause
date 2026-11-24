@@ -65,9 +65,11 @@ export function App() {
   if (!user) return <LoginPage />;
 
   const logout = async () => {
-    await post('/auth/logout');
-    qc.clear();
-    await qc.invalidateQueries({ queryKey: ['me'] });
+    await post('/auth/logout').catch(() => {}); // auch bei Fehlern lokal abmelden
+    // Alle Daten verwerfen und „nicht angemeldet“ setzen (qc.clear() allein lässt die Oberfläche stehen)
+    qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' });
+    qc.setQueryData(['me'], null);
+    setMenuOpen(false);
   };
   const [title, subtitle] = titles[loc.pathname] ?? ['', ''];
   type NavItem = { to: string; label: string; icon: typeof Clock; badge?: number };

@@ -728,7 +728,7 @@ describe('Bundesland der Firma als Standard', () => {
 describe('Pausenpflicht (Arbeitszeitgesetz) & Kontrolle', () => {
   const chefH = () => login('admin@t.de').then((r) => r.headers);
   const maH = () => login('emp@t.de').then((r) => r.headers);
-  const post = (headers: object, payload: object) => app.inject({ method: 'POST', url: '/api/time/entries', headers, payload });
+  const post = (headers: { cookie: string }, payload: object) => app.inject({ method: 'POST', url: '/api/time/entries', headers, payload });
 
   it('lehnt mehr als 6 Stunden am Stück ohne Pause ab – mit Pause geht es', async () => {
     const ma = await maH();
@@ -759,6 +759,25 @@ describe('Pausenpflicht (Arbeitszeitgesetz) & Kontrolle', () => {
     expect((await app.inject({ url: `/api/compliance?userId=${me.id}`, headers: ma })).statusCode).toBe(403);
   });
 
+  it('mehrere Pausen: n Pausen ergeben n + 1 Einträge', async () => {
+    const ma = await maH();
+    const r = await post(ma, {
+      startedAt: '2027-11-02T06:00:00Z', endedAt: '2027-11-02T18:00:00Z',
+      breaks: [{ at: '2027-11-02T10:00:00Z', minutes: 30 }, { at: '2027-11-02T14:00:00Z', minutes: 30 }],
+    });
+    expect(r.statusCode).toBe(201);
+    const parts = r.json().parts;
+    expect(parts).toHaveLength(3);
+    expect(parts[1].startedAt).toBe('2027-11-02T10:30:00.000Z');
+    expect(parts[2].endedAt).toBe('2027-11-02T18:00:00.000Z');
+    // 11 h Arbeit, 60 Min. Pause: Pause reicht, aber über 10 h → Hinweis
+    expect(r.json().warnings.join()).toMatch(/10 Stunden/);
+    // eine Pause allein reicht bei 9 h am Stück nach der Pause nicht
+    expect((await post(ma, { startedAt: '2027-11-03T06:00:00Z', endedAt: '2027-11-03T17:00:00Z', breaks: [{ at: '2027-11-03T09:00:00Z', minutes: 30 }] })).statusCode).toBe(422);
+    // falsche Reihenfolge/Überlappung
+    expect((await post(ma, { startedAt: '2027-11-04T06:00:00Z', endedAt: '2027-11-04T14:00:00Z', breaks: [{ at: '2027-11-04T09:00:00Z', minutes: 60 }, { at: '2027-11-04T09:30:00Z', minutes: 15 }] })).statusCode).toBe(400);
+  });
+
   it('erkennt zu kurze Ruhezeit zwischen zwei Tagen', async () => {
     const chef = await chefH();
     const mk = (s: string, e: string) => post(chef, { userId: undefined, startedAt: s, endedAt: e });
@@ -786,7 +805,7 @@ describe('Pausenpflicht (Arbeitszeitgesetz) & Kontrolle', () => {
     const empId = (await app.inject({ url: '/api/auth/me', headers: ma })).json().id;
     const created = await app.inject({ method: 'POST', url: '/api/absences', headers: chef, payload: { userId: empId, type: 'sick', startDate: '2027-08-02', endDate: '2027-08-02' } });
     expect(created.statusCode).toBe(201);
-    const cal = (h: object) => app.inject({ url: '/api/absences/team?from=2027-08-01&to=2027-08-31', headers: h }).then((r) => r.json());
+    const cal = (h: { cookie: string }) => app.inject({ url: '/api/absences/team?from=2027-08-01&to=2027-08-31', headers: h }).then((r) => r.json());
     expect((await cal(chef))[0].type).toBe('sick');
     expect((await cal(ma))[0].type).toBe('sick'); // die Person selbst sieht es
     expect((await cal((await login('chef@t.de')).headers))[0].type).toBe('sick'); // andere Chefin sieht es ebenfalls
