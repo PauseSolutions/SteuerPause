@@ -53,7 +53,7 @@ function UserEditor({ me, user, onClose }: { me: Me; user: User; onClose: () => 
 
 interface SchedRow { validFrom: string; kind: 'weekly' | 'monthly'; hours: string; days: string }
 
-interface EntRow { year: number; days: string; carryover: string }
+interface EntRow { year: number; days: string; carryover: string; auto?: boolean }
 
 /** Ein Formular, ein Speichern: Stammdaten + Sollzeit-Verlauf + Urlaubsansprüche */
 function UserForm({ me, user, schedules, entitlements, onClose }: { me: Me; user?: User; schedules?: Schedule[]; entitlements?: Entitlement[]; onClose: () => void }) {
@@ -64,7 +64,7 @@ function UserForm({ me, user, schedules, entitlements, onClose }: { me: Me; user
   const [rows, setRows] = useState<SchedRow[]>(() => (schedules ?? []).map((s) => ({ validFrom: s.validFrom, kind: s.monthlyHours != null ? 'monthly' : 'weekly', hours: String(s.monthlyHours ?? s.weeklyHours ?? 40), days: s.workdays ?? DEFAULT_WORKDAYS })));
   const [newDays, setNewDays] = useState(DEFAULT_WORKDAYS); // Arbeitstage beim Anlegen
   const [ent, setEnt] = useState<EntRow[]>(() => {
-    const list = (entitlements ?? []).map((e) => ({ year: e.year, days: String(e.days), carryover: String(e.carryover) }));
+    const list = (entitlements ?? []).map((e) => ({ year: e.year, days: String(e.days), carryover: String(e.carryover), auto: e.auto }));
     return user && !list.some((e) => e.year === thisYear) ? [...list, { year: thisYear, days: '30', carryover: '0' }].sort((a, b) => a.year - b.year) : list;
   });
   const bal = useQuery({ queryKey: ['balance', thisYear, user?.id], enabled: !!user, queryFn: () => api<Balance>(`/absences/balance?year=${thisYear}&userId=${user!.id}`) });
@@ -75,7 +75,7 @@ function UserForm({ me, user, schedules, entitlements, onClose }: { me: Me; user
     [['users'], ['schedules'], ['entitlements'], ['balance'], ['overtime'], ['holidays'], ['team'], ['workdays'], ['absences']],
     onClose,
   );
-  const setRow = (i: number, patch: Partial<SchedRow>) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const setRow = (i: number, patch: Partial<SchedRow>) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch, auto: false } : x)));
   const setEntRow = (i: number, patch: Partial<EntRow>) => setEnt((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
 
   return (
@@ -94,7 +94,7 @@ function UserForm({ me, user, schedules, entitlements, onClose }: { me: Me; user
               ? {
                   active: self ? true : f.active === 'on', // das eigene Konto bleibt immer aktiv
                   schedules: [...rows].sort((a, b) => a.validFrom.localeCompare(b.validFrom)).map((r) => ({ validFrom: r.validFrom, workdays: r.days, ...(r.kind === 'monthly' ? { monthlyHours: Number(r.hours.replace(',', '.')) } : { weeklyHours: Number(r.hours.replace(',', '.')) }) })),
-                  entitlements: ent.map((r) => ({ year: r.year, days: Number(r.days.replace(',', '.')), carryover: Number(r.carryover.replace(',', '.')) })),
+                  entitlements: ent.filter((r) => !r.auto).map((r) => ({ year: r.year, days: Number(r.days.replace(',', '.')), carryover: Number(r.carryover.replace(',', '.')) })),
                 }
               : { workdays: newDays, ...(f.hoursKind === 'monthly' ? { monthlyHours: Number(f.hours) } : { weeklyHours: Number(f.hours) }), vacationDays: Number(f.vacationDays) }),
           });
@@ -153,13 +153,15 @@ function UserForm({ me, user, schedules, entitlements, onClose }: { me: Me; user
             </div>
 
             <div className="sub" style={{ marginTop: 0 }}>
-              <h3 style={{ marginBottom: '0.7rem' }}>Urlaubsanspruch</h3>
+              <h3 style={{ marginBottom: '0.3rem' }}>Urlaubsanspruch</h3>
+              <p className="muted small" style={{ marginTop: 0 }}>Neue Jahre werden automatisch angelegt: gleicher Anspruch wie im Vorjahr, der Resturlaub des Vorjahres wird übernommen. Nur ändern, wenn es abweicht.</p>
               <div className="rows">
                 {ent.map((r, i) => (
                   <div key={r.year} className="row">
                     <span className="lbl"><strong>{r.year}</strong></span>
                     <input type="number" step="0.5" min="0" max="366" required value={r.days} onChange={(e) => setEntRow(i, { days: e.target.value })} style={{ width: 100 }} aria-label={`Urlaubstage ${r.year}`} /> <span className="muted">Tage</span>
                     <input type="number" step="0.5" min="0" max="366" required value={r.carryover} onChange={(e) => setEntRow(i, { carryover: e.target.value })} style={{ width: 100 }} aria-label={`Resturlaub aus dem Vorjahr ${r.year}`} /> <span className="muted">Rest aus Vorjahr</span>
+                    {r.auto && <span className="badge" title="Wird automatisch aus dem Vorjahr übernommen: gleicher Anspruch, Resturlaub als Übertrag. Ändern, um das Jahr selbst festzulegen.">automatisch</span>}
                   </div>
                 ))}
               </div>

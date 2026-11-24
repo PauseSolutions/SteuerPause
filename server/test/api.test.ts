@@ -1123,3 +1123,24 @@ describe('API-Vertrag: echte Antworten entsprechen den gemeinsamen Typen (@pause
     ]) apiErrorSchema.parse(r.json());
   });
 });
+
+describe('Urlaubsanspruch: neue Jahre automatisch, Resturlaub wird übernommen', () => {
+  it('schreibt Anspruch fort und überträgt den Resturlaub kettenweise; gespeicherte Jahre überschreiben die Automatik', async () => {
+    const chef = (await login('admin@t.de')).headers;
+    const u = (await app.inject({ method: 'POST', url: '/api/users', headers: chef, payload: { email: 'auto-ent@t.de', name: 'Auto Ent', role: 'ma', state: null, employmentStart: '2026-01-05', weeklyHours: 40, password: 'passwort-12345', vacationDays: 30 } })).json();
+    const y = new Date().getFullYear();
+    // Kein Anspruch fürs Folgejahr gepflegt, trotzdem vorhanden: 30 + Übertrag (nichts genommen → 30)
+    const next = (await app.inject({ url: `/api/absences/balance?year=${y + 1}&userId=${u.id}`, headers: chef })).json();
+    expect(next).toMatchObject({ entitlement: 30, carryover: 30, remaining: 60 });
+    // Zwei Jahre weiter: Kette
+    const later = (await app.inject({ url: `/api/absences/balance?year=${y + 2}&userId=${u.id}`, headers: chef })).json();
+    expect(later).toMatchObject({ entitlement: 30, carryover: 60 });
+    // Liste enthält das Folgejahr als „auto“
+    const list = (await app.inject({ url: `/api/users/${u.id}/entitlements`, headers: chef })).json();
+    expect(list.find((e: { year: number }) => e.year === y + 1)).toMatchObject({ auto: true, days: 30, carryover: 30 });
+    // Manuell festgelegtes Jahr gewinnt
+    await app.inject({ method: 'PUT', url: `/api/users/${u.id}/entitlements/${y + 1}`, headers: chef, payload: { days: 28, carryover: 5 } });
+    expect((await app.inject({ url: `/api/absences/balance?year=${y + 1}&userId=${u.id}`, headers: chef })).json()).toMatchObject({ entitlement: 28, carryover: 5 });
+    expect((await app.inject({ url: `/api/absences/balance?year=${y + 2}&userId=${u.id}`, headers: chef })).json()).toMatchObject({ entitlement: 28, carryover: 33 });
+  });
+});

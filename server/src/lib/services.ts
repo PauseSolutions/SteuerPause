@@ -47,11 +47,8 @@ export async function assertNoOverlap(db: Db, userId: string, from: string, to: 
   if (rows.length) throw new HttpError(409, 'Im gewählten Zeitraum existiert bereits ein Antrag oder eine Abwesenheit', 'absence_overlap');
 }
 
-export async function vacationBalance(db: Db, userId: string, year: number) {
-  const [ent] = await db
-    .select()
-    .from(vacationEntitlements)
-    .where(and(eq(vacationEntitlements.userId, userId), eq(vacationEntitlements.year, year)));
+/** Verbrauchte (genehmigt) und beantragte Urlaubstage eines Jahres */
+async function vacationUsed(db: Db, userId: string, year: number) {
   const rows = await db
     .select({ days: absences.days, status: absences.status })
     .from(absences)
@@ -65,10 +62,36 @@ export async function vacationBalance(db: Db, userId: string, year: number) {
       ),
     );
   const sum = (s: string) => rows.filter((r) => r.status === s).reduce((a, r) => a + r.days, 0);
+  return { taken: sum('approved'), pending: sum('pending') };
+}
+
+/**
+ * Urlaubsanspruch eines Jahres. Gibt es keine gespeicherte Zeile, wird er automatisch fortgeschrieben:
+ * Anspruch = Anspruch des letzten gepflegten Jahres, Übertrag = Resturlaub des Vorjahres (kettenweise über mehrere Jahre).
+ * Wer die Zeile später speichert, überschreibt die Automatik für dieses Jahr.
+ */
+export async function resolveEntitlement(db: Db, userId: string, year: number): Promise<{ days: number; carryover: number; auto: boolean } | null> {
+  const all = await db.select().from(vacationEntitlements).where(eq(vacationEntitlements.userId, userId));
+  const own = all.find((e) => e.year === year);
+  if (own) return { days: own.days, carryover: own.carryover, auto: false };
+  const before = all.filter((e) => e.year < year).sort((a, b) => b.year - a.year)[0];
+  if (!before) return null;
+  let days = before.days;
+  let carry = before.carryover;
+  for (let y = before.year; y < year; y++) {
+    const row = all.find((e) => e.year === y);
+    if (row) { days = row.days; carry = row.carryover; }
+    const used = await vacationUsed(db, userId, y);
+    carry = Math.max(0, days + carry - used.taken - used.pending); // Resturlaub geht ins nächste Jahr
+  }
+  return { days, carryover: carry, auto: true };
+}
+
+export async function vacationBalance(db: Db, userId: string, year: number) {
+  const ent = await resolveEntitlement(db, userId, year);
+  const { taken, pending } = await vacationUsed(db, userId, year);
   const entitlement = ent?.days ?? 0;
   const carryover = ent?.carryover ?? 0;
-  const taken = sum('approved');
-  const pending = sum('pending');
   return {
     year,
     entitlement,

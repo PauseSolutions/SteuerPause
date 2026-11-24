@@ -24,7 +24,7 @@ export const userSchema = z.object({
   weeklyHours: z.number().nullable(), monthlyHours: z.number().nullable(), workdays: z.string(), workdaysLabel: z.string(), active: z.boolean(),
 });
 
-export const entitlementSchema = z.object({ userId: z.string(), year: z.number(), days: z.number(), carryover: z.number() });
+export const entitlementSchema = z.object({ userId: z.string(), year: z.number(), days: z.number(), carryover: z.number(), auto: z.boolean().optional() });
 export const scheduleSchema = z.object({ userId: z.string(), validFrom: z.string(), weeklyHours: z.number().nullable(), monthlyHours: z.number().nullable(), workdays: z.string() });
 /** Arbeitstage je Person über die Zeit (nur Wochentage) */
 export const userWorkdaysSchema = z.object({ userId: z.string(), schedule: z.array(z.object({ validFrom: z.string(), workdays: z.string() })) });

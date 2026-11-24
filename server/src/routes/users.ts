@@ -5,7 +5,7 @@ import { config } from '../config.js';
 import type { Db } from '../db/index.js';
 import { users, vacationEntitlements, workSchedules } from '../db/schema.js';
 import { hashPassword, isPrivileged, requireRole, revokeSessions, tokenFromRequest } from '../lib/auth.js';
-import { recalcAbsenceDays } from '../lib/services.js';
+import { recalcAbsenceDays, resolveEntitlement } from '../lib/services.js';
 import { localDate } from '../lib/dates.js';
 import { effectiveState, getSettings } from '../lib/settings.js';
 import { STATE_CODES } from '../lib/holidays.js';
@@ -188,7 +188,19 @@ export function userRoutes(db: Db) {
     app.get('/users/:id/entitlements', async (req) => {
       const { id } = z.object({ id: uuid }).parse(req.params);
       if (id !== req.user!.id && !isPrivileged(req.user!)) throw new HttpError(403, 'Keine Berechtigung');
-      return db.select().from(vacationEntitlements).where(eq(vacationEntitlements.userId, id)).orderBy(vacationEntitlements.year);
+      const rows = await db.select().from(vacationEntitlements).where(eq(vacationEntitlements.userId, id)).orderBy(vacationEntitlements.year);
+      // Fehlende Jahre bis nächstes Jahr werden automatisch fortgeschrieben (auto = true, nicht gespeichert)
+      const out: (typeof rows[number] & { auto: boolean })[] = rows.map((r) => ({ ...r, auto: false }));
+      const first = rows[0]?.year;
+      if (first != null) {
+        const last = Number(localDate(new Date(), config.timezone).slice(0, 4)) + 1;
+        for (let y = first + 1; y <= last; y++) {
+          if (rows.some((r) => r.year === y)) continue;
+          const e = await resolveEntitlement(db, id, y);
+          if (e) out.push({ userId: id, year: y, days: e.days, carryover: e.carryover, auto: true });
+        }
+      }
+      return out.sort((a, b) => a.year - b.year);
     });
 
     app.put('/users/:id/entitlements/:year', { preHandler: requireRole('chef') }, async (req) => {

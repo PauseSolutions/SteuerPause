@@ -176,7 +176,7 @@ Validierungsfehler (`400`) haben das Format `"feld: Meldung"`, z. B. `"startDate
 - `PATCH /users/{id}` – Mitarbeiter ändern – alles in einem Aufruf (Chef)
 - `GET /users/{id}/schedules` – Sollzeit-Verlauf
 - `PUT /users/{id}/schedules/{validFrom}` – Sollzeit setzen (Chef)
-- `GET /users/{id}/entitlements` – Urlaubsansprüche je Jahr
+- `GET /users/{id}/entitlements` – Urlaubsansprüche je Jahr. Fehlende Jahre (bis zum nächsten Jahr) kommen automatisch fortgeschrieben mit `auto: true`: gleicher Anspruch wie im letzten gepflegten Jahr, `carryover` = Resturlaub des Vorjahres. Ein mit `PUT` oder `PATCH` gespeichertes Jahr überschreibt die Automatik. Dieselbe Regel gilt in `GET /absences/balance`
 - `PUT /users/{id}/entitlements/{year}` – Urlaubsanspruch setzen (Chef)
 
 **Projekte, Feiertage & Einstellungen**
