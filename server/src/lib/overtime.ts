@@ -1,4 +1,4 @@
-import { and, eq, gte, lt } from 'drizzle-orm';
+import { and, eq, gte, isNotNull, lt } from 'drizzle-orm';
 import { config } from '../config.js';
 import type { Db } from '../db/index.js';
 import { timeEntries, users, workSchedules } from '../db/schema.js';
@@ -39,11 +39,12 @@ export async function computeOvertime(db: Db, userId: string, through: string) {
   const absent = await absenceDayMap(db, u.id, u.state, start, through);
 
   const entries = await db
-    .select({ startedAt: timeEntries.startedAt, endedAt: timeEntries.endedAt })
+    .select({ startedAt: timeEntries.startedAt, endedAt: timeEntries.endedAt, breakMinutes: timeEntries.breakMinutes })
     .from(timeEntries)
     .where(
       and(
         eq(timeEntries.userId, u.id),
+        isNotNull(timeEntries.endedAt),
         gte(timeEntries.startedAt, startOfLocalDay(start, config.timezone)),
         lt(timeEntries.startedAt, startOfLocalDay(fmt(addDays(parseDate(through), 1)), config.timezone)),
       ),
@@ -65,8 +66,7 @@ export async function computeOvertime(db: Db, userId: string, through: string) {
     m.absenceDays += abs;
     m.targetHours += (weeklyHoursOn(schedules, day) / 5) * (1 - abs);
   }
-  const now = new Date();
-  for (const e of entries) get(localDate(e.startedAt, config.timezone).slice(0, 7)).actualHours += hoursBetween(e.startedAt, e.endedAt ?? now);
+  for (const e of entries) get(localDate(e.startedAt, config.timezone).slice(0, 7)).actualHours += hoursBetween(e.startedAt, e.endedAt!) - e.breakMinutes / 60;
 
   let running = u.openingOvertimeHours;
   const list = [...months.values()]

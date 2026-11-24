@@ -1,14 +1,18 @@
-import { and, desc, eq, gte, isNull, lt } from 'drizzle-orm';
+import { and, desc, eq, gte, isNotNull, lt } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { config } from '../config.js';
 import type { Db } from '../db/index.js';
-import { customers, projects, services, timeEntries, users } from '../db/schema.js';
+import { customers, projects, timeEntries, users } from '../db/schema.js';
 import { isPrivileged, requireRole, type AuthUser } from '../lib/auth.js';
+import { localDate } from '../lib/dates.js';
 import { HttpError, uuid } from '../lib/http.js';
 import { resolveRate } from '../lib/services.js';
-import { config } from '../config.js';
-import { localDate } from '../lib/dates.js';
 import { assertUnlocked, getSettings, isLocked } from '../lib/settings.js';
+
+const creator = alias(users, 'creator');
+const editor = alias(users, 'editor');
 
 const entryCols = {
   id: timeEntries.id,
@@ -18,16 +22,25 @@ const entryCols = {
   projectName: projects.name,
   customerId: customers.id,
   customerName: customers.name,
-  serviceId: timeEntries.serviceId,
-  serviceName: services.name,
   description: timeEntries.description,
   startedAt: timeEntries.startedAt,
   endedAt: timeEntries.endedAt,
-  billable: timeEntries.billable,
+  breakMinutes: timeEntries.breakMinutes,
   rateCents: timeEntries.rateCents,
+  createdAt: timeEntries.createdAt,
+  createdByName: creator.name,
+  updatedAt: timeEntries.updatedAt,
+  updatedByName: editor.name,
 };
 
 const MAX_HOURS = 24;
+
+/** Beginn/Ende + Pause: Ende nach Beginn, max. 24 h, Pause kürzer als die Dauer */
+const timing = z
+  .object({ startedAt: z.coerce.date(), endedAt: z.coerce.date(), breakMinutes: z.number().int().min(0).max(1440).default(0) })
+  .refine((v) => v.endedAt > v.startedAt, { message: 'Ende muss nach dem Beginn liegen', path: ['endedAt'] })
+  .refine((v) => (v.endedAt.getTime() - v.startedAt.getTime()) / 3_600_000 <= MAX_HOURS, { message: `Maximal ${MAX_HOURS} Stunden pro Eintrag`, path: ['endedAt'] })
+  .refine((v) => v.breakMinutes * 60_000 < v.endedAt.getTime() - v.startedAt.getTime(), { message: 'Die Pause muss kürzer als die Dauer sein', path: ['breakMinutes'] });
 
 export function timeRoutes(db: Db) {
   const base = () =>
@@ -37,22 +50,11 @@ export function timeRoutes(db: Db) {
       .innerJoin(projects, eq(projects.id, timeEntries.projectId))
       .innerJoin(customers, eq(customers.id, projects.customerId))
       .innerJoin(users, eq(users.id, timeEntries.userId))
-      .leftJoin(services, eq(services.id, timeEntries.serviceId));
+      .leftJoin(creator, eq(creator.id, timeEntries.createdBy))
+      .leftJoin(editor, eq(editor.id, timeEntries.updatedBy));
   const day = (d: Date) => localDate(d, config.timezone);
 
-  /** Leistung prüfen: aktiv? Pflicht laut Einstellungen? */
-  async function checkService(serviceId: string | null | undefined) {
-    const s = await getSettings(db);
-    if (!serviceId) {
-      if (s.serviceRequired) throw new HttpError(400, 'Bitte eine Leistung wählen');
-      return null;
-    }
-    const [svc] = await db.select().from(services).where(eq(services.id, serviceId));
-    if (!svc || !svc.active) throw new HttpError(400, 'Leistung nicht gefunden oder archiviert');
-    return svc.id;
-  }
-
-  /** Eigene Einträge – oder (Leitung) die eines anderen Benutzers */
+  /** Eigene Einträge – oder (Chef) die eines anderen Benutzers */
   const targetUser = (actor: AuthUser, userId?: string) => {
     if (!userId || userId === actor.id) return actor.id;
     if (!isPrivileged(actor)) throw new HttpError(403, 'Keine Berechtigung');
@@ -72,103 +74,44 @@ export function timeRoutes(db: Db) {
     return r;
   }
 
-  const timing = z
-    .object({ startedAt: z.coerce.date(), endedAt: z.coerce.date() })
-    .refine((v) => v.endedAt > v.startedAt, 'Ende muss nach dem Beginn liegen')
-    .refine((v) => (v.endedAt.getTime() - v.startedAt.getTime()) / 3_600_000 <= MAX_HOURS, `Maximal ${MAX_HOURS} Stunden pro Eintrag`);
-
   return async (app: FastifyInstance) => {
     app.addHook('preHandler', requireRole());
 
     app.get('/time/entries', async (req) => {
-      const q = z
-        .object({ from: z.coerce.date(), to: z.coerce.date(), userId: uuid.optional() })
-        .parse(req.query);
+      const q = z.object({ from: z.coerce.date(), to: z.coerce.date(), userId: uuid.optional() }).parse(req.query);
       const uid = targetUser(req.user!, q.userId);
       const [rows, st] = await Promise.all([
         base()
-          .where(and(eq(timeEntries.userId, uid), gte(timeEntries.startedAt, q.from), lt(timeEntries.startedAt, q.to)))
+          // (Altbestand aus der früheren Timer-Funktion ohne Ende wird nicht mehr angezeigt/gezählt)
+          .where(and(eq(timeEntries.userId, uid), isNotNull(timeEntries.endedAt), gte(timeEntries.startedAt, q.from), lt(timeEntries.startedAt, q.to)))
           .orderBy(desc(timeEntries.startedAt)),
         getSettings(db),
       ]);
       return rows.map((e) => ({ ...e, locked: isLocked(st, req.user!, day(e.startedAt)) }));
     });
 
-    app.get('/time/running', async (req) => {
-      const [e] = await base().where(and(eq(timeEntries.userId, req.user!.id), isNull(timeEntries.endedAt)));
-      return e ?? null;
-    });
-
-    app.post('/time/start', async (req, reply) => {
-      const body = z.object({ projectId: uuid, serviceId: uuid.nullish(), description: z.string().default('') }).parse(req.body);
-      const r = await checkProject(body.projectId, req.user!.id);
-      const serviceId = await checkService(body.serviceId);
-      await assertUnlocked(db, req.user!, day(new Date()));
-      try {
-        const [e] = await db
-          .insert(timeEntries)
-          .values({
-            userId: req.user!.id,
-            projectId: body.projectId,
-            serviceId,
-            description: body.description,
-            startedAt: new Date(),
-            billable: r.billable,
-            rateCents: r.rateCents,
-          })
-          .returning();
-        return reply.code(201).send(e);
-      } catch {
-        throw new HttpError(409, 'Es läuft bereits ein Timer');
-      }
-    });
-
-    app.post('/time/stop', async (req) => {
-      const now = new Date();
-      const [running] = await db
-        .select()
-        .from(timeEntries)
-        .where(and(eq(timeEntries.userId, req.user!.id), isNull(timeEntries.endedAt)));
-      if (!running) throw new HttpError(404, 'Es läuft kein Timer');
-      const hours = (now.getTime() - running.startedAt.getTime()) / 3_600_000;
-      if (hours > MAX_HOURS)
-        throw new HttpError(400, `Der Timer läuft seit über ${MAX_HOURS} Stunden – bitte Eintrag manuell korrigieren`);
-      const [e] = await db
-        .update(timeEntries)
-        .set({ endedAt: now })
-        .where(eq(timeEntries.id, running.id))
-        .returning();
-      return e;
-    });
-
     app.post('/time/entries', async (req, reply) => {
       const body = z
-        .object({
-          projectId: uuid,
-          serviceId: uuid.nullish(),
-          description: z.string().default(''),
-          billable: z.boolean().optional(),
-          userId: uuid.optional(),
-        })
+        .object({ projectId: uuid, description: z.string().max(1000).default(''), userId: uuid.optional() })
         .and(timing)
         .parse(req.body);
       if (body.userId && body.userId !== req.user!.id && req.user!.role !== 'chef')
-        throw new HttpError(403, 'Nur Admins dürfen für andere Zeit erfassen');
+        throw new HttpError(403, 'Nur der Chef darf für andere Zeit erfassen');
       const uid = body.userId ?? req.user!.id;
       const r = await checkProject(body.projectId, uid);
-      const serviceId = await checkService(body.serviceId);
       await assertUnlocked(db, req.user!, day(body.startedAt));
       const [e] = await db
         .insert(timeEntries)
         .values({
           userId: uid,
           projectId: body.projectId,
-          serviceId,
           description: body.description,
           startedAt: body.startedAt,
           endedAt: body.endedAt,
-          billable: (body.billable ?? true) && r.billable,
+          breakMinutes: body.breakMinutes,
           rateCents: r.rateCents,
+          createdBy: req.user!.id,
+          updatedBy: req.user!.id,
         })
         .returning();
       return reply.code(201).send(e);
@@ -180,24 +123,23 @@ export function timeRoutes(db: Db) {
       const body = z
         .object({
           projectId: uuid,
-          serviceId: uuid.nullable(),
-          description: z.string(),
-          billable: z.boolean(),
+          description: z.string().max(1000),
           startedAt: z.coerce.date(),
-          endedAt: z.coerce.date().nullable(),
+          endedAt: z.coerce.date(),
+          breakMinutes: z.number().int().min(0).max(1440),
         })
         .partial()
         .parse(req.body);
       const start = body.startedAt ?? existing.startedAt;
-      const end = body.endedAt === undefined ? existing.endedAt : body.endedAt;
-      if (end) timing.parse({ startedAt: start, endedAt: end });
+      const end = body.endedAt ?? existing.endedAt;
+      if (!end) throw new HttpError(400, 'Eintrag ohne Ende kann nicht bearbeitet werden');
+      const breakMinutes = body.breakMinutes ?? existing.breakMinutes;
+      timing.parse({ startedAt: start, endedAt: end, breakMinutes });
       await assertUnlocked(db, req.user!, day(existing.startedAt), day(start));
-      const patch: Partial<typeof timeEntries.$inferInsert> = { ...body };
-      if (body.serviceId !== undefined) patch.serviceId = await checkService(body.serviceId);
+      const patch: Partial<typeof timeEntries.$inferInsert> = { ...body, updatedAt: new Date(), updatedBy: req.user!.id };
       if (body.projectId && body.projectId !== existing.projectId) {
         const r = await checkProject(body.projectId, existing.userId);
         patch.rateCents = r.rateCents;
-        if (body.billable === undefined) patch.billable = r.billable;
       }
       const [e] = await db.update(timeEntries).set(patch).where(eq(timeEntries.id, id)).returning();
       return e;

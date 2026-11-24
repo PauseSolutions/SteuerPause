@@ -1,0 +1,33 @@
+import { eq } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import type { Db } from '../db/index.js';
+import { settings } from '../db/schema.js';
+import { requireRole } from '../lib/auth.js';
+import { dateStr } from '../lib/http.js';
+import { effectiveLock, getSettings } from '../lib/settings.js';
+
+export function settingsRoutes(db: Db) {
+  const view = (s: Awaited<ReturnType<typeof getSettings>>) => ({ ...s, effectiveLockedUntil: effectiveLock(s) });
+
+  return async (app: FastifyInstance) => {
+    app.addHook('preHandler', requireRole());
+
+    // lesen: alle (für die Sperr-Anzeige im Kalender); ändern: Chef
+    app.get('/settings', async () => view(await getSettings(db)));
+
+    app.put('/settings', { preHandler: requireRole('chef') }, async (req) => {
+      const body = z
+        .object({
+          lockedUntil: dateStr.nullable(),
+          pastDaysLimit: z.number().int().min(0).max(3650).nullable(),
+          chefBypassLock: z.boolean(),
+        })
+        .partial()
+        .parse(req.body);
+      await getSettings(db);
+      const [s] = await db.update(settings).set(body).where(eq(settings.id, 1)).returning();
+      return view(s!);
+    });
+  };
+}

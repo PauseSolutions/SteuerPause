@@ -87,15 +87,6 @@ describe('Zeiterfassung & Stundensätze', () => {
     expect(own.totals.revenueCents).toBe(0);
   });
 
-  it('Timer: nur einer gleichzeitig', async () => {
-    const emp = (await login('emp@t.de')).headers;
-    const projects = (await app.inject({ url: '/api/projects', headers: emp })).json();
-    const start = await app.inject({ method: 'POST', url: '/api/time/start', headers: emp, payload: { projectId: projects[0].id } });
-    expect(start.statusCode).toBe(201);
-    const again = await app.inject({ method: 'POST', url: '/api/time/start', headers: emp, payload: { projectId: projects[0].id } });
-    expect(again.statusCode).toBe(409);
-    expect((await app.inject({ method: 'POST', url: '/api/time/stop', headers: emp })).statusCode).toBe(200);
-  });
 });
 
 describe('Urlaub', () => {
@@ -204,34 +195,48 @@ describe('Überstundenkonto & Sollzeit-Verlauf', () => {
   });
 });
 
-describe('Leistungen', () => {
-  it('Chef pflegt Leistungen; Auswahl je Zeiteintrag; Pflicht-Einstellung; Auswertung', async () => {
+describe('Pause & Nachvollziehbarkeit', () => {
+  it('rechnet Pausen netto (Bericht, CSV) und protokolliert Erstellt/Geändert', async () => {
     const chef = (await login('admin@t.de')).headers;
     const ma = (await login('emp@t.de')).headers;
-    expect((await app.inject({ method: 'POST', url: '/api/services', headers: ma, payload: { name: 'X' } })).statusCode).toBe(403);
-
-    const dev = (await app.inject({ method: 'POST', url: '/api/services', headers: chef, payload: { name: 'Entwicklung' } })).json();
-    expect((await app.inject({ method: 'POST', url: '/api/services', headers: chef, payload: { name: 'Entwicklung' } })).statusCode).toBe(409);
-    const ren = await app.inject({ method: 'PATCH', url: `/api/services/${dev.id}`, headers: chef, payload: { name: 'Software-Entwicklung' } });
-    expect(ren.json().name).toBe('Software-Entwicklung');
-
     const projects = (await app.inject({ url: '/api/projects', headers: ma })).json();
-    const mk = (serviceId?: string | null) =>
-      app.inject({ method: 'POST', url: '/api/time/entries', headers: ma, payload: { projectId: projects[0].id, serviceId, startedAt: '2027-04-01T08:00:00Z', endedAt: '2027-04-01T10:00:00Z' } });
-    expect((await mk(dev.id)).json().serviceId).toBe(dev.id);
-    expect((await mk()).statusCode).toBe(201); // optional
+    const create = await app.inject({
+      method: 'POST', url: '/api/time/entries', headers: ma,
+      payload: { projectId: projects[0].id, startedAt: '2027-04-01T08:00:00Z', endedAt: '2027-04-01T12:00:00Z', breakMinutes: 30, description: 'Mit Pause' },
+    });
+    expect(create.statusCode).toBe(201);
+    expect(create.json().breakMinutes).toBe(30);
 
-    await app.inject({ method: 'PUT', url: '/api/settings', headers: chef, payload: { serviceRequired: true } });
-    expect((await mk()).statusCode).toBe(400);
-    await app.inject({ method: 'PUT', url: '/api/settings', headers: chef, payload: { serviceRequired: false } });
+    // Pause muss kürzer als die Dauer sein
+    const bad = await app.inject({ method: 'POST', url: '/api/time/entries', headers: ma, payload: { projectId: projects[0].id, startedAt: '2027-04-02T08:00:00Z', endedAt: '2027-04-02T09:00:00Z', breakMinutes: 60 } });
+    expect(bad.statusCode).toBe(400);
 
-    const rep = (await app.inject({ url: '/api/reports/summary?from=2027-04-01&to=2027-04-30&groupBy=service', headers: chef })).json();
-    const byName = Object.fromEntries(rep.groups.map((g: { label: string; hours: number }) => [g.label, g.hours]));
-    expect(byName['Software-Entwicklung']).toBe(2);
-    expect(byName['Ohne Leistung']).toBe(2);
+    const rep = (await app.inject({ url: '/api/reports/summary?from=2027-04-01&to=2027-04-01&groupBy=day', headers: chef })).json();
+    expect(rep.totals.hours).toBe(3.5); // 4 h − 30 min
 
-    await app.inject({ method: 'PATCH', url: `/api/services/${dev.id}`, headers: chef, payload: { active: false } });
-    expect((await mk(dev.id)).statusCode).toBe(400); // archiviert
+    const csv = (await app.inject({ url: '/api/reports/csv?from=2027-04-01&to=2027-04-01', headers: chef })).body;
+    expect(csv).toContain('Pause (Min.)');
+    expect(csv).toContain(';30;3,50;');
+
+    // Erstellt/Geändert
+    const list = () => app.inject({ url: '/api/time/entries?from=2027-04-01T00:00:00Z&to=2027-04-02T00:00:00Z', headers: ma }).then((r) => r.json());
+    const [before] = await list();
+    expect(before.createdByName).toBe('Mitarbeiter');
+    expect(before.updatedByName).toBe('Mitarbeiter');
+    await new Promise((r) => setTimeout(r, 20));
+    const chefEdit = await app.inject({ method: 'PATCH', url: `/api/time/entries/${before.id}`, headers: chef, payload: { breakMinutes: 15 } });
+    expect(chefEdit.statusCode).toBe(200);
+    const [after] = await list();
+    expect(after.breakMinutes).toBe(15);
+    expect(after.createdByName).toBe('Mitarbeiter'); // Ersteller bleibt
+    expect(after.updatedByName).toBe('Admin'); // geändert vom Chef
+    expect(new Date(after.updatedAt).getTime()).toBeGreaterThan(new Date(before.updatedAt).getTime());
+    expect(after.createdAt).toBe(before.createdAt);
+  });
+
+  it('Timer-Endpunkte gibt es nicht mehr', async () => {
+    const ma = (await login('emp@t.de')).headers;
+    expect((await app.inject({ method: 'POST', url: '/api/time/start', headers: ma, payload: {} })).statusCode).toBe(404);
   });
 });
 
@@ -270,6 +275,31 @@ describe('Sperren von Zeiträumen', () => {
 
     await app.inject({ method: 'PUT', url: '/api/settings', headers: chef, payload: { lockedUntil: null, chefBypassLock: false } });
     expect((await mk(ma, '2027-05-22')).statusCode).toBe(201);
+  });
+
+  it('Rückwirkungsgrenze: nur die letzten N Tage sind bearbeitbar', async () => {
+    const chef = (await login('admin@t.de')).headers;
+    const ma = (await login('emp@t.de')).headers;
+    const projects = (await app.inject({ url: '/api/projects', headers: ma })).json();
+    const isoDaysAgo = (n: number) => { const d = new Date(); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
+    const mk = (n: number) => app.inject({ method: 'POST', url: '/api/time/entries', headers: ma, payload: { projectId: projects[0].id, startedAt: `${isoDaysAgo(n)}T10:00:00Z`, endedAt: `${isoDaysAgo(n)}T11:00:00Z` } });
+
+    const s = (await app.inject({ method: 'PUT', url: '/api/settings', headers: chef, payload: { pastDaysLimit: 3 } })).json();
+    expect(s.pastDaysLimit).toBe(3);
+    expect(s.effectiveLockedUntil).toBe(isoDaysAgo(4)); // heute + 3 Tage zurück erlaubt, 4 Tage zurück gesperrt
+    expect((await mk(0)).statusCode).toBe(201);
+    expect((await mk(3)).statusCode).toBe(201);
+    expect((await mk(4)).statusCode).toBe(423);
+    expect((await mk(30)).statusCode).toBe(423);
+
+    // 0 = nur heute
+    await app.inject({ method: 'PUT', url: '/api/settings', headers: chef, payload: { pastDaysLimit: 0 } });
+    expect((await mk(0)).statusCode).toBe(201);
+    expect((await mk(1)).statusCode).toBe(423);
+
+    // null = unbegrenzt
+    await app.inject({ method: 'PUT', url: '/api/settings', headers: chef, payload: { pastDaysLimit: null } });
+    expect((await mk(30)).statusCode).toBe(201);
   });
 });
 

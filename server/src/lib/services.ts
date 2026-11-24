@@ -9,7 +9,6 @@ export async function resolveRate(db: Db, projectId: string, userId: string) {
   const [p] = await db
     .select({
       active: projects.active,
-      billable: projects.billable,
       projectRate: projects.hourlyRateCents,
       customerRate: customers.hourlyRateCents,
       customerActive: customers.active,
@@ -24,7 +23,6 @@ export async function resolveRate(db: Db, projectId: string, userId: string) {
     .where(and(eq(projectUserRates.projectId, projectId), eq(projectUserRates.userId, userId)));
   return {
     active: p.active && p.customerActive,
-    billable: p.billable,
     rateCents: u?.rate ?? p.projectRate ?? p.customerRate,
   };
 }

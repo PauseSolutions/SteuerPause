@@ -8,9 +8,9 @@
   --border: #e5e8f1;
   --text: #151833;
   --muted: #6a7094;
-  --primary: #5b5bf0;
-  --primary-hover: #4949dd;
-  --primary-soft: #ececfd;
+  --primary: #2f5be7;
+  --primary-hover: #234bd0;
+  --primary-soft: #e8eefd;
   --primary-fg: #ffffff;
   --success: #0f9d58;
   --success-soft: #e0f6ea;
@@ -36,9 +36,9 @@
     --border: #272d46;
     --text: #e9ebf8;
     --muted: #9399b9;
-    --primary: #8080ff;
-    --primary-hover: #9595ff;
-    --primary-soft: #23264d;
+    --primary: #6f93ff;
+    --primary-hover: #86a4ff;
+    --primary-soft: #1d2850;
     --primary-fg: #0b0d17;
     --success: #34d399;
     --success-soft: #11332a;
@@ -247,7 +247,7 @@ table.cal th.who { text-align: left; font-size: 0.82rem; color: var(--text); pad
 .fc .fc-bg-event { opacity: 1; }
 .fc .hol-bg { background: var(--hol); } .fc .abs-bg-vacation { background: color-mix(in srgb, var(--success) 22%, transparent); }
 .fc .abs-bg-sick { background: color-mix(in srgb, var(--danger) 20%, transparent); } .fc .abs-bg-other { background: color-mix(in srgb, #8a90b3 25%, transparent); }
-.fc .lock-bg { background-image: repeating-linear-gradient(135deg, transparent 0 8px, rgb(128 128 160 / 0.13) 8px 16px); }
+.fc .lock-bg { background-color: color-mix(in srgb, #8a90b3 10%, transparent); background-image: repeating-linear-gradient(135deg, transparent 0 8px, rgb(128 128 160 / 0.18) 8px 16px); }
 .bg-label { font-size: 0.68rem; font-weight: 650; padding: 0.15rem 0.35rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
 .fc .fc-list { border-radius: 12px; overflow: hidden; } .fc .fc-list-day-cushion { background: var(--surface-2); font-weight: 650; }
 .fc .fc-list-event { cursor: pointer; }
@@ -274,7 +274,6 @@ table.cal th.who { text-align: left; font-size: 0.82rem; color: var(--text); pad
 .dh-h, .dh-wd + .dh-d { text-transform: none; letter-spacing: 0; }
 .fc th { text-transform: none; letter-spacing: 0; font-size: inherit; color: inherit; }
 .fc .dh-wd { text-transform: uppercase; letter-spacing: 0.05em; }
-.row > .field { flex: 1; }
 @media (max-width: 900px) {
   h1 { font-size: 1.3rem; }
   .topbar p, .cal-hint { display: none; }
@@ -323,4 +322,54 @@ table.cal th.who { text-align: left; font-size: 0.82rem; color: var(--text); pad
   .nav-section { display: none; }
   .content.bleed { padding: 0.7rem 0.6rem 6rem; }
   .tt-title { font-size: 1.05rem; }
+}
+
+
+/* ============ Clockodo-Anpassung v2 ============ */
+.sidebar { background: #2a2162; }
+.logo { background: linear-gradient(135deg, #5b82ff, #2f5be7); box-shadow: 0 4px 14px rgb(47 91 231 / 0.45); }
+.avatar { background: linear-gradient(135deg, #5b82ff, #2f5be7); }
+.progress > i { background: linear-gradient(90deg, #5b82ff, #2f5be7); }
+.login-hero { background: radial-gradient(1200px 600px at 10% 0%, #5b82ff 0%, transparent 60%), linear-gradient(135deg, #2f5be7, #2a2162 75%); }
+
+/* Kopfzeile über dem Inhalt */
+.content { padding-top: 0; }
+.topbar { position: sticky; top: 0; z-index: 10; margin: 0 -2rem 1.2rem; padding: 0.95rem 2rem; background: var(--surface); border-bottom: 1px solid var(--border); align-items: center; }
+.content.bleed .topbar { margin: 0 -1.1rem 0.8rem; padding: 0.8rem 1.1rem; }
+.topbar h1 { font-size: 1.3rem; }
+
+/* Termine wie im Vorbild: Kunde + Dauer, Projekt, Beschreibung */
+.ev-head { display: flex; justify-content: space-between; gap: 0.4rem; align-items: baseline; }
+.ev-title { font-weight: 700; display: flex; align-items: center; gap: 0.25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ev-dur { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 0.78rem; }
+.ev-sub { font-weight: 600; opacity: 0.9; }
+.ev-break { font-size: 0.7rem; opacity: 0.75; margin-top: 0.1rem; }
+.fc .fc-timegrid-event-short .ev-sub, .fc .fc-timegrid-event-short .ev-desc, .fc .fc-timegrid-event-short .ev-break { display: none; }
+.fc .fc-timegrid-event .ev { display: flex; flex-direction: column; }
+
+/* Erfassungs-Dialog: blaues Feld wie im Vorbild */
+dialog.tt-modal { padding: 0; width: min(600px, 95vw); overflow: hidden; }
+.tt-modal form { display: block; }
+.md-head { display: flex; align-items: center; justify-content: space-between; padding: 0.8rem 1rem; }
+.md-tab { display: inline-flex; gap: 0.45rem; align-items: center; background: var(--primary); color: #fff; font-weight: 650; padding: 0.5rem 1.6rem; border-radius: 8px; }
+.md-blue { display: grid; grid-template-columns: 1fr 1fr; gap: 0.9rem 1.1rem; padding: 1.3rem 1.5rem; background: var(--primary); color: #fff; }
+.md-blue label { display: grid; gap: 0.35rem; font-weight: 650; font-size: 0.92rem; }
+.md-blue input { background: #fff; color: #151833; border-color: transparent; height: 42px; }
+.md-blue input:focus { box-shadow: 0 0 0 3px rgb(255 255 255 / 0.4); }
+.md-full { grid-column: 1 / -1; }
+.md-suffix { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0.6rem; background: #fff; color: #151833; border-radius: 10px; padding: 0 0.8rem; height: 42px; font-weight: 500; }
+.md-suffix input { border: 0; height: 36px; padding: 0; box-shadow: none !important; text-align: right; }
+.md-body { padding: 1.2rem 1.5rem 1.3rem; display: grid; gap: 1rem; }
+.md-label { display: grid; gap: 0.35rem; font-weight: 650; color: var(--primary); font-size: 0.92rem; }
+.md-label select, .md-label textarea { font-weight: 450; color: var(--text); }
+.md-label select { height: 42px; background: var(--primary-soft); }
+.md-label textarea { height: auto; padding: 0.6rem 0.75rem; resize: vertical; font-family: inherit; }
+.md-count { justify-self: end; font-weight: 450; font-size: 0.8rem; color: var(--muted); }
+.md-foot { display: flex; align-items: center; gap: 0.7rem; flex-wrap: wrap; }
+.audit { display: grid; gap: 0.15rem; padding: 0.65rem 0.85rem; border-radius: 10px; background: var(--surface-2); color: var(--muted); font-size: 0.82rem; }
+.audit strong { color: var(--text); display: inline-block; min-width: 7.5rem; }
+@media (max-width: 900px) {
+  .topbar { margin: 0 -0.9rem 0.8rem; padding: 0.7rem 0.9rem; }
+  .content.bleed .topbar { margin: 0 -0.6rem 0.6rem; }
+  .md-blue { grid-template-columns: 1fr 1fr; padding: 1rem; }
 }

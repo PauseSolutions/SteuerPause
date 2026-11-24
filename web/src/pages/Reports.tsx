@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { api, eur, hrs, isPriv, localISODate, monthDE, signed, type Customer, type Group, type Me, type Overtime, type Service, type User } from '../api';
+import { api, eur, hrs, isPriv, localISODate, monthDE, signed, type Customer, type Group, type Me, type Overtime, type User } from '../api';
 import { Card } from '../ui';
 
-interface Summary { groups: Group[]; totals: { hours: number; billableHours: number; revenueCents: number } }
+interface Summary { groups: Group[]; totals: { hours: number; revenueCents: number } }
 
 export function ReportsPage({ me }: { me: Me }) {
   const now = new Date();
@@ -12,13 +12,11 @@ export function ReportsPage({ me }: { me: Me }) {
   const [groupBy, setGroupBy] = useState('project');
   const [userId, setUserId] = useState('');
   const [customerId, setCustomerId] = useState('');
-  const [serviceId, setServiceId] = useState('');
   const priv = isPriv(me);
 
   const users = useQuery({ queryKey: ['users'], queryFn: () => api<User[]>('/users'), enabled: priv });
-  const services = useQuery({ queryKey: ['services'], queryFn: () => api<Service[]>('/services') });
   const customers = useQuery({ queryKey: ['customers'], queryFn: () => api<Customer[]>('/customers') });
-  const qs = new URLSearchParams({ from, to, groupBy, ...(userId && { userId }), ...(customerId && { customerId }), ...(serviceId && { serviceId }) });
+  const qs = new URLSearchParams({ from, to, groupBy, ...(userId && { userId }), ...(customerId && { customerId }) });
   const summary = useQuery({ queryKey: ['summary', qs.toString()], queryFn: () => api<Summary>(`/reports/summary?${qs}`) });
 
   const overtime = useQuery({ queryKey: ['overtime', userId], queryFn: () => api<Overtime>(`/reports/overtime${userId ? `?userId=${userId}` : ''}`) });
@@ -32,17 +30,12 @@ export function ReportsPage({ me }: { me: Me }) {
           <select value={groupBy} onChange={(e) => setGroupBy(e.target.value)}>
             <option value="project">nach Projekt</option>
             <option value="customer">nach Kunde</option>
-            <option value="service">nach Leistung</option>
             {priv && <option value="user">nach Mitarbeiter</option>}
             <option value="day">nach Tag</option>
           </select>
           <select value={customerId} onChange={(e) => setCustomerId(e.target.value)}>
             <option value="">Alle Kunden</option>
             {customers.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-          <select value={serviceId} onChange={(e) => setServiceId(e.target.value)}>
-            <option value="">Alle Leistungen</option>
-            {services.data?.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </select>
           {priv && (
             <select value={userId} onChange={(e) => setUserId(e.target.value)}>
@@ -54,22 +47,21 @@ export function ReportsPage({ me }: { me: Me }) {
         </div>
         <table>
           <thead>
-            <tr><th>Gruppe</th><th className="num">Stunden</th><th className="num">davon abrechenbar</th>{priv && <th className="num">Umsatz</th>}</tr>
+            <tr><th>Gruppe</th><th className="num">Stunden</th>{priv && <th className="num">Umsatz</th>}</tr>
           </thead>
           <tbody>
             {summary.data?.groups.map((g) => (
               <tr key={g.key}>
                 <td>{g.label} {g.sub && <span className="muted">{g.sub}</span>}</td>
                 <td className="num">{hrs(g.hours)}</td>
-                <td className="num">{hrs(g.billableHours)}</td>
-                {priv && <td className="num">{eur(g.revenueCents)}</td>}
+                                {priv && <td className="num">{eur(g.revenueCents)}</td>}
               </tr>
             ))}
-            {summary.data?.groups.length === 0 && <tr><td colSpan={4} className="muted">Keine Daten im Zeitraum.</td></tr>}
+            {summary.data?.groups.length === 0 && <tr><td colSpan={3} className="muted">Keine Daten im Zeitraum.</td></tr>}
           </tbody>
           {summary.data && (
             <tfoot>
-              <tr><th>Summe</th><th className="num">{hrs(summary.data.totals.hours)}</th><th className="num">{hrs(summary.data.totals.billableHours)}</th>{priv && <th className="num">{eur(summary.data.totals.revenueCents)}</th>}</tr>
+              <tr><th>Summe</th><th className="num">{hrs(summary.data.totals.hours)}</th>{priv && <th className="num">{eur(summary.data.totals.revenueCents)}</th>}</tr>
             </tfoot>
           )}
         </table>

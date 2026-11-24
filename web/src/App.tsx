@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BarChart3, CalendarDays, CircleCheckBig, Clock, FolderKanban, KeyRound, LayoutDashboard, LogOut, Palmtree, Settings, Tags, Users } from 'lucide-react';
+import { BarChart3, CalendarDays, CircleCheckBig, Clock, FolderKanban, KeyRound, LayoutDashboard, LogOut, Palmtree, Settings, Users } from 'lucide-react';
 import { useState } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation, useParams } from 'react-router';
 import { api, ApiError, isPriv, roleLabel, type Absence, type Me } from './api';
@@ -14,13 +14,12 @@ import { Card, ErrorMsg, Field, formData, post, useApiMutation } from './ui';
 
 const titles: Record<string, [string, string]> = {
   '/start': ['Übersicht', 'Dein Tag auf einen Blick'],
-  '/zeit': ['Zeiterfassung', 'Ziehen zum Erfassen · Ziehen zum Verschieben · Rand ziehen zum Verlängern'],
+  '/zeit': ['Zeiterfassung', ''],
   '/urlaub': ['Urlaub & Abwesenheit', 'Anträge, Resturlaub und Teamkalender'],
   '/genehmigungen': ['Genehmigungen', 'Offene Anträge deines Teams'],
   '/berichte': ['Berichte', 'Auswertungen und Überstundenkonto'],
   '/einstellungen/mitarbeiter': ['Mitarbeiter', 'Benutzer, Rollen, Sollzeit und Urlaubsanspruch'],
   '/einstellungen/projekte': ['Kunden & Projekte', 'Kunden, Projekte und Stundensätze'],
-  '/einstellungen/leistungen': ['Leistungen', 'Tätigkeitsarten für Zeiteinträge pflegen'],
   '/einstellungen/feiertage': ['Feiertage', 'Gesetzliche Feiertage je Bundesland und betriebliche freie Tage'],
   '/einstellungen/allgemein': ['Allgemein & Sperren', 'Zeiträume sperren und Zeiterfassung konfigurieren'],
   '/konto': ['Mein Konto', 'Passwort ändern'],
@@ -62,7 +61,6 @@ export function App() {
     ? [
         { to: '/einstellungen/mitarbeiter', label: 'Mitarbeiter', icon: Users },
         { to: '/einstellungen/projekte', label: 'Kunden & Projekte', icon: FolderKanban },
-        { to: '/einstellungen/leistungen', label: 'Leistungen', icon: Tags },
         { to: '/einstellungen/feiertage', label: 'Feiertage', icon: CalendarDays },
         { to: '/einstellungen/allgemein', label: 'Allgemein & Sperren', icon: Settings },
       ]
@@ -95,12 +93,10 @@ export function App() {
         </div>
       </aside>
       <div className={`content ${fullBleed ? 'bleed' : ''}`}>
-        {!fullBleed && (
-          <header className="topbar">
-            <h1>{title}</h1>
-            <p>{subtitle}</p>
-          </header>
-        )}
+        <header className="topbar">
+          <h1>{title}</h1>
+          {subtitle && <p>{subtitle}</p>}
+        </header>
         <main className="main">
           <Routes>
             <Route path="/start" element={<DashboardPage me={user} />} />
@@ -120,7 +116,7 @@ export function App() {
   );
 }
 
-const tabs: Record<string, AdminTab> = { mitarbeiter: 'users', projekte: 'projects', leistungen: 'services', feiertage: 'holidays', allgemein: 'settings' };
+const tabs: Record<string, AdminTab> = { mitarbeiter: 'users', projekte: 'projects', feiertage: 'holidays', allgemein: 'settings' };
 function SettingsRoute({ me }: { me: Me }) {
   const { tab } = useParams();
   const t = tab ? tabs[tab] : undefined;

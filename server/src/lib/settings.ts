@@ -14,15 +14,18 @@ export async function getSettings(db: Db): Promise<Settings> {
   return s!;
 }
 
-/** Wirksame Sperre: Maximum aus manuellem Datum und automatischer Sperre des Vormonats */
+/**
+ * Wirksame Sperre = Maximum aus
+ *  - dem manuell gesetzten Datum (z. B. abgerechnete Monate) und
+ *  - der Rückwirkungsgrenze: Zeiten, die mehr als `pastDaysLimit` Tage zurückliegen, sind gesperrt.
+ *    Beispiel 7: heute und die 7 Tage davor sind bearbeitbar, alles davor gesperrt.
+ */
 export function effectiveLock(s: Settings, today = localDate(new Date(), config.timezone)): string | null {
   const candidates: string[] = [];
   if (s.lockedUntil) candidates.push(s.lockedUntil);
-  if (s.autoLockEnabled) {
+  if (s.pastDaysLimit !== null && s.pastDaysLimit !== undefined) {
     const [y, m, d] = today.split('-').map(Number) as [number, number, number];
-    // Tag 0 des Monats = letzter Tag des Vormonats
-    const monthsBack = d >= s.autoLockAfterDays ? 0 : 1;
-    candidates.push(fmt(new Date(Date.UTC(y, m - 1 - monthsBack, 0))));
+    candidates.push(fmt(new Date(Date.UTC(y, m - 1, d - s.pastDaysLimit - 1))));
   }
   return candidates.length ? candidates.sort().at(-1)! : null;
 }

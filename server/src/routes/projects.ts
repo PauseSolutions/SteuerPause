@@ -49,7 +49,6 @@ export function projectRoutes(db: Db) {
           customerName: customers.name,
           hourlyRateCents: projects.hourlyRateCents,
           customerRateCents: customers.hourlyRateCents,
-          billable: projects.billable,
           active: projects.active,
         })
         .from(projects)
@@ -66,7 +65,6 @@ export function projectRoutes(db: Db) {
           customerId: uuid,
           name: z.string().min(1),
           hourlyRateCents: cents.nullish(),
-          billable: z.boolean().default(true),
         })
         .parse(req.body);
       const [p] = await db.insert(projects).values(body).returning();
@@ -80,7 +78,6 @@ export function projectRoutes(db: Db) {
           name: z.string().min(1),
           customerId: uuid,
           hourlyRateCents: cents.nullable(),
-          billable: z.boolean(),
           active: z.boolean(),
         })
         .partial()

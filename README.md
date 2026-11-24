@@ -9,16 +9,16 @@ Eigenständige Web-App als Alternative zu Clockodo (ohne API-/Integrations-Theme
 - **Kunden & Projekte**: Archivieren, abrechenbar/nicht abrechenbar
 - **Stundenpreise**: Satz je Kunde → überschreibbar je Projekt → überschreibbar je Mitarbeiter und Projekt.
   Jeder Zeiteintrag speichert den Satz zum Erfassungszeitpunkt (spätere Preisänderungen verändern alte Abrechnungen nicht).
-- **Leistungen**: frei pflegbar (anlegen, umbenennen, archivieren), je Zeiteintrag wählbar, optional Pflicht, eigene Auswertung
-- **Zeiterfassung**: Wochen-/Tages-/Listenansicht als Kalender – Zeiten per Ziehen anlegen, per Drag & Drop verschieben, am Rand die Dauer ändern; Timer (max. einer je Benutzer); Feiertage, Urlaub und gesperrte Zeiträume im Kalender hinterlegt; Chef kann Zeiten anderer Benutzer ansehen/bearbeiten
-- **Einstellungen** (nur Chef) als eigener Bereich in der Seitenleiste: Mitarbeiter, Kunden & Projekte, Leistungen, Feiertage, Allgemein & Sperren
+- **Zeiterfassung**: Wochen-/Tages-/Listenansicht als Kalender – Zeiten per Ziehen anlegen, per Drag & Drop verschieben, am Rand die Dauer ändern. Pro Eintrag **Kunde/Projekt, Beschreibung, Pause** (wird von der Dauer abgezogen). Feiertage, Urlaub und gesperrte Zeiträume sind im Kalender hinterlegt; der Chef kann Zeiten anderer Benutzer ansehen/bearbeiten
+- **Nachvollziehbarkeit**: Jeder Zeiteintrag speichert, **wann und von wem** er erstellt und zuletzt geändert wurde (im Bearbeiten-Dialog, in der Listenansicht und als Tooltip sichtbar)
+- **Einstellungen** (nur Chef) als eigener Bereich in der Seitenleiste: Mitarbeiter, Kunden & Projekte, Feiertage, Allgemein & Sperren
 - **Übersicht**: Heute/Woche, Überstundenkonto, Resturlaub, Abwesende, nächste Feiertage
 - **Urlaub & Abwesenheit**: Antrag → Genehmigung/Ablehnung, Storno, halbe Tage, Krank/Sonstiges,
   Urlaubsanspruch + Resturlaub je Jahr, Resturlaub-Prüfung, Überschneidungsschutz, Teamkalender
 - **Überstundenkonto**: laufender Saldo ab Eintritt (inkl. Anfangssaldo), Soll nach Sollzeit-Verlauf, Feiertagen und Abwesenheit
-- **Zeiträume sperren** (Einstellungen): manuelles Datum und/oder automatisch den Vormonat ab Tag X; optional darf der Chef trotzdem ändern. Gesperrt = nicht anlegen, ändern, löschen oder verschieben
+- **Zeiträume sperren** (Einstellungen): „höchstens N Tage rückwirkend“ (Grenze wandert täglich mit; 0 = nur heute) und/oder festes Datum (z. B. abgerechnete Monate); optional darf der Chef trotzdem ändern. Gesperrt = nicht anlegen, ändern, löschen oder verschieben
 - **Feiertage nach Bundesland**: alle 16 Länder, berechnet (keine externe Abhängigkeit), inkl. betrieblicher freier Tage (Brückentage)
-- **Berichte**: Stunden/Umsatz nach Projekt, Kunde, Leistung, Mitarbeiter, Tag · CSV-Export (Excel-tauglich)
+- **Berichte**: Stunden (netto, ohne Pause)/Umsatz nach Projekt, Kunde, Mitarbeiter, Tag · CSV-Export (Excel-tauglich)
 
 ## Stack
 

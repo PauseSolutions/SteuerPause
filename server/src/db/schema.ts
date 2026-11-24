@@ -1,4 +1,3 @@
-import { sql } from 'drizzle-orm';
 import {
   boolean,
   date,
@@ -10,7 +9,6 @@ import {
   primaryKey,
   text,
   timestamp,
-  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 
@@ -67,26 +65,15 @@ export const workSchedules = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.validFrom] })],
 );
 
-/** Leistungen („Entwicklung“, „Beratung“ …), pro Zeiteintrag wählbar */
-export const services = pgTable('services', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  name: text('name').notNull().unique(),
-  active: boolean('active').notNull().default(true),
-  createdAt: createdAt(),
-});
-
 /** Genau eine Zeile (id = 1): globale Einstellungen inkl. Zeitraum-Sperre */
 export const settings = pgTable('settings', {
   id: integer('id').primaryKey().default(1),
   /** Einträge bis einschließlich diesem Datum sind gesperrt */
   lockedUntil: date('locked_until', { mode: 'string' }),
-  /** Vormonat automatisch sperren, sobald der Monatstag `autoLockAfterDays` erreicht ist */
-  autoLockEnabled: boolean('auto_lock_enabled').notNull().default(false),
-  autoLockAfterDays: integer('auto_lock_after_days').notNull().default(5),
+  /** Rückwirkend erlaubt: höchstens so viele Tage in die Vergangenheit (null = unbegrenzt) */
+  pastDaysLimit: integer('past_days_limit'),
   /** Darf der Chef gesperrte Zeiträume trotzdem bearbeiten? */
   chefBypassLock: boolean('chef_bypass_lock').notNull().default(false),
-  /** Leistung bei jedem Zeiteintrag verpflichtend */
-  serviceRequired: boolean('service_required').notNull().default(false),
 });
 
 export const customers = pgTable('customers', {
@@ -110,7 +97,6 @@ export const projects = pgTable(
     name: text('name').notNull(),
     /** überschreibt den Kundensatz, wenn gesetzt */
     hourlyRateCents: integer('hourly_rate_cents'),
-    billable: boolean('billable').notNull().default(true),
     active: boolean('active').notNull().default(true),
     createdAt: createdAt(),
   },
@@ -142,23 +128,22 @@ export const timeEntries = pgTable(
     projectId: uuid('project_id')
       .notNull()
       .references(() => projects.id),
-    serviceId: uuid('service_id').references(() => services.id),
     description: text('description').notNull().default(''),
     startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
-    /** null = Timer läuft */
     endedAt: timestamp('ended_at', { withTimezone: true }),
-    billable: boolean('billable').notNull().default(true),
+    /** Pause in Minuten – wird von der Dauer abgezogen */
+    breakMinutes: integer('break_minutes').notNull().default(0),
     /** Stundensatz-Snapshot zum Zeitpunkt der Erfassung */
     rateCents: integer('rate_cents').notNull().default(0),
+    /** Nachvollziehbarkeit: wann und von wem erfasst bzw. zuletzt geändert */
     createdAt: createdAt(),
+    createdBy: uuid('created_by').references(() => users.id),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedBy: uuid('updated_by').references(() => users.id),
   },
   (t) => [
     index('time_entries_user_start_idx').on(t.userId, t.startedAt),
     index('time_entries_project_idx').on(t.projectId),
-    // pro Benutzer darf höchstens ein Timer laufen
-    uniqueIndex('time_entries_one_running_idx')
-      .on(t.userId)
-      .where(sql`${t.endedAt} is null`),
   ],
 );
 

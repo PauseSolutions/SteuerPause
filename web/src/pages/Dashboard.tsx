@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, CalendarDays, Clock, Palmtree, TrendingUp, UserCheck } from 'lucide-react';
 import { Link } from 'react-router';
-import { api, dateDE, hrs, isPriv, localISODate, signed, typeLabel, type Absence, type Balance, type Entry, type Holiday, type Me, type Overtime, type User } from '../api';
+import { api, dateDE, hrs, isPriv, localISODate, netHours, signed, typeLabel, type Absence, type Balance, type Entry, type Holiday, type Me, type Overtime, type User } from '../api';
 import { Card } from '../ui';
 
 const mondayOf = (d: Date) => {
@@ -18,7 +18,6 @@ export function DashboardPage({ me }: { me: Me }) {
   const weekEnd = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + 7);
 
   const week = useQuery({ queryKey: ['entries', 'dash', today], queryFn: () => api<Entry[]>(`/time/entries?from=${weekStart.toISOString()}&to=${weekEnd.toISOString()}`) });
-  const running = useQuery({ queryKey: ['running'], queryFn: () => api<Entry | null>('/time/running') });
   const balance = useQuery({ queryKey: ['balance', now.getFullYear()], queryFn: () => api<Balance>(`/absences/balance?year=${now.getFullYear()}`) });
   const overtime = useQuery({ queryKey: ['overtime', ''], queryFn: () => api<Overtime>('/reports/overtime') });
   const team = useQuery({ queryKey: ['team', 'today', today], queryFn: () => api<Absence[]>(`/absences/team?from=${today}&to=${today}`) });
@@ -26,7 +25,7 @@ export function DashboardPage({ me }: { me: Me }) {
   const holidays = useQuery({ queryKey: ['holidays', now.getFullYear(), me.state], queryFn: () => api<Holiday[]>(`/holidays?year=${now.getFullYear()}&state=${me.state}`) });
   const pending = useQuery({ queryKey: ['pending'], queryFn: () => api<Absence[]>('/absences?all=true&status=pending'), enabled: isPriv(me) });
 
-  const hoursOf = (e: Entry) => ((e.endedAt ? new Date(e.endedAt).getTime() : Date.now()) - new Date(e.startedAt).getTime()) / 3_600_000;
+  const hoursOf = netHours;
   const entries = week.data ?? [];
   const weekH = entries.reduce((s, e) => s + hoursOf(e), 0);
   const todayH = entries.filter((e) => localISODate(new Date(e.startedAt)) === today).reduce((s, e) => s + hoursOf(e), 0);
@@ -40,9 +39,7 @@ export function DashboardPage({ me }: { me: Me }) {
         <div className="row wrap">
           <div className="grow">
             <h2 style={{ fontSize: '1.35rem' }}>{greeting()}, {me.name.split(' ')[0]} 👋</h2>
-            <p className="muted" style={{ margin: '0.2rem 0 0' }}>
-              {running.data ? <><span className="pulse" />Timer läuft: {running.data.customerName} › {running.data.projectName}</> : 'Kein Timer aktiv.'}
-            </p>
+            <p className="muted" style={{ margin: '0.2rem 0 0' }}>Heute {hrs(todayH)} h erfasst · diese Woche {hrs(weekH)} von {target} h.</p>
           </div>
           <Link className="btn primary" to="/zeit"><Clock size={17} /> Zeit erfassen</Link>
         </div>

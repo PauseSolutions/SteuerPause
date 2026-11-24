@@ -1,7 +1,7 @@
 import { count } from 'drizzle-orm';
 import { config } from './config.js';
 import { createDb } from './db/index.js';
-import { customers, projects, services, users, vacationEntitlements, workSchedules } from './db/schema.js';
+import { customers, projects, users, vacationEntitlements, workSchedules } from './db/schema.js';
 import { hashPassword } from './lib/auth.js';
 
 /**
@@ -29,7 +29,6 @@ if (n > 0) {
       { customerId: c!.id, name: 'Website-Relaunch', hourlyRateCents: 11000 },
       { customerId: c!.id, name: 'Wartung & Support' },
     ]);
-    await db.insert(services).values([{ name: 'Entwicklung' }, { name: 'Beratung' }, { name: 'Support' }]);
     console.log('Demo-Daten angelegt.');
   }
 }
