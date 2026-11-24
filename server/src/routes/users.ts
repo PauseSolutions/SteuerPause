@@ -5,7 +5,7 @@ import { config } from '../config.js';
 import type { Db } from '../db/index.js';
 import { absences, timeEntries, users, vacationEntitlements, workSchedules } from '../db/schema.js';
 import { hashPassword, isPrivileged, requireRole, revokeSessions, tokenFromRequest } from '../lib/auth.js';
-import { recalcAbsenceDays, resolveEntitlement } from '../lib/services.js';
+import { prorateForExit, recalcAbsenceDays, resolveEntitlement } from '../lib/services.js';
 import { localDate } from '../lib/dates.js';
 import { effectiveState, getSettings } from '../lib/settings.js';
 import { STATE_CODES } from '../lib/holidays.js';
@@ -224,16 +224,19 @@ export function userRoutes(db: Db) {
       if (id !== req.user!.id && !isPrivileged(req.user!)) throw new HttpError(403, 'Keine Berechtigung');
       const rows = await db.select().from(vacationEntitlements).where(eq(vacationEntitlements.userId, id)).orderBy(vacationEntitlements.year);
       // Fehlende Jahre bis zum laufenden Jahr werden automatisch fortgeschrieben (auto = true, nicht gespeichert)
-      const out: (typeof rows[number] & { auto: boolean })[] = rows.map((r) => ({ ...r, auto: false }));
+      const out: (typeof rows[number] & { auto: boolean; proratedDays?: number })[] = rows.map((r) => ({ ...r, auto: false }));
       const first = rows[0]?.year;
       if (first != null) {
         const last = Number(localDate(new Date(), config.timezone).slice(0, 4)); // nur bis zum laufenden Jahr listen; spätere Jahre rechnen bei Bedarf
         for (let y = first + 1; y <= last; y++) {
           if (rows.some((r) => r.year === y)) continue;
           const e = await resolveEntitlement(db, id, y);
-          if (e) out.push({ userId: id, year: y, days: e.days, carryover: e.carryover, auto: true });
+          if (e) out.push({ userId: id, year: y, days: e.proratedFrom ?? e.days, carryover: e.carryover, auto: true, ...(e.proratedFrom != null ? { proratedDays: e.days } : {}) });
         }
       }
+      // Austrittsjahr (Vertragsende): zusätzlich der anteilige Anspruch, `days` bleibt der Jahresanspruch
+      const [who] = await db.select({ end: users.employmentEnd }).from(users).where(eq(users.id, id));
+      if (who?.end) for (const r of out) if (r.year === Number(who.end.slice(0, 4)) && r.proratedDays == null) r.proratedDays = prorateForExit(r.days, who.end);
       return out.sort((a, b) => a.year - b.year);
     });
 

@@ -163,7 +163,7 @@ export function EmployeePage({ me }: { me: Me }) {
 
       <div className="kpis">
         {!hasNoSchedule(user) && <div className="kpi"><div className="muted small">Überstundenkonto</div><div className={`big ${(overtime.data?.balanceHours ?? 0) < 0 ? 'neg' : 'pos'}`}>{overtime.data ? `${signed(overtime.data.balanceHours)} h` : '–'}</div></div>}
-        {!hasNoSchedule(user) && <div className="kpi"><div className="muted small">Resturlaub {year}{b?.proratedFrom != null && ' (anteilig)'}</div><div className="big">{b ? num(b.remaining) : '–'} <small className="muted">von {b ? num(b.entitlement + b.carryover) : '–'}</small></div>{b?.proratedFrom != null && <div className="muted small">Austrittsjahr: von {num(b.proratedFrom)} Tagen Jahresanspruch stehen anteilig {num(b.entitlement)} Tage zu{b.carryover ? ` (+ ${num(b.carryover)} Übertrag)` : ''}</div>}</div>}
+        {!hasNoSchedule(user) && <div className="kpi"><div className="muted small">Resturlaub {year}</div><div className="big">{b ? num(b.remaining) : '–'} <small className="muted">von {b ? num(b.entitlement + b.carryover) : '–'}</small></div>{b?.proratedFrom != null && <div><span className="badge pending" title={`Jahresanspruch ${num(b.proratedFrom)} Tage, anteilig bis Vertragsende`}>anteilig bis Vertragsende</span></div>}</div>}
         <div className="kpi"><div className="muted small">Krank {year}</div><div className="big">{num(sickDays)} <small className="muted">Tage</small></div></div>
         <div className="kpi"><div className="muted small">AU ausstehend</div><div className={`big ${missing ? 'neg' : 'pos'}`}>{missing}</div></div>
         <div className="kpi"><div className="muted small">Zeithinweise (90 Tage)</div><div className={`big ${issueCount ? 'neg' : 'pos'}`}>{issueCount}</div></div>
@@ -204,6 +204,7 @@ export function EmployeePage({ me }: { me: Me }) {
             {b && (
               <div className="bal">
                 <div className="bal-top"><div className="big">{num(b.remaining)} <small>von {num(b.entitlement + b.carryover)} Tagen verbleibend</small></div>{!!b.carryover && <span className="chip">inkl. {num(b.carryover)} Tage Übertrag</span>}</div>
+                {b.proratedFrom != null && <p style={{ margin: '0.1rem 0 0.7rem' }}><span className="badge pending">anteilig wegen Vertragsende: {num(b.entitlement)} von {num(b.proratedFrom)} Tagen Jahresanspruch</span></p>}
                 <div className="bar" role="img" aria-label="Urlaubsverbrauch">
                   <i className="taken" style={{ width: `${Math.min(100, (b.taken / Math.max(1, b.entitlement + b.carryover)) * 100)}%` }} />
                   <i className="pending" style={{ width: `${Math.min(100, (b.pending / Math.max(1, b.entitlement + b.carryover)) * 100)}%` }} />
@@ -216,7 +217,7 @@ export function EmployeePage({ me }: { me: Me }) {
               <>
                 <h3 className="sub">Ansprüche je Jahr</h3>
                 <ul className="list">
-                  {[...entitlements.data].reverse().map((e) => <li key={e.year}><span>{e.year}</span><span className="spacer" /><span className="muted small">{e.carryover ? `+ ${num(e.carryover)} Übertrag · ` : ''}</span><strong>{num(e.days)} Tage</strong></li>)}
+                  {[...entitlements.data].reverse().map((e) => <li key={e.year}><span>{e.year}</span><span className="spacer" /><span className="muted small">{e.carryover ? `+ ${num(e.carryover)} Übertrag · ` : ''}</span>{e.proratedDays != null ? <><strong>{num(e.proratedDays)} Tage</strong><span className="badge pending" title={`Jahresanspruch ${num(e.days)} Tage – im Austrittsjahr anteilig`}>anteilig von {num(e.days)}</span></> : <strong>{num(e.days)} Tage</strong>}</li>)}
                 </ul>
               </>
             )}

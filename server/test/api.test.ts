@@ -1308,6 +1308,9 @@ describe('Vertragsende (Kündigung/Austritt)', () => {
     expect((await app.inject({ url: `/api/absences/balance?year=2025&userId=${u.id}`, headers: chef })).json()).toMatchObject({ entitlement: 15, proratedFrom: 30 });
     expect((await app.inject({ url: `/api/absences/balance?year=2026&userId=${u.id}`, headers: chef })).json()).toMatchObject({ entitlement: 0, remaining: 0 }); // später kein Anspruch
 
+    const list = (await app.inject({ url: `/api/users/${u.id}/entitlements`, headers: chef })).json() as { year: number; days: number; proratedDays?: number }[];
+    expect(list.find((e) => e.year === 2025)).toMatchObject({ days: 30, proratedDays: 15 }); // Jahresanspruch bleibt, anteilig zusätzlich
+
     // Ende mitten im Monat (15.03.): nur 2 volle Monate = 5 Tage
     await app.inject({ method: 'PATCH', url: `/api/users/${u.id}`, headers: chef, payload: { employmentEnd: '2025-03-15' } });
     expect((await app.inject({ url: `/api/absences/balance?year=2025&userId=${u.id}`, headers: chef })).json()).toMatchObject({ entitlement: 5 });
