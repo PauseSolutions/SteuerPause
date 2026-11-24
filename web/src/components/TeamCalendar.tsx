@@ -56,7 +56,7 @@ export function TeamCalendar({ me }: { me: Me }) {
                   const a = (team.data ?? []).find((x) => x.userId === u.id && x.startDate <= d && x.endDate >= d);
                   const wd = new Date(y, m, i + 1).getDay();
                   const needAU = !!a?.sickNote?.required && !a.sickNote.confirmed;
-                  const title = a ? `${typeLabel[a.type]} (${statusLabel[a.status]})${a.sickNote?.required ? (a.sickNote.confirmed ? ' – Krankschreibung liegt vor' : ' – Krankschreibung fehlt!') : ''}` : hol.get(d);
+                  const title = a ? `${a.type === 'other' && a.userId !== me.id && me.role !== 'chef' ? 'Abwesend' : typeLabel[a.type]} (${statusLabel[a.status]})${a.sickNote?.required ? (a.sickNote.confirmed ? ' – Krankschreibung liegt vor' : ' – Krankschreibung fehlt!') : ''}` : hol.get(d);
                   return <td key={i} className={`${wd === 0 || wd === 6 ? 'we' : ''} ${hol.has(d) ? 'hol' : ''} ${d === today ? 'today' : ''} ${a ? `abs ${a.type} ${a.status}` : ''} ${needAU ? 'need' : ''}`} title={title}>{needAU ? '!' : ''}</td>;
                 })}
               </tr>
@@ -66,7 +66,7 @@ export function TeamCalendar({ me }: { me: Me }) {
         </table>
       </div>
       <p className="muted small">
-        <span className="legend abs vacation approved" /> Urlaub <span className="legend abs vacation pending" /> beantragt <span className="legend abs sick approved" /> krank <span className="legend abs other approved" /> abwesend <span className="legend hol" /> Feiertag ({me.state}){me.role === 'chef' && <> · <strong className="neg">!</strong> Krankschreibung fehlt</>}
+        <span className="legend abs vacation approved" /> Urlaub <span className="legend abs vacation pending" /> beantragt <span className="legend abs sick approved" /> {me.role === 'chef' ? 'krank / abwesend' : 'abwesend'} <span className="legend hol" /> Feiertag{me.role === 'chef' && <> · <strong className="neg">!</strong> Krankschreibung fehlt</>}
       </p>
     </Card>
   );

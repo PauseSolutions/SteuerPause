@@ -7,6 +7,7 @@ import type { Db } from '../db/index.js';
 import { projects, timeEntries, users } from '../db/schema.js';
 import { isPrivileged, requireRole, type AuthUser } from '../lib/auth.js';
 import { localDate } from '../lib/dates.js';
+import { blockingMessage, dayIssues, spansOnDays } from '../lib/compliance.js';
 import { HttpError, uuid } from '../lib/http.js';
 import { assertUnlocked, getSettings, isLocked } from '../lib/settings.js';
 
@@ -102,6 +103,18 @@ export function timeRoutes(db: Db) {
     }
   }
 
+  /**
+   * Pausenpflicht (ArbZG): Ein Block von mehr als 6 Stunden ohne Pause wird nicht gespeichert (Fehler).
+   * Weitere Verstöße (Pause zu kurz, mehr als 10 h) werden als Hinweis zurückgegeben und dem Chef angezeigt.
+   */
+  async function checkBreaks(userId: string, parts: { startedAt: Date; endedAt: Date }[], ignoreId?: string) {
+    const spans = await spansOnDays(db, userId, parts.map((p) => ({ start: p.startedAt, end: p.endedAt })), ignoreId);
+    const msg = blockingMessage(spans);
+    if (msg) throw new HttpError(422, msg);
+    return spans;
+  }
+  const warningsFor = (spans: Parameters<typeof dayIssues>[0]) => dayIssues(spans).map((i) => i.message);
+
   /** Projekt ist optional (null = „Kein Projekt“); wenn angegeben, muss es existieren und aktiv sein */
   async function checkProject(projectId: string | null | undefined, current?: string | null) {
     if (!projectId) return null;
@@ -140,6 +153,7 @@ export function timeRoutes(db: Db) {
       const parts = splitAroundBreak(body.startedAt, body.endedAt, body);
       await assertUnlocked(db, req.user!, ...parts.map((p) => day(p.startedAt)));
       await assertNoOverlap(uid, parts);
+      const spans = await checkBreaks(uid, parts);
       const created = await db.transaction(async (tx) =>
         tx
           .insert(timeEntries)
@@ -149,7 +163,7 @@ export function timeRoutes(db: Db) {
           })))
           .returning(),
       );
-      return reply.code(201).send({ ...created[0]!, parts: created });
+      return reply.code(201).send({ ...created[0]!, parts: created, warnings: warningsFor(spans) });
     });
 
     app.patch('/time/entries/:id', async (req) => {
@@ -172,6 +186,7 @@ export function timeRoutes(db: Db) {
       const parts = splitAroundBreak(start, end, body);
       await assertUnlocked(db, req.user!, day(existing.startedAt), ...parts.map((p) => day(p.startedAt)));
       await assertNoOverlap(existing.userId, parts, id);
+      const spans = await checkBreaks(existing.userId, parts, id);
 
       const projectId = body.projectId === undefined ? existing.projectId : await checkProject(body.projectId, existing.projectId);
       const description = body.description ?? existing.description;
@@ -193,7 +208,7 @@ export function timeRoutes(db: Db) {
             })
             .returning();
         }
-        return { ...first!, parts: second ? [first!, second] : [first!] };
+        return { ...first!, parts: second ? [first!, second] : [first!], warnings: warningsFor(spans) };
       });
     });
 

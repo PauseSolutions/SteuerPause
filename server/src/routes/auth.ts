@@ -5,6 +5,7 @@ import { config } from '../config.js';
 import { users } from '../db/schema.js';
 import { COOKIE, createSession, destroySession, hashPassword, requireRole, verifyPassword } from '../lib/auth.js';
 import { HttpError } from '../lib/http.js';
+import { effectiveState, getSettings } from '../lib/settings.js';
 import type { Db } from '../db/index.js';
 
 let dummyHash: Promise<string> | undefined;
@@ -31,7 +32,7 @@ export function authRoutes(db: Db) {
           path: '/',
           expires: expiresAt,
         });
-        return { id: u.id, name: u.name, email: u.email, role: u.role, state: u.state, theme: u.theme };
+        return { id: u.id, name: u.name, email: u.email, role: u.role, state: effectiveState(u.state, await getSettings(db)), theme: u.theme };
       },
     );
 

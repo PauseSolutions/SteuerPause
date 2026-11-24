@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { api, dateDE, hm, isPriv, localISODate, netHours, signed, statusLabel, typeLabel, type Absence, type Balance, type Entry, type Holiday, type Me, type Overtime, type SickTodo, type User } from '../api';
 import { TeamCalendar } from '../components/TeamCalendar';
 import { Logo } from '../Logo';
+import { ComplianceList } from '../components/ComplianceList';
 import { Card } from '../ui';
 
 const mondayOf = (d: Date) => {
@@ -139,13 +140,18 @@ export function DashboardPage({ me }: { me: Me }) {
           </ul>
         </Card>
 
+        <Card title="Meine Zeiten prüfen">
+          <p className="muted small" style={{ marginTop: 0 }}>Pausen und Arbeitszeiten der letzten 30 Tage nach dem Arbeitszeitgesetz.</p>
+          <ComplianceList days={30} userId={me.id} />
+        </Card>
+
         <Card title="Heute abwesend">
           {team.data?.length === 0 && <div className="empty"><UserCheck size={30} /><span>Niemand ist heute abwesend.</span></div>}
           <ul className="list">
             {team.data?.map((a) => (
               <li key={a.id}>
                 <span className="avatar sm">{initials(a.userName)}</span><strong>{a.userName}</strong>
-                <span className={`badge ${a.type === 'sick' ? 'rejected' : a.type === 'vacation' ? 'approved' : ''}`}>{typeLabel[a.type]}</span>
+                <span className={`badge ${a.type === 'vacation' ? 'approved' : 'rejected'}`}>{a.type === 'other' && a.userId !== me.id && !priv ? 'Abwesend' : typeLabel[a.type]}</span>
                 <span className="spacer" /><span className="muted small">bis {dateDE(a.endDate)}</span>
               </li>
             ))}
@@ -166,7 +172,7 @@ export function DashboardPage({ me }: { me: Me }) {
           </Card>
         )}
 
-        <Card title={`Nächste Feiertage (${me.state})`}>
+        <Card title="Nächste Feiertage">
           <ul className="list">
             {nextHolidays.map((h) => <li key={h.date + h.name}><CalendarDays size={17} className="muted" /><strong>{h.name}</strong><span className="spacer" /><span className="muted">{dateDE(h.date)}</span></li>)}
             {nextHolidays.length === 0 && <li className="muted">Dieses Jahr keine weiteren Feiertage.</li>}

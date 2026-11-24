@@ -22,10 +22,11 @@ export function AdminPage({ me, tab }: { me: Me; tab: AdminTab }) {
   );
 }
 
-function StateSelect({ name, defaultValue, value, onChange }: { name?: string; defaultValue?: string; value?: string; onChange?: (v: string) => void }) {
+function StateSelect({ name, defaultValue, value, onChange, inheritLabel }: { name?: string; defaultValue?: string; value?: string; onChange?: (v: string) => void; inheritLabel?: string }) {
   const states = useQuery({ queryKey: ['states'], queryFn: () => api<StateInfo[]>('/states'), staleTime: Infinity });
   return (
     <select name={name} {...(onChange ? { value, onChange: (e: React.ChangeEvent<HTMLSelectElement>) => onChange(e.target.value) } : { defaultValue })}>
+      {inheritLabel && <option value="">{inheritLabel}</option>}
       {states.data?.map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
     </select>
   );
@@ -52,7 +53,7 @@ function Users({ me }: { me: Me }) {
               <div className="who"><strong>{u.name}{u.id === me.id && <span className="muted"> (du)</span>}</strong><span>{u.email}</span></div>
               <span className={`badge ${u.role === 'chef' ? 'brand' : ''}`}>{roleLabel[u.role]}</span>
               {!u.active && <span className="badge cancelled">inaktiv</span>}
-              <span className="muted small" style={{ minWidth: '12rem' }}>{stateName(u.state)} · {hoursLabel(u)}</span>
+              <span className="muted small" style={{ minWidth: '12rem' }}>{u.state ? stateName(u.state) : `${stateName(u.effectiveState)} (Firma)`} · {hoursLabel(u)}</span>
               <button className="btn sm" onClick={() => setEditId(u.id)}><Pencil size={14} /> Bearbeiten</button>
             </div>
           ))}
@@ -78,6 +79,9 @@ interface EntRow { year: number; days: string; carryover: string }
 /** Ein Formular, ein Speichern: Stammdaten + Sollzeit-Verlauf + Urlaubsansprüche */
 function UserForm({ me, user, schedules, entitlements, onClose }: { me: Me; user?: User; schedules?: Schedule[]; entitlements?: Entitlement[]; onClose: () => void }) {
   const thisYear = new Date().getFullYear();
+  const settingsQ = useQuery({ queryKey: ['settings'], queryFn: () => api<Settings>('/settings') });
+  const statesQ = useQuery({ queryKey: ['states'], queryFn: () => api<StateInfo[]>('/states'), staleTime: Infinity });
+  const companyStateName = statesQ.data?.find((s) => s.code === settingsQ.data?.companyState)?.name ?? '…';
   const [rows, setRows] = useState<SchedRow[]>(() => (schedules ?? []).map((s) => ({ validFrom: s.validFrom, kind: s.monthlyHours != null ? 'monthly' : 'weekly', hours: String(s.monthlyHours ?? s.weeklyHours ?? 40) })));
   const [ent, setEnt] = useState<EntRow[]>(() => {
     const list = (entitlements ?? []).map((e) => ({ year: e.year, days: String(e.days), carryover: String(e.carryover) }));
@@ -102,7 +106,7 @@ function UserForm({ me, user, schedules, entitlements, onClose }: { me: Me; user
           e.preventDefault();
           const f = formData(e);
           save.mutate({
-            name: f.name, email: f.email, role: f.role ?? user?.role ?? 'ma', state: f.state,
+            name: f.name, email: f.email, role: f.role ?? user?.role ?? 'ma', state: f.state || null,
             employmentStart: f.employmentStart,
             openingOvertimeHours: Number((f.openingOvertimeHours || '0').replace(',', '.')),
             ...(f.password ? { password: f.password } : {}),
@@ -124,7 +128,7 @@ function UserForm({ me, user, schedules, entitlements, onClose }: { me: Me; user
               {(Object.keys(roleLabel) as Role[]).map((r) => <option key={r} value={r}>{roleLabel[r]}</option>)}
             </select>
           </Field>
-          <Field label="Bundesland (für Feiertage)"><StateSelect name="state" defaultValue={user?.state ?? 'NW'} /></Field>
+          <Field label="Bundesland (für Feiertage)"><StateSelect name="state" defaultValue={user?.state ?? ''} inheritLabel={`Wie die Firma (${companyStateName})`} /></Field>
           <Field label="Eintrittsdatum (Start Überstundenkonto)"><DateField name="employmentStart" required value={user?.employmentStart ?? localISODate(new Date())} /></Field>
           <Field label="Anfangssaldo Überstunden (h)"><input name="openingOvertimeHours" type="text" inputMode="decimal" defaultValue={String(user?.openingOvertimeHours ?? 0).replace('.', ',')} /></Field>
           {!user && (
@@ -310,7 +314,7 @@ function SettingsTab() {
 /** Ein Formular für alle Einstellungen – ein Speichern */
 function SettingsForm({ st }: { st: Settings }) {
   const init = {
-    companyName: st.companyName,
+    companyName: st.companyName, companyState: st.companyState,
     limitOn: st.pastDaysLimit !== null, limitDays: String(st.pastDaysLimit ?? 7),
     lockedUntil: st.lockedUntil ?? '', bypass: st.chefBypassLock,
     sickOn: st.sickNoteAfterDays !== null, sickDays: String(st.sickNoteAfterDays ?? 3),
@@ -320,7 +324,7 @@ function SettingsForm({ st }: { st: Settings }) {
   const upd = (patch: Partial<typeof init>) => setD((x) => ({ ...x, ...patch }));
   const save = useApiMutation(
     (body: object) => api('/settings', { method: 'PUT', body }),
-    [['settings'], ['entries'], ['sicknotes'], ['absences'], ['team']],
+    [['settings'], ['entries'], ['sicknotes'], ['absences'], ['team'], ['me'], ['users'], ['holidays'], ['preview'], ['overtime']],
   );
   const lockDate = st.effectiveLockedUntil ? new Date(st.effectiveLockedUntil + 'T00:00:00').toLocaleDateString('de-DE') : null;
 
@@ -331,6 +335,7 @@ function SettingsForm({ st }: { st: Settings }) {
         e.preventDefault();
         save.mutate({
           companyName: d.companyName.trim(),
+          companyState: d.companyState,
           pastDaysLimit: d.limitOn ? Number(d.limitDays) : null,
           lockedUntil: d.lockedUntil || null,
           chefBypassLock: d.bypass,
@@ -342,6 +347,10 @@ function SettingsForm({ st }: { st: Settings }) {
         <div className="settings-block">
           <p className="muted">Die eigene Firma ist bei allen Zeiten automatisch der „Kunde“. Weitere Kunden gibt es nicht; wer möchte, bucht eine Zeit zusätzlich auf ein Projekt.</p>
           <Field label="Firmenname"><input value={d.companyName} required maxLength={120} onChange={(e) => upd({ companyName: e.target.value })} style={{ maxWidth: 420 }} /></Field>
+          <Field label="Bundesland der Firma">
+            <StateSelect value={d.companyState} onChange={(v) => upd({ companyState: v })} />
+            <small className="muted">Standard für die Feiertage aller Mitarbeiter. Wer in einem anderen Bundesland arbeitet, bekommt es beim Mitarbeiter einzeln eingestellt.</small>
+          </Field>
         </div>
       </Card>
 

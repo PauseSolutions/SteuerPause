@@ -6,6 +6,7 @@ import type { Db } from '../db/index.js';
 import { users, vacationEntitlements, workSchedules } from '../db/schema.js';
 import { hashPassword, isPrivileged, requireRole } from '../lib/auth.js';
 import { localDate } from '../lib/dates.js';
+import { effectiveState, getSettings } from '../lib/settings.js';
 import { STATE_CODES } from '../lib/holidays.js';
 import { dateStr, HttpError, uuid } from '../lib/http.js';
 import { queueUserSync } from '../lib/m365.js';
@@ -26,7 +27,8 @@ const userBody = z.object({
   email: z.string().email().transform((s) => s.toLowerCase()),
   name: z.string().min(1),
   role: z.enum(['chef', 'ma']),
-  state: z.enum(STATE_CODES as [string, ...string[]]),
+  /** null = wie die Firma */
+  state: z.enum(STATE_CODES as [string, ...string[]]).nullable(),
   employmentStart: dateStr,
   openingOvertimeHours: z.number().min(-10000).max(10000),
   active: z.boolean(),
@@ -39,12 +41,13 @@ const basisMsg = 'Bitte entweder Wochenstunden oder Monatsstunden angeben (nicht
 const scheduleItem = z.object({ validFrom: dateStr, weeklyHours: weekly.nullish(), monthlyHours: monthly.nullish() }).refine(oneBasis, basisMsg);
 
 export function userRoutes(db: Db) {
-  const withHours = async <T extends { id: string }>(rows: T[]) => {
+  const withHours = async <T extends { id: string; state: string | null }>(rows: T[]) => {
+    const cs = await getSettings(db);
     const all = await db.select().from(workSchedules);
     const today = localDate(new Date(), config.timezone);
     return rows.map((u) => {
       const cur = scheduleOn(all.filter((s) => s.userId === u.id), today);
-      return { ...u, weeklyHours: cur?.weeklyHours ?? null, monthlyHours: cur?.monthlyHours ?? null };
+      return { ...u, effectiveState: effectiveState(u.state, cs), weeklyHours: cur?.weeklyHours ?? null, monthlyHours: cur?.monthlyHours ?? null };
     });
   };
 

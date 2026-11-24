@@ -18,14 +18,14 @@ if (n > 0) {
   const password = process.env.ADMIN_PASSWORD ?? 'admin-change-me-now';
   const [admin] = await db
     .insert(users)
-    .values({ email, name: 'Administrator', role: 'chef', state: process.env.ADMIN_STATE ?? 'NW', employmentStart: today, passwordHash: await hashPassword(password) })
+    .values({ email, name: 'Administrator', role: 'chef', employmentStart: today, passwordHash: await hashPassword(password) })
     .returning();
+  await db.insert(settings).values({ id: 1, companyState: process.env.ADMIN_STATE ?? 'NW' }).onConflictDoNothing();
   await db.insert(workSchedules).values({ userId: admin!.id, validFrom: today, weeklyHours: 40 });
   await db.insert(vacationEntitlements).values({ userId: admin!.id, year: new Date().getFullYear(), days: 30 });
   console.log(`Admin angelegt: ${email} / ${password}  (bitte Passwort ändern!)`);
   if (process.env.DEMO) {
     // Die eigene Firma ist immer der „Kunde“. Es gibt bewusst keine Demo-Projekte – Projekte legt man selbst an.
-    await db.insert(settings).values({ id: 1, companyName: 'Steuer-Pause' }).onConflictDoNothing();
     console.log('Demo-Daten angelegt.');
   }
 }

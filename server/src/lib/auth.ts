@@ -5,6 +5,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { config } from '../config.js';
 import type { Db } from '../db/index.js';
 import { sessions, users } from '../db/schema.js';
+import { effectiveState, getSettings } from './settings.js';
 
 export type Role = 'chef' | 'ma';
 export interface AuthUser {
@@ -12,6 +13,7 @@ export interface AuthUser {
   email: string;
   name: string;
   role: Role;
+  /** wirksames Bundesland (eigenes oder das der Firma) */
   state: string;
   theme: 'system' | 'light' | 'dark';
 }
@@ -44,7 +46,8 @@ export async function userFromToken(db: Db, token: string | undefined): Promise<
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
     .where(and(eq(sessions.id, sha(token)), gt(sessions.expiresAt, new Date()), eq(users.active, true)));
-  return row ? { ...row, theme: row.theme as AuthUser['theme'] } : null;
+  if (!row) return null;
+  return { ...row, state: effectiveState(row.state, await getSettings(db)), theme: row.theme as AuthUser['theme'] };
 }
 
 declare module 'fastify' {

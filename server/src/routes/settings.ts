@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { Db } from '../db/index.js';
 import { settings } from '../db/schema.js';
 import { requireRole } from '../lib/auth.js';
+import { STATE_CODES } from '../lib/holidays.js';
 import { dateStr } from '../lib/http.js';
 import { effectiveLock, getSettings } from '../lib/settings.js';
 
@@ -22,6 +23,7 @@ export function settingsRoutes(db: Db) {
           lockedUntil: dateStr.nullable(),
           pastDaysLimit: z.number().int().min(0).max(3650).nullable(),
           chefBypassLock: z.boolean(),
+          companyState: z.enum(STATE_CODES as [string, ...string[]]),
           companyName: z.string().trim().min(1, 'Bitte einen Firmennamen angeben').max(120),
           sickNoteAfterDays: z.number().int().min(1).max(30).nullable(),
         })

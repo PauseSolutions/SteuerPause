@@ -7,7 +7,7 @@ import { isPrivileged, requireRole } from '../lib/auth.js';
 import { dateStr, HttpError, queryBool, uuid } from '../lib/http.js';
 import { addDays, fmt, holidaysFor, isWeekend, parseDate } from '../lib/holidays.js';
 import { queueAbsenceSync } from '../lib/m365.js';
-import { getSettings } from '../lib/settings.js';
+import { effectiveState, getSettings } from '../lib/settings.js';
 import { sickPeriods, sickNoteRequired, withSickInfo } from '../lib/sick.js';
 import { assertNoOverlap, countAbsenceDays, vacationBalance } from '../lib/services.js';
 
@@ -58,7 +58,7 @@ export function absenceRoutes(db: Db) {
       return withSickInfo(db, rows, await getSettings(db), me);
     });
 
-    /** Teamkalender: alle genehmigten/beantragten Abwesenheiten; Krankheit wird Kollegen gegenüber nur als „abwesend“ gezeigt */
+    /** Teamkalender: alle genehmigten/beantragten Abwesenheiten; Krankheit wird Kollegen gegenüber nur als „abwesend“ gezeigt (Typ „other“) */
     app.get('/absences/team', async (req) => {
       const q = z.object({ from: dateStr, to: dateStr }).parse(req.query);
       const rows = await base()
@@ -70,8 +70,9 @@ export function absenceRoutes(db: Db) {
           ),
         )
         .orderBy(absences.startDate);
-      // Krankheit ist im Team für alle sichtbar (rot); den Krankschreibungs-Status sieht nur der Chef bzw. die Person selbst
+      // Den Krankschreibungs-Status sieht nur der Chef bzw. die Person selbst
       const withInfo = await withSickInfo(db, rows, await getSettings(db), req.user!);
+      const me = req.user!;
       return withInfo.map((r) => ({
         id: r.id,
         userId: r.userId,
@@ -80,7 +81,8 @@ export function absenceRoutes(db: Db) {
         endDate: r.endDate,
         halfDay: r.halfDay,
         status: r.status,
-        type: r.type,
+        // Kollegen sehen Krankheit nicht – für sie ist es nur „abwesend“ (Chef und die Person selbst sehen die Art)
+        type: r.type === 'sick' && me.role !== 'chef' && r.userId !== me.id ? 'other' : r.type,
         sickNote: r.sickNote,
       }));
     });
@@ -127,7 +129,7 @@ export function absenceRoutes(db: Db) {
       if (q.userId && q.userId !== req.user!.id && !isPrivileged(req.user!)) throw new HttpError(403, 'Keine Berechtigung');
       const [target] = await db.select({ state: users.state }).from(users).where(eq(users.id, q.userId ?? req.user!.id));
       if (!target) throw new HttpError(404, 'Benutzer nicht gefunden');
-      const state = target.state;
+      const state = effectiveState(target.state, await getSettings(db));
       const days = await countAbsenceDays(db, state, q.from, q.to, q.halfDay);
       const skipped: { date: string; name: string }[] = [];
       const end = parseDate(q.to);
@@ -165,7 +167,7 @@ export function absenceRoutes(db: Db) {
 
       const [target] = await db.select().from(users).where(eq(users.id, uid));
       if (!target) throw new HttpError(404, 'Benutzer nicht gefunden');
-      const days = await countAbsenceDays(db, target.state, body.startDate, body.endDate, body.halfDay);
+      const days = await countAbsenceDays(db, effectiveState(target.state, await getSettings(db)), body.startDate, body.endDate, body.halfDay);
       if (days === 0) throw new HttpError(400, 'Der Zeitraum enthält keine Arbeitstage');
       await assertNoOverlap(db, uid, body.startDate, body.endDate);
 

@@ -100,7 +100,7 @@ function EntryDialog({ init, projects, onClose, onSave, onDelete, pending, error
           </label>
           <label>Beginn<TimeField required value={start} onChange={setStart} label="Beginn" /></label>
           <label>Ende<TimeField required value={end} onChange={setEnd} label="Ende" /></label>
-          <label className="md-full">Pause (optional)
+          <label className="md-full">Pause (ab 6 Std. Pflicht)
             <span className="md-suffix pause">
               <span>um</span><TimeField value={brkAt} onChange={setBrkAt} label="Pausenbeginn" />
               <span>für</span><input type="number" min={0} max={600} step={5} value={brk || ''} placeholder="0" onChange={(ev) => setBrk(Math.max(0, Number(ev.target.value) || 0))} aria-label="Pausendauer in Minuten" />
@@ -108,6 +108,11 @@ function EntryDialog({ init, projects, onClose, onSave, onDelete, pending, error
             </span>
           </label>
           {parts && <span className="md-full md-hint">Wird als zwei Einträge erfasst: {parts}</span>}
+          {(() => {
+            const span = toMin(end) - toMin(start);
+            const need = span - brk > 540 ? 45 : span - brk > 360 ? 30 : 0;
+            return need > 0 && brk < need ? <span className="md-full md-hint warn">Bei {Math.floor((span - brk) / 60)}:{String((span - brk) % 60).padStart(2, '0')} Std. Arbeitszeit sind mindestens {need} Minuten Pause gesetzlich vorgeschrieben – ohne Pause über mehr als 6 Stunden lässt sich der Eintrag nicht speichern.</span> : null;
+          })()}
           {pauseWarn && <span className="md-full md-hint warn">{pauseWarn}</span>}
         </div>
 
@@ -164,7 +169,7 @@ export function TimePage({ me }: { me: Me }) {
   /** Titel eines Termins: Projekt, sonst „Name (gelöscht)“, sonst die eigene Firma */
   const titleOf = (e: Entry) => e.projectName ?? (e.deletedProjectName ? `${e.deletedProjectName} (gelöscht)` : company);
   const users = useQuery({ queryKey: ['users'], queryFn: () => api<User[]>('/users'), enabled: isChef });
-  const viewState = isChef ? users.data?.find((u) => u.id === viewUser)?.state ?? me.state : me.state;
+  const viewState = isChef ? users.data?.find((u) => u.id === viewUser)?.effectiveState ?? me.state : me.state;
 
   const entries = useQuery({
     queryKey: ['entries', viewUser, range?.from.toISOString(), range?.to.toISOString()],
@@ -183,7 +188,9 @@ export function TimePage({ me }: { me: Me }) {
     queryFn: () => api<Absence[]>(`/absences/team?from=${localISODate(range!.from)}&to=${localISODate(range!.to)}`),
   });
 
-  const keys = [['entries'], ['overtime']];
+  const keys = [['entries'], ['overtime'], ['compliance'], ['overview']];
+  /** Hinweise des Servers (z. B. Pause zu kurz) nach dem Speichern anzeigen */
+  const warn = <T,>(r: T) => { ((r as { warnings?: string[] })?.warnings ?? []).forEach((w) => toast(`Hinweis: ${w}`, 'error')); return r; };
   const afterSave = (more: boolean, prevEnd: Date) => {
     if (more) {
       toast('Gespeichert – nächster Eintrag');
@@ -191,14 +198,16 @@ export function TimePage({ me }: { me: Me }) {
     } else setDialog(null);
   };
   const [pendingMore, setPendingMore] = useState<{ more: boolean; end: Date }>({ more: false, end: new Date() });
-  const create = useApiMutation((v: Record<string, unknown>) => post('/time/entries', { ...v, ...(own ? {} : { userId: viewUser }) }), keys, () => afterSave(pendingMore.more, pendingMore.end));
-  const update = useApiMutation((v: { id: string; body: object }) => api(`/time/entries/${v.id}`, { method: 'PATCH', body: v.body }), keys, () => setDialog(null));
+  const create = useApiMutation((v: Record<string, unknown>) => post('/time/entries', { ...v, ...(own ? {} : { userId: viewUser }) }).then(warn), keys, () => afterSave(pendingMore.more, pendingMore.end));
+  const update = useApiMutation((v: { id: string; body: object }) => api(`/time/entries/${v.id}`, { method: 'PATCH', body: v.body }).then(warn), keys, () => setDialog(null));
   const remove = useApiMutation((id: string) => api(`/time/entries/${id}`, { method: 'DELETE' }), keys, () => setDialog(null));
-  const move = useApiMutation((v: { id: string; body: object }) => api(`/time/entries/${v.id}`, { method: 'PATCH', body: v.body }), keys);
+  const move = useApiMutation((v: { id: string; body: object }) => api(`/time/entries/${v.id}`, { method: 'PATCH', body: v.body }).then(warn), keys);
 
   /* Sperr-Logik (identisch zum Server: Chef-Ausnahme nur per Einstellung) */
   const lockDate = settings.data?.effectiveLockedUntil ?? null;
   const bypass = isChef && !!settings.data?.chefBypassLock;
+  /** Einträge bleiben innerhalb eines Kalendertags (Ende 00:00 zählt noch zum Vortag) */
+  const sameDay = (a: Date, b: Date | null) => !b || localISODate(a) === localISODate(new Date(b.getTime() - 1));
   const isLockedDay = (d: Date) => !!lockDate && !bypass && localISODate(d) <= lockDate;
 
   /* Tagessummen (netto) für die Kopfzeile */
@@ -350,8 +359,8 @@ export function TimePage({ me }: { me: Me }) {
           longPressDelay={350}
           selectLongPressDelay={350}
           eventMinHeight={22}
-          selectAllow={(span) => !isLockedDay(span.start)}
-          eventAllow={(drop) => !isLockedDay(drop.start)}
+          selectAllow={(span) => !isLockedDay(span.start) && sameDay(span.start, span.end)}
+          eventAllow={(drop, dragged) => !isLockedDay(drop.start) && sameDay(drop.start, drop.end) && (!dragged?.start || localISODate(dragged.start) === localISODate(drop.start))}
           dayHeaderContent={(arg) => {
             if (arg.view.type.startsWith('list')) return undefined;
             const h = dayHours.get(localISODate(arg.date));

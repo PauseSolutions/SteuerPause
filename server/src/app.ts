@@ -14,6 +14,7 @@ import { authRoutes } from './routes/auth.js';
 import { holidayRoutes } from './routes/holidays.js';
 import { integrationRoutes } from './routes/integrations.js';
 import { projectRoutes } from './routes/projects.js';
+import { oversightRoutes } from './routes/oversight.js';
 import { reportRoutes } from './routes/reports.js';
 import { settingsRoutes } from './routes/settings.js';
 import { timeRoutes } from './routes/time.js';
@@ -54,6 +55,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}) {
       await api.register(settingsRoutes(db));
       await api.register(integrationRoutes(db));
       await api.register(reportRoutes(db));
+      await api.register(oversightRoutes(db));
     },
     { prefix: '/api' },
   );

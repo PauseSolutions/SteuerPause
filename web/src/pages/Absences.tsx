@@ -14,21 +14,21 @@ const iso = (y: number, m: number, d: number) => `${y}-${pad(m + 1)}-${pad(d)}`;
 
 export function AbsencesPage({ me }: { me: Me }) {
   const isChef = me.role === 'chef';
-  const today = localISODate(new Date());
   const [year, setYear] = useState(new Date().getFullYear());
   const [forUser, setForUser] = useState(me.id);
   const [type, setType] = useState<AbsenceType>('vacation');
-  const [from, setFrom] = useState(today);
-  const [to, setTo] = useState(today);
+  // Beim Öffnen ist bewusst kein Tag vorausgewählt
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const [half, setHalf] = useState(false);
   const [note, setNote] = useState('');
   const own = forUser === me.id;
 
-  const users = useQuery({ queryKey: ['users'], queryFn: () => api<Pick<User, 'id' | 'name' | 'active' | 'state'>[]>('/users') });
+  const users = useQuery({ queryKey: ['users'], queryFn: () => api<Pick<User, 'id' | 'name' | 'active' | 'effectiveState'>[]>('/users') });
   const settings = useQuery({ queryKey: ['settings'], queryFn: () => api<Settings>('/settings') });
   const sickAfter = settings.data?.sickNoteAfterDays ?? null;
   const target = users.data?.find((u) => u.id === forUser);
-  const state = (own ? me.state : target?.state) ?? me.state;
+  const state = (own ? me.state : target?.effectiveState) ?? me.state;
 
   const reqYear = Number(from.slice(0, 4)) || year;
   const balance = useQuery({ queryKey: ['balance', year, forUser], queryFn: () => api<Balance>(`/absences/balance?year=${year}${own ? '' : `&userId=${forUser}`}`) });
@@ -131,7 +131,7 @@ export function AbsencesPage({ me }: { me: Me }) {
             <div className={`sum-box ${tooMany || crossYear ? 'bad' : days > 0 ? 'ok' : ''}`} aria-live="polite">
               <div className="sum-days">{days.toLocaleString('de-DE')} <small>{days === 1 ? 'Arbeitstag' : 'Arbeitstage'}</small></div>
               <div className="sum-range">
-                {invalidRange ? 'Bitte einen gültigen Zeitraum wählen' : from === to ? dateDE(from) : `${dateDE(from)} – ${dateDE(to)}`}
+                {invalidRange ? (from ? 'Bitte einen gültigen Zeitraum wählen' : 'Bitte Tage im Kalender wählen') : from === to ? dateDE(from) : `${dateDE(from)} – ${dateDE(to)}`}
               </div>
             </div>
             {preview.data && preview.data.calendarDays > days && !crossYear && (
@@ -231,7 +231,7 @@ function useMonths() {
 
 /** Großer Zeitraum-Kalender (react-day-picker): 1. Klick = Beginn, 2. Klick = Ende */
 function RangeCalendar({ from, to, onPick, state, userId }: { from: string; to: string; onPick: (from: string, to: string) => void; state: string; userId: string }) {
-  const [month, setMonth] = useState(dateOf(from).getFullYear() ? dateOf(from) : new Date());
+  const [month, setMonth] = useState(from ? dateOf(from) : new Date());
   const months = useMonths();
   const years = [...new Set([month.getFullYear(), new Date(month.getFullYear(), month.getMonth() + months - 1, 1).getFullYear()])];
 
@@ -253,13 +253,13 @@ function RangeCalendar({ from, to, onPick, state, userId }: { from: string; to: 
       <DayPicker
         mode="range" locale={de} weekStartsOn={1} numberOfMonths={months} navLayout="around" showOutsideDays={false}
         month={month} onMonthChange={setMonth}
-        selected={{ from: dateOf(from), to: dateOf(to) }}
+        selected={from ? { from: dateOf(from), to: dateOf(to || from) } : undefined}
         onSelect={(r) => { if (r?.from) onPick(iso(r.from.getFullYear(), r.from.getMonth(), r.from.getDate()), iso((r.to ?? r.from).getFullYear(), (r.to ?? r.from).getMonth(), (r.to ?? r.from).getDate())); }}
         modifiers={{ holiday: holDates, mine: mineDates, pending: pendingDates, weekend: { dayOfWeek: [0, 6] } }}
         modifiersClassNames={{ holiday: 'day-hol', mine: 'day-mine', pending: 'day-pending day-mine', weekend: 'day-we' }}
       />
       <div className="rc-legend">
-        <span><i style={{ background: 'var(--hol)' }} /> Feiertag ({state})</span>
+        <span><i style={{ background: 'var(--hol)' }} /> Feiertag</span>
         <span><i style={{ background: 'color-mix(in srgb, var(--success) 30%, var(--surface))' }} /> bereits eingetragen</span>
         <span><i style={{ background: 'var(--primary)' }} /> gewählt</span>
       </div>

@@ -14,6 +14,9 @@ export async function getSettings(db: Db): Promise<Settings> {
   return s!;
 }
 
+/** Bundesland für die Feiertage: eigenes, sonst das der Firma */
+export const effectiveState = (userState: string | null, s: Pick<Settings, 'companyState'>) => userState ?? s.companyState;
+
 /**
  * Wirksame Sperre = Maximum aus
  *  - dem manuell gesetzten Datum (z. B. abgerechnete Monate) und

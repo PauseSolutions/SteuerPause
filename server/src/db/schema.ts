@@ -31,8 +31,8 @@ export const users = pgTable('users', {
   name: text('name').notNull(),
   passwordHash: text('password_hash').notNull(),
   role: roleEnum('role').notNull().default('ma'),
-  /** Bundesland-Kürzel (BW, BY, BE, …) – bestimmt die Feiertage */
-  state: text('state').notNull().default('NW'),
+  /** Eigenes Bundesland (BW, BY, BE, …) für die Feiertage – leer (null) = wie die Firma */
+  state: text('state'),
   /** Eintrittsdatum – ab hier läuft das Überstundenkonto */
   employmentStart: date('employment_start', { mode: 'string' }).notNull(),
   /** Anfangssaldo des Überstundenkontos (z. B. Übernahme aus dem Altsystem) */
@@ -86,6 +86,8 @@ export const settings = pgTable('settings', {
   chefBypassLock: boolean('chef_bypass_lock').notNull().default(false),
   /** Name der eigenen Firma (immer der „Kunde“) */
   companyName: text('company_name').notNull().default('Steuer-Pause'),
+  /** Bundesland der Firma – Standard für die Feiertage aller Mitarbeiter (sofern sie kein eigenes haben) */
+  companyState: text('company_state').notNull().default('NW'),
   /** Krankschreibung nötig, wenn eine Krankheit länger als so viele Kalendertage dauert (null = nie) */
   sickNoteAfterDays: integer('sick_note_after_days').default(3),
 });

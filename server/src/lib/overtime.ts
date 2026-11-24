@@ -4,6 +4,7 @@ import type { Db } from '../db/index.js';
 import { timeEntries, users, workSchedules } from '../db/schema.js';
 import { hoursBetween, localDate, startOfLocalDay } from './dates.js';
 import { addDays, fmt, parseDate, workingDays } from './holidays.js';
+import { effectiveState, getSettings } from './settings.js';
 import { HttpError } from './http.js';
 import { scheduleOn } from './schedule.js';
 import { absenceDayMap, companyOffDays } from './services.js';
@@ -40,8 +41,9 @@ export async function computeOvertime(db: Db, userId: string, through: string) {
   const [ty, tm] = through.split('-').map(Number) as [number, number];
   const throughMonthEnd = fmt(new Date(Date.UTC(ty, tm, 0)));
   const off = await companyOffDays(db, start, throughMonthEnd); // bis Monatsende: für die Arbeitstage ganzer Monate
-  const workdays = workingDays(start, through, u.state, off);
-  const absent = await absenceDayMap(db, u.id, u.state, start, through);
+  const state = effectiveState(u.state, await getSettings(db));
+  const workdays = workingDays(start, through, state, off);
+  const absent = await absenceDayMap(db, u.id, state, start, through);
 
   const entries = await db
     .select({ startedAt: timeEntries.startedAt, endedAt: timeEntries.endedAt })
@@ -66,7 +68,7 @@ export async function computeOvertime(db: Db, userId: string, through: string) {
   for (let d = parseDate(start.slice(0, 7) + '-01'); fmt(d) <= through; d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))) {
     const key = fmt(d).slice(0, 7);
     get(key);
-    monthWorkdays.set(key, workingDays(fmt(d), fmt(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0))), u.state, off).length);
+    monthWorkdays.set(key, workingDays(fmt(d), fmt(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0))), state, off).length);
   }
 
   for (const day of workdays) {

@@ -6,7 +6,7 @@ Eigenständige Web-App für die Steuer-Pause als Alternative zu Clockodo (ohne A
 
 ## Funktionen
 
-- **Benutzer & Rollen**: nur **Chef** (alles, inkl. Verwaltung und Genehmigungen) und **MA** · Bundesland, Eintrittsdatum, Anfangssaldo je Benutzer
+- **Benutzer & Rollen**: nur **Chef** (alles, inkl. Verwaltung und Genehmigungen) und **MA** · Bundesland (Standard: das der Firma, einzeln überschreibbar), Eintrittsdatum, Anfangssaldo je Benutzer
 - **Sollzeit-Verlauf**: Wochenstunden mit Gültigkeitsbeginn (Vertragsänderungen wirken nur ab dem Datum)
 - **Eigene Firma & Projekte**: Die eigene Firma (Einstellungen) ist immer der „Kunde“ – es gibt keine weiteren Kunden, keine Stundensätze und keine Umsatzauswertung. Projekte sind optional (nur Name); bei jeder Zeit ist „Kein Projekt“ der Standard
 - **Zeiterfassung**: Wochen-/Tages-/Listenansicht als Kalender – Zeiten per Ziehen anlegen, per Drag & Drop verschieben, am Rand die Dauer ändern. Pro Eintrag optional ein Projekt und eine Beschreibung. **Pause**: Beginn und Dauer angeben – die Zeit wird dann automatisch als **zwei Einträge** (vor/nach der Pause) erfasst. Feiertage, Urlaub und gesperrte Zeiträume sind im Kalender hinterlegt; der Chef kann Zeiten anderer Benutzer ansehen/bearbeiten
@@ -28,6 +28,8 @@ Eigenständige Web-App für die Steuer-Pause als Alternative zu Clockodo (ohne A
   Urlaubsanspruch + Resturlaub je Jahr, Resturlaub-Prüfung, Überschneidungsschutz, Teamkalender
 - **Überstundenkonto**: laufender Saldo ab Eintritt (inkl. Anfangssaldo), Soll nach Sollzeit-Verlauf, Feiertagen und Abwesenheit
 - **Zeiträume sperren** (Einstellungen): „höchstens N Tage rückwirkend“ (Grenze wandert täglich mit; 0 = nur heute) und/oder festes Datum (z. B. abgerechnete Monate); optional darf der Chef trotzdem ändern. Gesperrt = nicht anlegen, ändern, löschen oder verschieben
+- **Pausenpflicht (ArbZG)**: mehr als 6 h am Stück ohne Pause lässt sich nicht speichern; zu kurze Pausen (30 Min. ab 6 h, 45 Min. ab 9 h), mehr als 10 h/Tag und weniger als 11 h Ruhezeit werden als Hinweis gemeldet
+- **Kontrolle (Chef)**: Überstunden/Minusstunden der letzten Monate, Resturlaub zum Jahresende, fehlende Krankschreibungen und Zeitverstöße aller Mitarbeiter; Mitarbeiter sehen ihre eigenen Hinweise auf der Übersicht
 - **Feiertage nach Bundesland**: alle 16 Länder, berechnet (keine externe Abhängigkeit), inkl. betrieblicher freier Tage (Brückentage)
 - **Berichte**: Stunden nach Projekt (inkl. „Ohne Projekt“), Mitarbeiter oder Tag · CSV-Export (Excel-tauglich) · Überstundenkonto
 

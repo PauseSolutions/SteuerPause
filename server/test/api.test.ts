@@ -71,7 +71,7 @@ describe('Projekte & Zeiterfassung', () => {
     expect((await app.inject({ method: 'POST', url: '/api/projects', headers: admin, payload: { name: 'jahresabschlüsse' } })).statusCode).toBe(409); // Name schon vergeben
 
     let slot = 0; // jede Buchung bekommt ein eigenes 2-Stunden-Fenster (keine Doppelbuchung erlaubt)
-    const mk = (payload: object) => { const h = 6 + 2 * slot++; const pad = (n: number) => String(n).padStart(2, '0'); return app.inject({ method: 'POST', url: '/api/time/entries', headers: emp, payload: { startedAt: `2027-03-01T${pad(h)}:00:00Z`, endedAt: `2027-03-01T${pad(h + 2)}:00:00Z`, description: 'Test', ...payload } }); };
+    const mk = (payload: object) => { const h = 4 + 3 * slot++; const pad = (n: number) => String(n).padStart(2, '0'); return app.inject({ method: 'POST', url: '/api/time/entries', headers: emp, payload: { startedAt: `2027-03-01T${pad(h)}:00:00Z`, endedAt: `2027-03-01T${pad(h + 2)}:00:00Z`, description: 'Test', ...payload } }); };
     const withP = await mk({ projectId: p1.id });
     expect(withP.statusCode).toBe(201);
     expect(withP.json().projectId).toBe(p1.id);
@@ -404,7 +404,7 @@ describe('Monatskontingent (Sollzeit pro Monat)', () => {
     await app.inject({ method: 'PUT', url: `/api/users/${u.id}/entitlements/2026`, headers: chef, payload: { days: 20 } });
     // 2 Urlaubstage (Mo/Di 09.–10.02.), 8 Std. Arbeit am 03.02.
     expect((await app.inject({ method: 'POST', url: '/api/absences', headers: chef, payload: { userId: u.id, type: 'vacation', startDate: '2026-02-09', endDate: '2026-02-10' } })).statusCode).toBe(201);
-    expect((await app.inject({ method: 'POST', url: '/api/time/entries', headers: chef, payload: { userId: u.id, startedAt: '2026-02-03T06:00:00Z', endedAt: '2026-02-03T14:00:00Z' } })).statusCode).toBe(201);
+    expect((await app.inject({ method: 'POST', url: '/api/time/entries', headers: chef, payload: { userId: u.id, startedAt: '2026-02-03T06:00:00Z', endedAt: '2026-02-03T14:30:00Z', breakAt: '2026-02-03T10:00:00Z', breakMinutes: 30 } })).statusCode).toBe(201);
     const ot = (through: string) => app.inject({ url: `/api/reports/overtime?userId=${u.id}&through=${through}`, headers: chef }).then((r) => r.json());
 
     // Februar 2026: 20 Arbeitstage, Soll 80 h, davon 2 Tage Urlaub → 80 × 18/20 = 72 h
@@ -543,7 +543,7 @@ describe('Überstundenkonto & Sollzeit-Verlauf', () => {
     expect(abs.json().status).toBe('approved'); // durch Chef erfasst → direkt genehmigt
 
     // 12.01.2026 08:00–16:00 Berlin (UTC+1) = 8 Std.
-    const e = await app.inject({ method: 'POST', url: '/api/time/entries', headers: chef, payload: { userId: u.id, startedAt: '2026-01-12T07:00:00Z', endedAt: '2026-01-12T15:00:00Z' } });
+    const e = await app.inject({ method: 'POST', url: '/api/time/entries', headers: chef, payload: { userId: u.id, startedAt: '2026-01-12T07:00:00Z', endedAt: '2026-01-12T15:30:00Z', breakAt: '2026-01-12T11:00:00Z', breakMinutes: 30 } });
     expect(e.statusCode).toBe(201);
 
     const r = (await app.inject({ url: `/api/reports/overtime?userId=${u.id}&through=2026-02-27`, headers: chef })).json();
@@ -598,7 +598,7 @@ describe('Pause & Nachvollziehbarkeit', () => {
   it('Pause beim Bearbeiten teilt einen bestehenden Eintrag', async () => {
     const ma = (await login('emp@t.de')).headers;
     const projects = (await app.inject({ url: '/api/projects', headers: ma })).json();
-    const e = (await app.inject({ method: 'POST', url: '/api/time/entries', headers: ma, payload: { projectId: projects[0].id, startedAt: '2027-04-05T08:00:00Z', endedAt: '2027-04-05T16:00:00Z' } })).json();
+    const e = (await app.inject({ method: 'POST', url: '/api/time/entries', headers: ma, payload: { projectId: projects[0].id, startedAt: '2027-04-05T08:00:00Z', endedAt: '2027-04-05T14:00:00Z' } })).json();
     const split = await app.inject({ method: 'PATCH', url: `/api/time/entries/${e.id}`, headers: ma, payload: { breakAt: '2027-04-05T12:00:00Z', breakMinutes: 45 } });
     expect(split.statusCode).toBe(200);
     const parts = split.json().parts;
@@ -606,7 +606,7 @@ describe('Pause & Nachvollziehbarkeit', () => {
     expect(parts[0].id).toBe(e.id); // der Original-Eintrag wird der erste Teil
     expect(parts[0].endedAt).toBe('2027-04-05T12:00:00.000Z');
     expect(parts[1].startedAt).toBe('2027-04-05T12:45:00.000Z');
-    expect(parts[1].endedAt).toBe('2027-04-05T16:00:00.000Z');
+    expect(parts[1].endedAt).toBe('2027-04-05T14:00:00.000Z');
   });
 
   it('protokolliert Erstellt/Geändert (wann und von wem)', async () => {
@@ -698,3 +698,102 @@ describe('Sperren von Zeiträumen', () => {
   });
 });
 
+
+describe('Bundesland der Firma als Standard', () => {
+  it('Mitarbeiter ohne eigenes Bundesland folgen der Firma, eigene Werte bleiben', async () => {
+    const chef = (await login('admin@t.de')).headers;
+    const mk = async (email: string, state: string | null) =>
+      (await app.inject({ method: 'POST', url: '/api/users', headers: chef, payload: { email, name: email, role: 'ma', state, employmentStart: '2026-01-05', weeklyHours: 40, password: 'passwort-12345' } })).json();
+    const follow = await mk('follow@t.de', null);
+    const own = await mk('own@t.de', 'NW');
+    expect(follow.state).toBeNull();
+    expect(follow.effectiveState).toBe('NW'); // Standard der Firma
+    const preview = async (email: string) => {
+      const h = (await login(email)).headers;
+      return (await app.inject({ url: '/api/absences/preview?from=2027-01-06&to=2027-01-06&halfDay=false', headers: h })).json().days;
+    };
+    expect(await preview('follow@t.de')).toBe(1); // 6.1. ist in NW kein Feiertag
+
+    const put = (companyState: string) => app.inject({ method: 'PUT', url: '/api/settings', headers: chef, payload: { companyState } });
+    expect((await put('XX')).statusCode).toBe(400);
+    expect((await put('BY')).json().companyState).toBe('BY');
+    expect(await preview('follow@t.de')).toBe(0); // Heilige Drei Könige in BY
+    expect(await preview('own@t.de')).toBe(1); // eigenes NW bleibt
+    const me = (await app.inject({ url: '/api/auth/me', headers: (await login('follow@t.de')).headers })).json();
+    expect(me.state).toBe('BY');
+    await put('NW');
+  });
+});
+
+describe('Pausenpflicht (Arbeitszeitgesetz) & Kontrolle', () => {
+  const chefH = () => login('admin@t.de').then((r) => r.headers);
+  const maH = () => login('emp@t.de').then((r) => r.headers);
+  const post = (headers: object, payload: object) => app.inject({ method: 'POST', url: '/api/time/entries', headers, payload });
+
+  it('lehnt mehr als 6 Stunden am Stück ohne Pause ab – mit Pause geht es', async () => {
+    const ma = await maH();
+    const no = await post(ma, { startedAt: '2027-06-01T06:00:00Z', endedAt: '2027-06-01T13:30:00Z' }); // 7,5 h
+    expect(no.statusCode).toBe(422);
+    expect(no.json().error).toMatch(/Pause/);
+    expect((await post(ma, { startedAt: '2027-06-01T06:00:00Z', endedAt: '2027-06-01T12:00:00Z' })).statusCode).toBe(201); // genau 6 h ist erlaubt
+    // direkt anschließend weiterarbeiten = 6 h + 2 h am Stück → Fehler; mit 30 Min. Lücke geht es
+    expect((await post(ma, { startedAt: '2027-06-01T12:00:00Z', endedAt: '2027-06-01T14:00:00Z' })).statusCode).toBe(422);
+    const ok = await post(ma, { startedAt: '2027-06-01T12:30:00Z', endedAt: '2027-06-01T14:00:00Z' });
+    expect(ok.statusCode).toBe(201);
+    expect(ok.json().warnings).toEqual([]); // 7,5 h Arbeit, 30 Min. Pause: in Ordnung
+  });
+
+  it('meldet zu kurze Pausen und Überschreitung von 10 Stunden als Hinweis; Chef sieht alle, MA nur eigene', async () => {
+    const ma = await maH();
+    const chef = await chefH();
+    // 7 h Arbeit, nur 20 Min. Pause → gespeichert, aber Hinweis
+    const r = await post(ma, { startedAt: '2027-10-02T06:00:00Z', endedAt: '2027-10-02T13:20:00Z', breakAt: '2027-10-02T09:00:00Z', breakMinutes: 20 });
+    expect(r.statusCode).toBe(201);
+    expect(r.json().warnings[0]).toMatch(/Pause zu kurz/);
+    const all = (await app.inject({ url: '/api/compliance?from=2027-10-01&to=2027-10-30', headers: chef })).json();
+    const codes = all.issues.map((i: { code: string; userName: string }) => `${i.userName}:${i.code}`);
+    expect(codes).toContain('Mitarbeiter:break_short');
+    const own = (await app.inject({ url: '/api/compliance?from=2027-10-01&to=2027-10-30', headers: ma })).json();
+    expect(own.issues.every((i: { userName: string }) => i.userName === 'Mitarbeiter')).toBe(true);
+    const me = (await app.inject({ url: '/api/auth/me', headers: chef })).json();
+    expect((await app.inject({ url: `/api/compliance?userId=${me.id}`, headers: ma })).statusCode).toBe(403);
+  });
+
+  it('erkennt zu kurze Ruhezeit zwischen zwei Tagen', async () => {
+    const chef = await chefH();
+    const mk = (s: string, e: string) => post(chef, { userId: undefined, startedAt: s, endedAt: e });
+    expect((await mk('2027-07-05T14:00:00Z', '2027-07-05T19:00:00Z')).statusCode).toBe(201); // bis 21:00 Berlin
+    expect((await mk('2027-07-06T03:30:00Z', '2027-07-06T07:30:00Z')).statusCode).toBe(201); // ab 05:30 Berlin
+    const r = (await app.inject({ url: '/api/compliance?from=2027-07-01&to=2027-07-31', headers: chef })).json();
+    expect(r.issues.some((i: { code: string; date: string }) => i.code === 'rest_short' && i.date === '2027-07-06')).toBe(true);
+  });
+
+  it('Teamübersicht nur für den Chef – mit Überstunden, Resturlaub und Hinweisen', async () => {
+    const chef = await chefH();
+    expect((await app.inject({ url: '/api/overview/team', headers: await maH() })).statusCode).toBe(403);
+    const r = (await app.inject({ url: '/api/overview/team', headers: chef })).json();
+    expect(r.users.length).toBeGreaterThan(0);
+    const u = r.users[0];
+    expect(u).toHaveProperty('overtime.balanceHours');
+    expect(u).toHaveProperty('vacation.remaining');
+    expect(u).toHaveProperty('sickNotesMissing');
+    expect(u).toHaveProperty('issueCount');
+  });
+
+  it('Teamkalender: Kollegen sehen Krank nur als „abwesend“, der Chef sieht die Art', async () => {
+    const chef = await chefH();
+    const ma = await maH();
+    const empId = (await app.inject({ url: '/api/auth/me', headers: ma })).json().id;
+    const created = await app.inject({ method: 'POST', url: '/api/absences', headers: chef, payload: { userId: empId, type: 'sick', startDate: '2027-08-02', endDate: '2027-08-02' } });
+    expect(created.statusCode).toBe(201);
+    const cal = (h: object) => app.inject({ url: '/api/absences/team?from=2027-08-01&to=2027-08-31', headers: h }).then((r) => r.json());
+    expect((await cal(chef))[0].type).toBe('sick');
+    expect((await cal(ma))[0].type).toBe('sick'); // die Person selbst sieht es
+    expect((await cal((await login('chef@t.de')).headers))[0].type).toBe('sick'); // andere Chefin sieht es ebenfalls
+    // ein anderer Mitarbeiter sieht nur „abwesend“ (type other), ohne Hinweis auf Krankheit
+    await app.inject({ method: 'POST', url: '/api/users', headers: chef, payload: { email: 'kollege@t.de', name: 'Kollege', role: 'ma', state: null, employmentStart: '2026-01-05', weeklyHours: 40, password: 'passwort-12345' } });
+    const seen = await cal((await login('kollege@t.de')).headers);
+    expect(seen[0].type).toBe('other');
+    expect(JSON.stringify(seen)).not.toMatch(/"type":"sick"/);
+  });
+});

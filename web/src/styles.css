@@ -304,7 +304,7 @@ table.cal th.who { text-align: left; font-size: 0.82rem; color: var(--text); pad
 table.cal th.who span { display: flex; align-items: center; gap: 0.5rem; }
 table.cal td.today, table.cal th.today { box-shadow: inset 0 0 0 1.5px var(--primary); }
 .we { background: var(--we); } .hol { background: var(--hol) !important; }
-.abs.vacation { background: color-mix(in srgb, var(--success) 45%, var(--surface)); } .abs.sick { background: color-mix(in srgb, var(--danger) 45%, var(--surface)); } .abs.other { background: color-mix(in srgb, #8a8a99 45%, var(--surface)); }
+.abs.vacation { background: color-mix(in srgb, var(--success) 45%, var(--surface)); } .abs.sick { background: color-mix(in srgb, var(--danger) 45%, var(--surface)); } .abs.other { background: color-mix(in srgb, var(--danger) 45%, var(--surface)); } /* „abwesend“ ist immer rot */
 .abs.pending { background-image: repeating-linear-gradient(45deg, transparent 0 4px, rgb(255 255 255 / 0.55) 4px 8px); }
 .legend { display: inline-block; width: 0.9rem; height: 0.9rem; border-radius: 4px; vertical-align: middle; margin: 0 0.25rem 0 0.9rem; border: 1px solid var(--border); }
 

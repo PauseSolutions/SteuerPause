@@ -22,10 +22,11 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
 export type Role = 'chef' | 'ma';
 export type Theme = 'system' | 'light' | 'dark';
 export interface Me { id: string; name: string; email: string; role: Role; state: string; theme: Theme }
-export interface User extends Me { employmentStart: string; openingOvertimeHours: number; weeklyHours: number | null; monthlyHours: number | null; active: boolean }
+/** state = eigenes Bundesland (null = wie die Firma), effectiveState = das tatsächlich geltende */
+export interface User extends Omit<Me, 'state'> { state: string | null; effectiveState: string; employmentStart: string; openingOvertimeHours: number; weeklyHours: number | null; monthlyHours: number | null; active: boolean }
 export interface Entitlement { userId: string; year: number; days: number; carryover: number }
 export interface Schedule { userId: string; validFrom: string; weeklyHours: number | null; monthlyHours: number | null }
-export interface Settings { lockedUntil: string | null; pastDaysLimit: number | null; chefBypassLock: boolean; sickNoteAfterDays: number | null; companyName: string; effectiveLockedUntil: string | null }
+export interface Settings { lockedUntil: string | null; pastDaysLimit: number | null; chefBypassLock: boolean; sickNoteAfterDays: number | null; companyName: string; companyState: string; effectiveLockedUntil: string | null }
 export interface OvertimeMonth { month: string; workingDays: number; absenceDays: number; targetHours: number; actualHours: number; balanceHours: number; cumulativeHours: number }
 export interface Overtime { userName: string; openingHours: number; months: OvertimeMonth[]; balanceHours: number; through: string }
 export interface Project { id: string; name: string; active: boolean; entryCount?: number }
@@ -66,3 +67,20 @@ export const netHours = (e: Pick<Entry, 'startedAt' | 'endedAt'>) =>
 /** 1,75 → "1:45" */
 export const hm = (h: number) => { const m = Math.round(h * 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
 export const dateTimeDE = (iso: string) => new Date(iso).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+export type IssueCode = 'no_break' | 'break_short' | 'long_stretch' | 'max_hours' | 'rest_short';
+export interface ComplianceIssue { userId: string; userName: string; date: string; code: IssueCode; message: string; workHours: number }
+export const issueLabel: Record<IssueCode, string> = {
+  no_break: 'Pause fehlt',
+  break_short: 'Pause zu kurz',
+  long_stretch: 'Über 6 h am Stück',
+  max_hours: 'Über 10 h am Tag',
+  rest_short: 'Ruhezeit unter 11 h',
+};
+export interface TeamOverviewUser {
+  id: string; name: string; role: Role;
+  overtime: { balanceHours: number; months: { month: string; balanceHours: number; cumulativeHours: number }[] };
+  vacation: { year: number; entitlement: number; carryover: number; taken: number; pending: number; remaining: number };
+  sickNotesMissing: number; issueCount: number; issuesByCode: Partial<Record<IssueCode, number>>;
+}
+export interface TeamOverview { year: number; today: string; users: TeamOverviewUser[] }

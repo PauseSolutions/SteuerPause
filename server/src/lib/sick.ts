@@ -3,7 +3,7 @@ import type { Db } from '../db/index.js';
 import { absences, companyHolidays, users } from '../db/schema.js';
 import type { AuthUser } from './auth.js';
 import { addDays, fmt, parseDate, workingDays } from './holidays.js';
-import type { Settings } from './settings.js';
+import { effectiveState, getSettings, type Settings } from './settings.js';
 
 export interface SickPeriod {
   userId: string;
@@ -29,7 +29,8 @@ export async function sickPeriods(db: Db, userIds?: string[]): Promise<SickPerio
     .from(absences)
     .where(and(eq(absences.type, 'sick'), eq(absences.status, 'approved'), userIds ? inArray(absences.userId, userIds) : undefined));
   if (rows.length === 0) return [];
-  const states = new Map((await db.select({ id: users.id, state: users.state }).from(users)).map((u) => [u.id, u.state]));
+  const cs = await getSettings(db);
+  const states = new Map((await db.select({ id: users.id, state: users.state }).from(users)).map((u) => [u.id, effectiveState(u.state, cs)]));
   const company = new Set((await db.select({ d: companyHolidays.date }).from(companyHolidays)).map((c) => c.d));
 
   const byUser = new Map<string, typeof rows>();
