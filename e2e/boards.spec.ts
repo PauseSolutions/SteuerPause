@@ -57,6 +57,8 @@ test('Aufgaben-Boards: Rechte vergeben, Board anlegen, Spalten, Karten, Verantwo
 
   // Karte öffnen, Kollegin verantwortlich machen
   await page.getByRole('button', { name: 'Karte öffnen: Bilanz prüfen' }).click();
+  await expect(page).toHaveURL(new RegExp(`/aufgaben/${id}/[0-9a-f-]{36}$`)); // Karte hat eine eigene Adresse
+  const cardUrl = page.url();
   await page.getByRole('textbox', { name: 'Beschreibung' }).fill('Wichtig: **bis Freitag**');
   await page.getByRole('button', { name: 'Fett' }).click();
   await page.getByRole('checkbox', { name: /Board Kollegin/ }).check({ force: true });
@@ -68,6 +70,12 @@ test('Aufgaben-Boards: Rechte vergeben, Board anlegen, Spalten, Karten, Verantwo
   await expect(todo.getByText('Bilanz prüfen')).toHaveCount(0);
   await page.getByRole('button', { name: 'Filter zurücksetzen' }).click();
   await expect(todo.getByText('Bilanz prüfen')).toBeVisible();
+
+  // Die Adresse der Karte öffnet sie direkt – auch für die Kollegin (öffentliches Board)
+  await ma.page.goto(cardUrl);
+  await expect(ma.page.getByRole('dialog').getByLabel('Titel')).toHaveValue('Bilanz prüfen');
+  await ma.page.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(ma.page).toHaveURL(new RegExp(`/aufgaben/${id}$`));
 
   // Listenansicht mit Sortierung
   await page.getByRole('button', { name: 'Liste' }).click();

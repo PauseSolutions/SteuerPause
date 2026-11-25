@@ -148,3 +148,6 @@ dialog.card-modal { width: min(780px, 96vw); }
 .row-title:hover { color: var(--primary-ink); text-decoration: underline; }
 .cards-table tr.done .row-title { text-decoration: line-through; color: var(--muted); }
 .who-cell { display: inline-flex; align-items: center; gap: 0.5rem; }
+.card-head { display: flex; gap: 0.6rem; align-items: center; }
+.card-head .card-title-input { flex: 1; min-width: 0; }
+.card-head .btn { flex: none; white-space: nowrap; }

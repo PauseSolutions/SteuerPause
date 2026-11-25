@@ -15,7 +15,7 @@ const byPos = (a: { position: number }, b: { position: number }) => a.position -
 
 /** Eine Board-Seite: Spalten und Karten, Drag & Drop, Filter, Teilen */
 export function BoardPage({ me }: { me: Me }) {
-  const { id = '' } = useParams();
+  const { id = '', cardId } = useParams();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const toast = useToast();
@@ -36,7 +36,9 @@ export function BoardPage({ me }: { me: Me }) {
   const viewKey = `board-view-${id}`;
   const [view, setView] = useState<'board' | 'list'>(() => { try { return localStorage.getItem(viewKey) === 'list' ? 'list' : 'board'; } catch { return 'board'; } });
   useEffect(() => { try { localStorage.setItem(viewKey, view); } catch { /* ohne Speicher weiter */ } }, [view, viewKey]);
-  const [openCard, setOpenCard] = useState<string | null>(null);
+  // Die geöffnete Karte steckt in der Adresse (…/aufgaben/<Board>/<Karte>) und lässt sich so verschicken
+  const openCard = cardId ?? null;
+  const setOpenCard = (c: string | null) => navigate(c ? `/aufgaben/${id}/${c}` : `/aufgaben/${id}`);
   const [showShare, setShowShare] = useState(false);
   const [showFilter, setShowFilter] = useState(false);
   const [delColumn, setDelColumn] = useState<Column | null>(null);
@@ -138,6 +140,11 @@ export function BoardPage({ me }: { me: Me }) {
     setDrag(null); setColDrop(null);
   };
 
+  const missing = !!data && !!openCard && !data.cards.some((c) => c.id === openCard);
+  useEffect(() => {
+    if (missing) { toast('Diese Karte gibt es nicht (mehr) oder du darfst sie nicht sehen.', 'error'); navigate(`/aufgaben/${id}`, { replace: true }); }
+  }, [missing, id, navigate, toast]);
+
   if (q.isError) {
     return <div className="card"><p><strong>Board nicht gefunden.</strong> Es existiert nicht, oder du hast keinen Zugriff (private Boards sind nur für Besitzer und Eingeladene sichtbar).</p><Link className="btn" to="/aufgaben"><ArrowLeft size={16} /> Zu den Boards</Link></div>;
   }
@@ -235,7 +242,7 @@ export function BoardPage({ me }: { me: Me }) {
       </div>
       )}
 
-      {card && <CardDialog key={card.id} card={card} columns={columns} people={people.length ? people : [personOf(me.id)]} onClose={() => setOpenCard(null)} onSave={(p) => saveCard(card.id, p)}
+      {card && <CardDialog key={card.id} card={card} link={`${window.location.origin}/aufgaben/${id}/${card.id}`} columns={columns} people={people.length ? people : [personOf(me.id)]} onClose={() => setOpenCard(null)} onSave={(p) => saveCard(card.id, p)}
         onDelete={() => { setOpenCard(null); void run(api(`/boards/${id}/cards/${card.id}`, { method: 'DELETE' })); }} />}
       {showShare && <ShareDialog data={data} onClose={() => setShowShare(false)} onDeleted={() => navigate('/aufgaben')} />}
       {delColumn && (

@@ -1,16 +1,20 @@
-import { Check, Trash2 } from 'lucide-react';
+import { Check, Link2, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { DateField } from '../../ui';
+import { DateField, useToast } from '../../ui';
 import { RichEditor } from './RichEditor';
 import { CARD_COLORS, COLOR_LABEL, UserDot, type CardT, type Column, type Person } from './shared';
 
 export interface CardPatch { title: string; description: string; dueDate: string | null; color: string | null; done: boolean; assigneeIds: string[]; columnId: string }
 
 /** Karte bearbeiten: Titel, Beschreibung, Frist, Farbe, Spalte, Verantwortliche (beliebig viele), erledigt */
-export function CardDialog({ card, columns, people, onClose, onSave, onDelete }: {
-  card: CardT; columns: Column[]; people: Person[]; onClose: () => void; onSave: (p: CardPatch) => void; onDelete: () => void;
+export function CardDialog({ card, link, columns, people, onClose, onSave, onDelete }: {
+  card: CardT; link: string; columns: Column[]; people: Person[]; onClose: () => void; onSave: (p: CardPatch) => void; onDelete: () => void;
 }) {
+  const toast = useToast();
   const ref = useRef<HTMLDialogElement>(null);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(link); toast('Link zur Karte kopiert. Wer das Board sehen darf, kann sie damit öffnen.'); } catch { window.prompt('Link zur Karte', link); }
+  };
   useEffect(() => { ref.current?.showModal(); }, []);
   const [title, setTitle] = useState(card.title);
   const [description, setDescription] = useState(card.description);
@@ -26,7 +30,7 @@ export function CardDialog({ card, columns, people, onClose, onSave, onDelete }:
   return (
     <dialog ref={ref} className="modal card-modal" onClose={onClose} onClick={(e) => e.target === ref.current && ref.current?.close()}>
       <form onSubmit={(e) => { e.preventDefault(); save(); }}>
-        <input className="card-title-input" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Titel" required maxLength={120} />
+        <div className="card-head"><input className="card-title-input" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Titel" required maxLength={120} /><button type="button" className="btn sm" onClick={copy} title="Link zu dieser Karte kopieren"><Link2 size={15} /> Link kopieren</button></div>
         <div className="card-fields">
           <label className="field"><span>Spalte</span>
             <select value={columnId} onChange={(e) => setColumnId(e.target.value)}>{columns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>

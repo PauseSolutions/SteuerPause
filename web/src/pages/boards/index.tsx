@@ -15,7 +15,7 @@ export function BoardsRoutes({ me }: { me: Me }) {
   return (
     <Routes>
       <Route index element={<BoardList />} />
-      <Route path=":id" element={<BoardPage me={me} />} />
+      <Route path=":id/:cardId?" element={<BoardPage me={me} />} />
       <Route path="*" element={<Navigate to="/aufgaben" replace />} />
     </Routes>
   );
