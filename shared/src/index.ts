@@ -15,7 +15,7 @@ export const issueCodeSchema = z.enum(['no_break', 'break_short', 'long_stretch'
 /** Antwort jeder Fehlerantwort */
 export const apiErrorSchema = z.object({ error: z.string(), code: z.string() });
 
-export const meSchema = z.object({ id: z.string(), name: z.string(), email: z.string(), role: roleSchema, state: z.string(), theme: themeSchema });
+export const meSchema = z.object({ id: z.string(), name: z.string(), email: z.string(), role: roleSchema, state: z.string(), theme: themeSchema, permissions: z.array(z.string()).optional() });
 
 /** state = eigenes Bundesland (null = wie die Firma), effectiveState = das tatsächlich geltende */
 export const userSchema = z.object({

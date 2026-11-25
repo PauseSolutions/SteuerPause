@@ -294,3 +294,10 @@ Der Versand läuft über Microsoft Graph (Anwendungsberechtigung `Mail.Send`) mi
 | Passwort vergessen (Link, 1 Stunde gültig, einmalig) | die Person | **fest an**, nicht abwählbar |
 
 Absender-Postfach und **Adresse der App** (für die Links, z. B. `https://beta.steuer-pause.de`) werden dort eingetragen; mit „Testnachricht an mich senden“ lässt sich der Versand prüfen. In Produktion funktioniert „Passwort vergessen“ nur mit eingetragener App-Adresse. Fehler beim Versand blockieren nichts und erscheinen als „Letzter Fehler“ auf der Seite. Die Anmeldeseite hat den Link *Passwort vergessen?* (`/passwort-vergessen`, danach `/passwort-zuruecksetzen?token=…`). Krankmeldungen und Einträge der Teamleitung lösen keine Antrags-Mails aus.
+
+
+## Rechte und Aufgaben-Boards
+
+**Einstellungen → Rechte** (nur Chef): je Benutzer die Rolle (Chef / MA) und Zusatzrechte als Schalter. Das Recht „Aufgaben-Boards“ schaltet den Menüpunkt **Aufgaben** frei (Chefs haben immer alle Rechte).
+
+**Aufgaben** (Trello-/Planka-Stil): Startseite mit „Meine Aufgaben“ und allen sichtbaren Boards. Jeder mit dem Recht darf Boards anlegen; ein neues Board ist **privat** (nur Besitzer). Der Besitzer lädt Mitarbeiter ein oder entfernt sie, oder stellt das Board auf **öffentlich** (alle mit dem Recht dürfen bearbeiten). Spalten legt man selbst an (umbenennen, per Ziehen oder Menü verschieben, löschen). Karten mit Titel, Beschreibung, Frist (rot = überfällig, gelb = bald), Farbe und beliebig vielen Verantwortlichen (runde Initialen-Symbole); per Drag & Drop zwischen Spalten, Haken = erledigt. Filter: „Nur meine Aufgaben“, „Überfällig“, „Erledigte ausblenden“, Suche, Person, Frist (pro Board gemerkt). Offene Boards aktualisieren sich alle 10 Sekunden.

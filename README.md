@@ -28,6 +28,7 @@ Eigenständige Web-App für die Steuer-Pause als Alternative zu Clockodo (ohne A
 - **Deutsche Formate**: Datum `TT.MM.JJJJ` und 24-Stunden-Uhrzeit in allen Feldern – unabhängig von Browser-/Systemsprache
 - **Nachvollziehbarkeit**: Jeder Zeiteintrag speichert, **wann und von wem** er erstellt und zuletzt geändert wurde (im Bearbeiten-Dialog, in der Listenansicht und als Tooltip sichtbar)
 - **Einstellungen** (nur Chef) als eigener Bereich in der Seitenleiste: Mitarbeiter, Projekte, Feiertage, Allgemein & Sperren (inkl. Firmenname)
+- **Rechte & Aufgaben-Boards**: Rollen und Zusatzrechte je Benutzer (Einstellungen → Rechte); Trello-artige Boards mit eigenen Spalten, Karten, Fristen und mehreren Verantwortlichen, privat oder öffentlich, Filter „Meine Aufgaben“
 - **Übersicht**: Heute/Woche, Überstundenkonto, Resturlaub, Abwesende, nächste Feiertage
 - **Urlaub & Abwesenheit**: Antrag per Monatskalender (Zeitraum aufziehen, Feiertage/bereits Eingetragenes sichtbar), Live-Zusammenfassung mit Resturlaub danach, Genehmigung/Ablehnung (mit Begründung), Storno, halbe Tage, Urlaubskonto je Jahr inkl. Resturlaub, Überschneidungsschutz, Teamkalender
   Urlaubsanspruch + Resturlaub je Jahr, Resturlaub-Prüfung, Überschneidungsschutz, Teamkalender

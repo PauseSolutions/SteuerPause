@@ -4402,3 +4402,135 @@ paths:
         '400':
           description: Validierung
           content: *id004
+  /permissions:
+    get:
+      summary: Rechte aller Benutzer (Chef)
+      responses:
+        '200':
+          description: '{ permissions: [{key,label,description}], users: [{id,name,email,role,active,permissions,effective}] }'
+  /users/{id}/permissions:
+    put:
+      summary: Rechte eines Benutzers setzen (Chef)
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [permissions]
+              properties:
+                permissions: {type: array, items: {type: string, enum: [boards]}}
+      responses:
+        '200': {description: '{ id, role, permissions, effective }'}
+        '400': {description: Unbekanntes Recht}
+        '404': {description: Benutzer nicht gefunden}
+  /boards:
+    get:
+      summary: Meine sichtbaren Boards (Recht boards)
+      responses:
+        '200': {description: Liste von Boards}
+        '403': {description: Recht fehlt}
+    post:
+      summary: Board anlegen (privat)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: {type: string}
+                description: {type: string}
+                visibility: {type: string, enum: [private, public]}
+      responses:
+        '201': {description: Angelegtes Board}
+  /boards/my-tasks:
+    get:
+      summary: Meine offenen Karten
+      responses:
+        '200': {description: Liste von Karten mit Board und Spalte}
+  /boards/people:
+    get:
+      summary: Einladbare Personen
+      responses:
+        '200': {description: '[{ id, name }]'}
+  /boards/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: Board mit Spalten und Karten
+      responses:
+        '200': {description: '{ board, members, people, columns, cards }'}
+        '404': {description: Nicht vorhanden oder privat ohne Zugriff}
+    patch:
+      summary: Name, Beschreibung, Sichtbarkeit (Besitzer)
+      responses:
+        '200': {description: Board}
+    delete:
+      summary: Board löschen (Besitzer)
+      responses:
+        '204': {description: Gelöscht}
+  /boards/{id}/members:
+    put:
+      summary: Mitarbeiter am privaten Board setzen (Besitzer)
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Mitarbeiter}
+  /boards/{id}/columns:
+    post:
+      summary: Spalte anlegen
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '201': {description: Spalte}
+  /boards/{id}/columns/order:
+    put:
+      summary: Spaltenreihenfolge setzen
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: OK}
+  /boards/{id}/columns/{columnId}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: columnId, in: path, required: true, schema: {type: string, format: uuid}}
+    patch:
+      summary: Spalte umbenennen
+      responses:
+        '200': {description: Spalte}
+    delete:
+      summary: Spalte samt Karten löschen
+      responses:
+        '204': {description: Gelöscht}
+  /boards/{id}/cards:
+    post:
+      summary: Karte anlegen
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '201': {description: Karte}
+        '400': {description: Validierung (z. B. Verantwortlicher ohne Zugriff)}
+  /boards/{id}/cards/{cardId}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: cardId, in: path, required: true, schema: {type: string, format: uuid}}
+    patch:
+      summary: Karte ändern
+      responses:
+        '200': {description: Karte}
+    delete:
+      summary: Karte löschen
+      responses:
+        '204': {description: Gelöscht}
+  /boards/{id}/cards/{cardId}/move:
+    post:
+      summary: Karte verschieben (Spalte und Position)
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: cardId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: OK}

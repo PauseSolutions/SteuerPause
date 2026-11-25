@@ -1419,3 +1419,111 @@ describe('Zeiten-Sync (z. B. Clockodo über n8n)', () => {
     expect(bad.skipped.map((s: { reason: string }) => s.reason).sort()).toEqual(['invalid_times', 'outside_window']);
   });
 });
+
+describe('Rechte und Aufgaben-Boards', () => {
+  const as = (email: string) => login(email).then((r) => r.headers);
+  const mk = async (chef: Record<string, string>, email: string) => (await app.inject({ method: 'POST', url: '/api/users', headers: chef, payload: { email, name: email.split('@')[0], role: 'ma', state: null, employmentStart: '2026-01-05', weeklyHours: 40, password: 'passwort-12345' } })).json() as { id: string };
+
+  it('Rechteverwaltung: nur Teamleitung; ohne Recht kein Zugriff, mit Recht schon; Teamleitung hat alles', async () => {
+    const chef = await as('admin@t.de');
+    const ana = await mk(chef, 'ana-b@t.de');
+    const anaH = await as('ana-b@t.de');
+    expect((await app.inject({ url: '/api/boards', headers: anaH })).statusCode).toBe(403); // kein Recht
+    expect((await app.inject({ url: '/api/permissions', headers: anaH })).statusCode).toBe(403); // nur Chef
+    expect((await app.inject({ url: '/api/boards', headers: chef })).statusCode).toBe(200); // Teamleitung: alle Rechte
+    expect((await app.inject({ method: 'PUT', url: `/api/users/${ana.id}/permissions`, headers: chef, payload: { permissions: ['ufo'] } })).statusCode).toBe(400);
+    const set = await app.inject({ method: 'PUT', url: `/api/users/${ana.id}/permissions`, headers: chef, payload: { permissions: ['boards'] } });
+    expect(set.json()).toMatchObject({ permissions: ['boards'], effective: ['boards'] });
+    expect((await app.inject({ url: '/api/boards', headers: anaH })).statusCode).toBe(200);
+    expect((await app.inject({ url: '/api/auth/me', headers: anaH })).json().permissions).toEqual(['boards']);
+    const list = (await app.inject({ url: '/api/permissions', headers: chef })).json();
+    expect(list.users.find((u: { id: string }) => u.id === ana.id)).toMatchObject({ role: 'ma', permissions: ['boards'] });
+  });
+
+  it('Boards: privat nur für Besitzer und Mitarbeiter, öffentlich für alle mit Recht; Spalten, Karten, Verschieben, Verantwortliche', async () => {
+    const chef = await as('admin@t.de');
+    const bea = await mk(chef, 'bea-b@t.de');
+    const cem = await mk(chef, 'cem-b@t.de');
+    const dan = await mk(chef, 'dan-b@t.de'); // ohne Recht
+    for (const u of [bea, cem]) await app.inject({ method: 'PUT', url: `/api/users/${u.id}/permissions`, headers: chef, payload: { permissions: ['boards'] } });
+    const bea_ = await as('bea-b@t.de');
+    const cem_ = await as('cem-b@t.de');
+    const dan_ = await as('dan-b@t.de');
+
+    const created = await app.inject({ method: 'POST', url: '/api/boards', headers: bea_, payload: { name: 'Bea privat' } });
+    expect(created.statusCode).toBe(201);
+    const id = created.json().id as string;
+    const board = async (h: Record<string, string>) => app.inject({ url: `/api/boards/${id}`, headers: h });
+    const first = (await board(bea_)).json();
+    expect(first.columns.map((c: { name: string }) => c.name)).toEqual(['To do', 'In Arbeit', 'Erledigt']);
+    expect(first.board).toMatchObject({ canManage: true, visibility: 'private' });
+
+    // privat: Cem sieht nichts (404), Dan hat kein Recht (403), die Liste zeigt es nicht
+    expect((await board(cem_)).statusCode).toBe(404);
+    expect((await board(dan_)).statusCode).toBe(403);
+    expect(((await app.inject({ url: '/api/boards', headers: cem_ })).json() as { id: string }[]).some((b) => b.id === id)).toBe(false);
+    // auch die Teamleitung sieht fremde private Boards nicht
+    expect((await board(chef)).statusCode).toBe(404);
+
+    // Mitarbeiter einladen: nur Besitzer; nur mit Recht
+    expect((await app.inject({ method: 'PUT', url: `/api/boards/${id}/members`, headers: cem_, payload: { userIds: [cem.id] } })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'PUT', url: `/api/boards/${id}/members`, headers: bea_, payload: { userIds: [dan.id] } })).statusCode).toBe(400); // Dan hat kein Recht
+    expect((await app.inject({ method: 'PUT', url: `/api/boards/${id}/members`, headers: bea_, payload: { userIds: [cem.id] } })).statusCode).toBe(200);
+    const asCem = (await board(cem_)).json();
+    expect(asCem.board.canManage).toBe(false);
+    expect(asCem.members.map((m: { id: string }) => m.id)).toEqual([cem.id]);
+
+    // Spalten: anlegen, umbenennen, sortieren; Mitarbeiter darf Inhalt bearbeiten, aber nicht Einstellungen
+    const col = (await app.inject({ method: 'POST', url: `/api/boards/${id}/columns`, headers: cem_, payload: { name: 'Review' } })).json();
+    expect(col.name).toBe('Review');
+    expect((await app.inject({ method: 'PATCH', url: `/api/boards/${id}`, headers: cem_, payload: { name: 'Geklaut' } })).statusCode).toBe(403);
+    const cols = (await board(bea_)).json().columns as { id: string }[];
+    expect((await app.inject({ method: 'PUT', url: `/api/boards/${id}/columns/order`, headers: bea_, payload: { ids: [cols[3]!.id, cols[0]!.id, cols[1]!.id, cols[2]!.id] } })).statusCode).toBe(200);
+    expect(((await board(bea_)).json().columns as { name: string }[]).map((c) => c.name)).toEqual(['Review', 'To do', 'In Arbeit', 'Erledigt']);
+    expect((await app.inject({ method: 'PUT', url: `/api/boards/${id}/columns/order`, headers: bea_, payload: { ids: [cols[0]!.id] } })).statusCode).toBe(400);
+
+    // Karten mit Frist und mehreren Verantwortlichen; Verantwortliche müssen Zugriff haben
+    const todo = cols[0]!.id;
+    const c1 = (await app.inject({ method: 'POST', url: `/api/boards/${id}/cards`, headers: bea_, payload: { columnId: todo, title: 'Erste', dueDate: '2026-12-01', assigneeIds: [bea.id, cem.id], color: 'red' } })).json();
+    expect(c1.assigneeIds.sort()).toEqual([bea.id, cem.id].sort());
+    expect((await app.inject({ method: 'POST', url: `/api/boards/${id}/cards`, headers: bea_, payload: { columnId: todo, title: 'Böse', assigneeIds: [dan.id] } })).statusCode).toBe(400);
+    const c2 = (await app.inject({ method: 'POST', url: `/api/boards/${id}/cards`, headers: bea_, payload: { columnId: todo, title: 'Zweite' } })).json();
+    const c3 = (await app.inject({ method: 'POST', url: `/api/boards/${id}/cards`, headers: bea_, payload: { columnId: todo, title: 'Dritte' } })).json();
+
+    // Verschieben: c3 an den Anfang der Spalte „In Arbeit“, danach c1 dazwischen
+    const doing = cols[1]!.id;
+    expect((await app.inject({ method: 'POST', url: `/api/boards/${id}/cards/${c3.id}/move`, headers: cem_, payload: { columnId: doing, index: 0 } })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'POST', url: `/api/boards/${id}/cards/${c1.id}/move`, headers: cem_, payload: { columnId: doing, index: 0 } })).statusCode).toBe(200);
+    const after = (await board(bea_)).json().cards as { id: string; columnId: string; position: number; title: string }[];
+    const inDoing = after.filter((c) => c.columnId === doing).sort((a, b) => a.position - b.position).map((c) => c.title);
+    expect(inDoing).toEqual(['Erste', 'Dritte']);
+    expect(after.filter((c) => c.columnId === todo).map((c) => c.title)).toEqual(['Zweite']);
+
+    // Änderungen: Frist entfernen, erledigt, Verantwortliche ändern
+    const upd = (await app.inject({ method: 'PATCH', url: `/api/boards/${id}/cards/${c2.id}`, headers: cem_, payload: { dueDate: '2026-11-30', done: true, assigneeIds: [cem.id] } })).json();
+    expect(upd).toMatchObject({ dueDate: '2026-11-30', done: true });
+
+    // Meine Aufgaben: nur offene Karten, bei denen ich verantwortlich bin
+    const mine = (await app.inject({ url: '/api/boards/my-tasks', headers: cem_ })).json() as { title: string; boardName: string }[];
+    expect(mine.map((t) => t.title)).toEqual(['Erste']); // „Zweite“ ist erledigt
+    expect(mine[0]!.boardName).toBe('Bea privat');
+
+    // Mitarbeiter entfernen: Zugriff weg, Verantwortlichkeit weg
+    await app.inject({ method: 'PUT', url: `/api/boards/${id}/members`, headers: bea_, payload: { userIds: [] } });
+    expect((await board(cem_)).statusCode).toBe(404);
+    expect(((await board(bea_)).json().cards as { id: string; assigneeIds: string[] }[]).find((c) => c.id === c1.id)!.assigneeIds).toEqual([bea.id]);
+
+    // Öffentlich: jeder mit Recht darf bearbeiten, auch ohne Einladung
+    await app.inject({ method: 'PATCH', url: `/api/boards/${id}`, headers: bea_, payload: { visibility: 'public' } });
+    expect((await board(cem_)).statusCode).toBe(200);
+    expect((await app.inject({ method: 'POST', url: `/api/boards/${id}/cards`, headers: cem_, payload: { columnId: todo, title: 'Von Cem' } })).statusCode).toBe(201);
+    expect((await board(dan_)).statusCode).toBe(403);
+    expect((await app.inject({ method: 'DELETE', url: `/api/boards/${id}`, headers: cem_ })).statusCode).toBe(403); // löschen nur der Besitzer
+
+    // Spalte löschen nimmt die Karten mit, Karte löschen
+    expect((await app.inject({ method: 'DELETE', url: `/api/boards/${id}/cards/${c3.id}`, headers: bea_ })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'DELETE', url: `/api/boards/${id}/columns/${doing}`, headers: bea_ })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'DELETE', url: `/api/boards/${id}`, headers: bea_ })).statusCode).toBe(200);
+    expect((await board(bea_)).statusCode).toBe(404);
+  });
+});

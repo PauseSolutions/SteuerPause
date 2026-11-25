@@ -2570,3 +2570,39 @@ Gleicht alle Abwesenheiten mit dem Kalender ab (läuft zusätzlich stündlich au
 
 
 **Fehler:** `400` Anbindung nicht aktiv
+
+
+## Rechte und Aufgaben-Boards
+
+Jeder Benutzer hat eine **Rolle** (`chef` / `ma`). Zusätzlich gibt es **Rechte** je Benutzer (aktuell `boards` = Aufgaben-Boards); die Rolle `chef` hat immer alle Rechte. `GET /auth/me` liefert die wirksamen Rechte in `permissions`. Ohne das Recht antworten alle `/boards`-Endpunkte mit `403`.
+
+### `GET /permissions` – Rechte aller Benutzer (Chef)
+
+Antwort: `{ permissions: [{ key, label, description }], users: [{ id, name, email, role, active, permissions, effective }] }` (`permissions` = zusätzlich vergebene, `effective` = wirksame Rechte).
+
+### `PUT /users/{id}/permissions` – Rechte eines Benutzers setzen (Chef)
+
+Body: `{ permissions: ["boards"] }` (vollständige Liste). Unbekannte Schlüssel → `400`. Antwort: `{ id, role, permissions, effective }`. Die Rolle ändert man weiter mit `PATCH /users/{id}` (`role`).
+
+### Boards
+
+**Zugriff:** Benutzer mit dem Recht `boards`. Ein Board ist **privat** (nur Besitzer und eingeladene Mitarbeiter; für alle anderen `404`, auch für Chefs) oder **öffentlich** (alle mit dem Recht dürfen Spalten und Karten bearbeiten). Name, Sichtbarkeit, Mitarbeiter und Löschen darf nur der **Besitzer**. Verantwortliche einer Karte müssen Zugriff auf das Board haben.
+
+| Endpunkt | Zweck |
+|---|---|
+| `GET /boards` | Boards, die ich sehen darf: `[{ id, name, description, visibility, ownerId, ownerName, role: owner/member/public, cardCount, openCount, memberCount, updatedAt }]` |
+| `GET /boards/my-tasks` | Offene Karten, für die ich verantwortlich bin (nach Frist) |
+| `GET /boards/people` | Personen, die ich einladen kann |
+| `POST /boards` | Anlegen `{ name, description?, visibility? }` (privat; Spalten „To do“, „In Arbeit“, „Erledigt“) |
+| `GET /boards/{id}` | Komplettes Board: `{ board, members, people, columns, cards }` (Karten mit `assigneeIds`) |
+| `PATCH /boards/{id}` | Besitzer: `{ name?, description?, visibility? }` |
+| `PUT /boards/{id}/members` | Besitzer: `{ userIds }` – Mitarbeiter am privaten Board |
+| `DELETE /boards/{id}` | Besitzer: Board samt Karten löschen |
+| `POST /boards/{id}/columns` | Spalte `{ name }` |
+| `PUT /boards/{id}/columns/order` | Reihenfolge `{ ids }` |
+| `PATCH` / `DELETE /boards/{id}/columns/{columnId}` | Umbenennen / löschen (inkl. Karten) |
+| `POST /boards/{id}/cards` | Karte `{ columnId, title, description?, dueDate?, color?, assigneeIds? }` |
+| `PATCH` / `DELETE /boards/{id}/cards/{cardId}` | Ändern (auch `done`) / löschen |
+| `POST /boards/{id}/cards/{cardId}/move` | Verschieben `{ columnId, index }` |
+
+Karten-Farben: `red`, `amber`, `green`, `blue`, `violet` (oder `null`).

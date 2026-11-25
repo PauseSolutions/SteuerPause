@@ -7,3 +7,4 @@
 @import './06-responsive.css'; /* Responsive Anpassungen, Formular-Speicherleiste */
 @import './07-pickers-header.css'; /* Datumsauswahl (react-day-picker), Kopfzeile, Hamburger-Menü */
 @import './08-team-legal-parttime.css'; /* Team/Mitarbeiterseite, Rechtliches, Teilzeit, Barrierefreiheit */
+@import './09-boards.css'; /* Aufgaben-Boards, Rechte */

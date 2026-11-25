@@ -46,6 +46,8 @@ export const users = pgTable('users', {
   teamOrder: jsonb('team_order').$type<string[]>(),
   /** Kollegen, die diese Person im Teamkalender nicht sehen möchte (Benutzer-IDs) */
   teamHidden: jsonb('team_hidden').$type<string[]>(),
+  /** Zusätzliche Rechte neben der Rolle (z. B. 'boards'); die Rolle „chef“ hat alle Rechte */
+  permissions: jsonb('permissions').$type<string[]>(),
   /** Darstellung: system | light | dark – pro Benutzer in der Datenbank */
   theme: text('theme').notNull().default('system'),
   createdAt: createdAt(),
@@ -242,3 +244,65 @@ export const calendarEvents = pgTable('calendar_events', {
   payloadHash: text('payload_hash').notNull(),
   syncedAt: timestamp('synced_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/* ====================== Aufgaben-Boards (Trello/Planka-Stil) ====================== */
+export const boards = pgTable('boards', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  description: text('description').notNull().default(''),
+  ownerId: uuid('owner_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  /** 'private' = nur Besitzer und eingeladene Mitarbeiter, 'public' = alle mit dem Recht „Aufgaben-Boards“ */
+  visibility: text('visibility').notNull().default('private'),
+  createdAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const boardMembers = pgTable(
+  'board_members',
+  {
+    boardId: uuid('board_id').notNull().references(() => boards.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.boardId, t.userId] })],
+);
+
+export const boardColumns = pgTable(
+  'board_columns',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    boardId: uuid('board_id').notNull().references(() => boards.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    position: integer('position').notNull().default(0),
+  },
+  (t) => [index('board_columns_board_idx').on(t.boardId)],
+);
+
+export const boardCards = pgTable(
+  'board_cards',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    boardId: uuid('board_id').notNull().references(() => boards.id, { onDelete: 'cascade' }),
+    columnId: uuid('column_id').notNull().references(() => boardColumns.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    dueDate: date('due_date', { mode: 'string' }),
+    done: boolean('done').notNull().default(false),
+    /** Farbmarke der Karte (z. B. 'red', 'amber', 'green', 'blue', 'violet') */
+    color: text('color'),
+    position: integer('position').notNull().default(0),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('board_cards_column_idx').on(t.columnId), index('board_cards_board_idx').on(t.boardId)],
+);
+
+/** Verantwortliche je Karte (beliebig viele) */
+export const cardAssignees = pgTable(
+  'card_assignees',
+  {
+    cardId: uuid('card_id').notNull().references(() => boardCards.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.cardId, t.userId] }), index('card_assignees_user_idx').on(t.userId)],
+);

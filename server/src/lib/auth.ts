@@ -1,3 +1,4 @@
+import { effectivePermissions } from './permissions.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { hash, verify } from '@node-rs/argon2';
 import { and, eq, gt, lt, ne } from 'drizzle-orm';
@@ -16,6 +17,8 @@ export interface AuthUser {
   /** wirksames Bundesland (eigenes oder das der Firma) */
   state: string;
   theme: 'system' | 'light' | 'dark';
+  /** wirksame Rechte (Teamleitung: alle) */
+  permissions: string[];
 }
 
 export const COOKIE = 'sid';
@@ -66,6 +69,7 @@ export async function userFromToken(db: Db, token: string | undefined): Promise<
       role: users.role,
       state: users.state,
       theme: users.theme,
+      granted: users.permissions,
       kind: sessions.kind,
       expiresAt: sessions.expiresAt,
     })
@@ -76,8 +80,8 @@ export async function userFromToken(db: Db, token: string | undefined): Promise<
   // Gleitende Laufzeit: Wer die Sitzung nutzt, bleibt angemeldet (höchstens ein Schreibzugriff pro Tag)
   const full = ttlMs(row.kind);
   if (row.expiresAt.getTime() - Date.now() < full - 86_400_000) await db.update(sessions).set({ expiresAt: new Date(Date.now() + full) }).where(eq(sessions.id, sid));
-  const { kind: _k, expiresAt: _e, ...u } = row;
-  return { ...u, state: effectiveState(u.state, await getSettings(db)), theme: u.theme as AuthUser['theme'] };
+  const { kind: _k, expiresAt: _e, granted, ...u } = row;
+  return { ...u, state: effectiveState(u.state, await getSettings(db)), theme: u.theme as AuthUser['theme'], permissions: effectivePermissions(u.role, granted) };
 }
 
 declare module 'fastify' {
@@ -95,3 +99,11 @@ export const requireRole =
   };
 
 export const isPrivileged = (u: AuthUser) => u.role === 'chef';
+
+/** preHandler-Factory: eingeloggt und mit einem bestimmten Recht (die Teamleitung hat alle) */
+export const requirePermission =
+  (key: string) =>
+  async (req: FastifyRequest, reply: FastifyReply) => {
+    if (!req.user) return reply.code(401).send({ error: 'Nicht angemeldet', code: 'unauthorized' });
+    if (!req.user.permissions.includes(key)) return reply.code(403).send({ error: 'Dafür fehlt dir das Recht. Bitte die Teamleitung fragen.', code: 'forbidden' });
+  };

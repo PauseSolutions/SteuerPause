@@ -1,0 +1,66 @@
+import { expect, test } from '@playwright/test';
+import { ADMIN, api, createUser, login, PASSWORD, sessionAs } from './helpers';
+
+test('Aufgaben-Boards: Rechte vergeben, Board anlegen, Spalten, Karten, Verantwortliche, Filter', async ({ page, browser }) => {
+  await login(page, ADMIN.email, ADMIN.password);
+  const kollegin = await createUser(page.request, 'Board Kollegin');
+
+  // MA ohne Recht sieht den Menüpunkt nicht
+  const ma = await sessionAs(browser, kollegin.email, PASSWORD);
+  await expect(ma.page.getByRole('link', { name: 'Aufgaben' })).toHaveCount(0);
+
+  // Chef vergibt das Recht auf der Seite „Rechte“
+  await page.goto('/einstellungen/rechte');
+  await page.getByLabel('Aufgaben-Boards für Board Kollegin').click();
+  await expect(page.getByLabel('Aufgaben-Boards für Board Kollegin')).toBeChecked();
+  await ma.page.reload();
+  await expect(ma.page.getByRole('link', { name: 'Aufgaben' })).toBeVisible();
+
+  // Chef legt ein Board an
+  await page.goto('/aufgaben');
+  await page.getByRole('button', { name: 'Neues Board' }).click();
+  await page.getByLabel('Name des neuen Boards').fill('Jahresabschluss');
+  await page.getByRole('button', { name: 'Anlegen' }).click();
+  await expect(page.getByRole('heading', { name: 'Jahresabschluss' })).toBeVisible();
+
+  for (const n of ['ToDo', 'Doing', 'Done']) {
+    await page.getByRole('button', { name: 'Spalte hinzufügen' }).click();
+    await page.getByLabel('Name der neuen Spalte').fill(n);
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('region', { name: n })).toBeVisible();
+  }
+  const todo = page.getByRole('region', { name: 'ToDo' });
+  await todo.getByRole('button', { name: 'Karte hinzufügen' }).click();
+  await page.getByLabel('Titel der neuen Karte').fill('Bilanz prüfen');
+  await page.keyboard.press('Enter');
+  await expect(todo.getByText('Bilanz prüfen')).toBeVisible();
+
+  // Privat: Kollegin sieht das Board nicht
+  const id = page.url().split('/').pop()!;
+  const hidden = await api(ma.page.request, 'GET', `/boards/${id}`);
+  expect(hidden.status).toBe(404);
+
+  // Öffentlich schalten → Kollegin darf bearbeiten
+  await page.getByRole('button', { name: /Teilen/ }).click();
+  await page.getByRole('radio', { name: /Öffentlich/ }).click();
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByText('Öffentlich').first()).toBeVisible();
+  expect((await api(ma.page.request, 'GET', `/boards/${id}`)).status).toBe(200);
+
+  // Karte öffnen, Kollegin verantwortlich machen
+  await page.getByRole('button', { name: 'Karte öffnen: Bilanz prüfen' }).click();
+  await page.getByRole('checkbox', { name: /Board Kollegin/ }).check({ force: true });
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await expect(todo.getByLabel(/Board Kollegin/)).toBeVisible();
+
+  // Filter „Nur meine Aufgaben“ blendet die Karte aus (sie gehört der Kollegin)
+  await page.getByRole('button', { name: 'Nur meine Aufgaben' }).click();
+  await expect(todo.getByText('Bilanz prüfen')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Filter zurücksetzen' }).click();
+  await expect(todo.getByText('Bilanz prüfen')).toBeVisible();
+
+  // „Meine Aufgaben“ der Kollegin zeigt die Karte
+  await ma.page.goto('/aufgaben');
+  await expect(ma.page.getByRole('region', { name: 'Meine Aufgaben' }).getByText('Bilanz prüfen')).toBeVisible();
+  await ma.ctx.close();
+});

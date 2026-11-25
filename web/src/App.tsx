@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarOff, CircleCheckBig, Clock, KeyRound, LayoutDashboard, LogOut, Menu, Monitor, Moon, Settings, ShieldCheck, Sun, UsersRound, X } from 'lucide-react';
+import { CalendarOff, CircleCheckBig, Clock, KanbanSquare, KeyRound, LayoutDashboard, LogOut, Menu, Monitor, Moon, Settings, ShieldCheck, Sun, UsersRound, X } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router';
 import { api, ApiError, isPriv, roleLabel, type Absence, type Me, type Settings as AppSettings, type SickTodo, type Theme } from './api';
@@ -16,6 +16,7 @@ import { Card, ErrorMsg, Field, formData, post, useApiMutation, useToast } from 
 
 // Seltener genutzte, schwere Seiten werden erst bei Bedarf geladen (kleineres Start-Paket; FullCalendar nur in der Zeiterfassung)
 const TimePage = lazy(() => import('./pages/time').then((m) => ({ default: m.TimePage })));
+const BoardsRoutes = lazy(() => import('./pages/boards').then((m) => ({ default: m.BoardsRoutes })));
 const AdminPage = lazy(() => import('./pages/admin').then((m) => ({ default: m.AdminPage })));
 
 const titles: Record<string, [string, string]> = {
@@ -26,7 +27,9 @@ const titles: Record<string, [string, string]> = {
   '/team': ['Team', 'Teamleitung: alle Mitarbeiter auf einen Blick, neue Mitarbeiter anlegen – Klick öffnet die persönliche Seite'],
   '/kontrolle': ['Kontrolle', 'Teamleitung: Überstunden, Resturlaub, ausstehende AUs und Zeitverstöße'],
   '/team/archiv': ['Archivierte Mitarbeiter', 'Teamleitung: nicht mehr aktive Mitarbeiter, jederzeit wiederherstellbar'],
+  '/aufgaben': ['Aufgaben', 'Boards mit Spalten und Karten – privat oder für alle'],
   '/einstellungen': ['Einstellungen', ''],
+  '/einstellungen/rechte': ['Einstellungen', 'Rollen (Chef / MA) und Zusatzrechte je Benutzer'],
   '/einstellungen/projekte': ['Einstellungen', 'Projekte für die Zeiterfassung'],
   '/einstellungen/feiertage': ['Einstellungen', 'Gesetzliche Feiertage je Bundesland und betriebliche freie Tage'],
   '/einstellungen/benachrichtigungen': ['Einstellungen', 'E-Mail-Benachrichtigungen an/aus, Absender und Testversand'],
@@ -82,13 +85,14 @@ export function App() {
     qc.setQueryData(['me'], null);
     setMenuOpen(false);
   };
-  const [title, subtitle] = titles[loc.pathname] ?? (loc.pathname.startsWith('/team/') ? ['Mitarbeiter', 'Alle Informationen auf einer Seite'] : ['', '']);
+  const [title, subtitle] = titles[loc.pathname] ?? (loc.pathname.startsWith('/team/') ? ['Mitarbeiter', 'Alle Informationen auf einer Seite'] : loc.pathname.startsWith('/aufgaben/') ? ['Aufgaben', ''] : ['', '']);
   type NavItem = { to: string; label: string; icon: typeof Clock; badge?: number };
   // Mitarbeiter sehen nur das, was sie selbst betrifft: Übersicht, Zeiterfassung, Abwesenheiten.
   const main: NavItem[] = [
     { to: '/start', label: 'Übersicht', icon: LayoutDashboard },
     { to: '/zeit', label: 'Zeiterfassung', icon: Clock },
     { to: '/abwesenheiten', label: 'Abwesenheiten', icon: CalendarOff },
+    ...(user.permissions?.includes('boards') ? [{ to: '/aufgaben', label: 'Aufgaben', icon: KanbanSquare }] : []),
   ];
   // Teamleitung (nur Chef): Anträge bearbeiten und Auswertungen
   const teamlead: NavItem[] = isPriv(user)
@@ -146,6 +150,7 @@ export function App() {
             <Route path="/start" element={<DashboardPage me={user} />} />
             <Route path="/zeit" element={<TimePage me={user} />} />
             <Route path="/abwesenheiten" element={<AbsencesPage me={user} />} />
+            <Route path="/aufgaben/*" element={<BoardsRoutes me={user} />} />
             <Route path="/urlaub" element={<Navigate to="/abwesenheiten" replace />} />
             {isPriv(user) && <Route path="/genehmigungen" element={<ApprovalsPage />} />}
             {isPriv(user) && <Route path="/team" element={<TeamPage me={user} />} />}
