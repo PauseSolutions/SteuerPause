@@ -97,7 +97,13 @@ dialog.card-modal { width: min(640px, 96vw); max-height: 92vh; overflow-y: auto;
 .vis-pick button { display: grid; gap: 0.15rem; justify-items: start; text-align: left; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 12px; padding: 0.7rem; cursor: pointer; font: inherit; }
 .vis-pick button small { color: var(--muted); }
 .vis-pick button.on { border-color: var(--primary); background: var(--primary-soft); }
-.rights-table td, .rights-table th { vertical-align: middle; text-align: left; }
+.rights-table { table-layout: auto; width: 100%; }
+.rights-table th:first-child, .rights-table td:first-child { width: auto; }
+.rights-table th:not(:first-child), .rights-table td:not(:first-child) { width: 1%; white-space: nowrap; text-align: center; }
+.rights-table td:nth-child(2), .rights-table th:nth-child(2) { text-align: left; }
+.rights-table td .switch { justify-content: center; }
+.rights-table select { min-width: 5.5rem; }
+.table-wrap { overflow-x: auto; }
 
 @media (max-width: 720px) {
   .board-col, .add-col { flex-basis: 82vw; width: 82vw; max-height: none; }

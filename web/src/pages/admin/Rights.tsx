@@ -27,7 +27,7 @@ export function RightsTab() {
     <Card title="Rollen und Rechte">
       <p className="muted">Die Rolle bestimmt den Grundumfang: <strong>Chef</strong> darf alles (Teamleitung, Einstellungen, alle Funktionen), <strong>MA</strong> nur die eigenen Daten. Zusatzrechte schalten einzelne Funktionen für Mitarbeiter frei.</p>
       <div className="table-wrap">
-        <table className="list rights-table">
+        <table className="rights-table">
           <thead><tr><th>Benutzer</th><th>Rolle</th>{(perms.data ?? []).map((p) => <th key={p.key} title={p.description}>{p.label}</th>)}</tr></thead>
           <tbody>
             {(users.data ?? []).map((u) => (
