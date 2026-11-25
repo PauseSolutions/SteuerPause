@@ -25,7 +25,7 @@ Jeder Benutzer hat eine eigene Anmeldung (E-Mail + Passwort). Es gibt **zwei Rol
 
 ### Ablauf für die iOS-App
 
-1. **Anmelden:** `POST /api/auth/token` mit `{ email, password, deviceName }`. Antwort: `{ token, tokenType: "Bearer", expiresAt, user }`.
+1. **Anmelden:** `POST /api/auth/token` mit `{ email, password, deviceName }`. Antwort: `{ token, tokenType: "Bearer", expiresAt, user }` (`user` enthält auch `permissions`, z. B. `["boards"]`). Vorher kann die App mit `GET /api/app-info` (öffentlich) prüfen, ob unter der Adresse ein Steuer-Pause-Server läuft.
 2. **Token im Keychain speichern** (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`; nicht in UserDefaults, nicht in Logs, nicht in iCloud-Backups).
 3. **Jeden weiteren Aufruf** mit Header `Authorization: Bearer <token>` senden.
 4. Das Token gilt **30 Tage** und **verlängert sich automatisch bei Nutzung** (höchstens einmal täglich). Wer die App 30 Tage nicht nutzt, muss sich neu anmelden.
@@ -131,6 +131,7 @@ Validierungsfehler (`400`) haben das Format `"feld: Meldung"`, z. B. `"startDate
 **Authentifizierung & Sitzungen**
 
 - `GET /health` – Erreichbarkeit prüfen
+- `GET /app-info` – Server-Erkennung für die App (öffentlich): `{ app: "steuer-pause", apiVersion: 1, serverVersion, companyName }`; die App prüft damit die eingegebene Server-Adresse (siehe `IOS.md` §2)
 - `POST /auth/token` – Anmelden (App)
 - `POST /auth/login` – Anmelden (Browser, Cookie)
 - `GET /auth/me` – Aktueller Benutzer

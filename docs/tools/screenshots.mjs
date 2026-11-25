@@ -3,6 +3,7 @@
  *
  *   npm run build            # Voraussetzung: Server + Web gebaut
  *   CHROMIUM_PATH=/pfad/zu/chromium node docs/tools/screenshots.mjs
+ *   ONLY=15-,35- node …   # nur einzelne Aufnahmen (Teil des Dateinamens) neu erzeugen
  *
  * - docs/screenshots/ios/   iPhone-Größe (390 × 844 pt, 2×) – Vorlage für die iOS-App
  * - docs/screenshots/       Desktop (1440 px)
@@ -147,7 +148,7 @@ async function snap(page, target, file, { full = true } = {}) {
 }
 
 async function run(target) {
-  const guard = async (file, fn) => { try { await fn(); } catch (e) { failed.push(`${target.name}/${file}: ${String(e.message).split('\n')[0]}`); } };
+  const guard = async (file, fn) => { if (process.env.ONLY && !process.env.ONLY.split(',').some((o) => file.includes(o))) return; try { await fn(); } catch (e) { failed.push(`${target.name}/${file}: ${String(e.message).split('\n')[0]}`); } };
   const ctx = await browser.newContext({ ...target.opts, locale: 'de-DE', timezoneId: 'Europe/Berlin' });
   const page = await ctx.newPage();
   const go = async (path) => { await page.goto(`${BASE}${path}`); await settle(page, 500); };
@@ -179,7 +180,7 @@ async function run(target) {
 
   /* Abwesenheiten, Anträge */
   await guard('14-abwesenheiten.png', async () => { await go('/abwesenheiten'); await snap(page, target, '14-abwesenheiten.png'); });
-  await guard('15-abwesenheit-krank.png', async () => { await go('/abwesenheiten'); await page.getByRole('button', { name: /Krank/ }).first().click(); await snap(page, target, '15-abwesenheit-krank.png'); });
+  await guard('15-abwesenheit-krank.png', async () => { await go('/abwesenheiten'); await page.getByRole('radio', { name: /Krank/ }).click(); await snap(page, target, '15-abwesenheit-krank.png'); });
   await guard('16-antraege.png', async () => { await go('/genehmigungen'); await snap(page, target, '16-antraege.png'); });
 
   /* Team */

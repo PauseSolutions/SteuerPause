@@ -22,7 +22,7 @@ Rechte-Matrix: siehe `API.md`, Abschnitt 3.
 
 ## 2. Aufbau / Navigation
 
-Desktop: feste **Seitenleiste** links (256 px) mit Logo, Hauptmenü, Teamleitung, Administration, Benutzerkarte (Name, Rolle, Abmelden) und kleinem Fuß „Impressum · Datenschutz“. Oben ein **Seitenkopf** mit Titel, Untertitel, Firmenname und Hell/Dunkel/Automatisch-Umschalter.
+Desktop: feste **Seitenleiste** links (256 px) mit Logo, Hauptmenü, Teamleitung, Administration, Benutzerkarte (Name, Rolle, Abmelden) und kleinem Fuß „Impressum · Datenschutz“. Oben ein **Seitenkopf** mit Titel, Untertitel und Firmenname; der Hell/Dunkel/Automatisch-Umschalter sitzt in der Seitenleiste über der Benutzerkarte. Auf dem Handy zeigt der Kopf links das Logo-Zeichen (Tipp = Übersicht), den Titel und rechts den Hamburger.
 Mobil (< ca. 900 px): Seitenleiste wird zum **Hamburger-Menü von rechts** (Schublade mit dunkler Überblendung), Schließen per X, Esc oder Tippen daneben.
 
 | Bereich | Menüpunkt | Route | Wer | Zweck |
@@ -30,25 +30,26 @@ Mobil (< ca. 900 px): Seitenleiste wird zum **Hamburger-Menü von rechts** (Schu
 | Haupt | Übersicht | `/start` | alle | Startseite: Kennzahlen, Teamkalender, Hinweise |
 | | Zeiterfassung | `/zeit` | alle | Wochenkalender, Zeiten erfassen/ändern |
 | | Abwesenheiten | `/abwesenheiten` | alle | Urlaubskonto, Urlaub/Krank/Sonstiges eintragen, eigene Liste |
+| | Aufgaben | `/aufgaben`, `/aufgaben/:board`, `/aufgaben/:board/:karte` | mit Recht „Aufgaben-Boards“ | Trello-artige Boards, Karten, Verantwortliche (siehe `USECASES.md` UC-40 ff.) |
 | Teamleitung | Anträge | `/genehmigungen` | Chef | offene Anträge, AU ausstehend, Zurücknehmen genehmigter Abwesenheiten (Zähler-Badge im Menü) |
 | | Team | `/team`, `/team/:id` | Chef | alle Mitarbeiter, **Neuer Mitarbeiter** anlegen; persönliche Mitarbeiterseite mit Reitern Überblick, Zeiten, Abwesenheiten, Überstunden, **Stammdaten** (alles bearbeiten, Mitarbeiter löschen) |
 | | Kontrolle | `/kontrolle` | Chef | Überstunden, Resturlaub, Hinweise, Verstöße |
-| Administration | Einstellungen | `/einstellungen/…` | Chef | genau ein Menüpunkt mit fünf Reitern: *Allgemein & Sperren* (`/allgemein`: Firma, Bundesland, Sperren, AU-Schwelle), *Office 365* (`/office365`), *Benachrichtigungen* (`/benachrichtigungen`: E-Mail an/aus), *Feiertage* (`/feiertage`), *Projekte* (`/projekte`) |
+| Administration | Einstellungen | `/einstellungen/…` | Chef | genau ein Menüpunkt mit sechs Reitern (neu: *Rechte* `/rechte` – Rolle und Zusatzrechte je Benutzer): *Allgemein & Sperren* (`/allgemein`: Firma, Bundesland, Sperren, AU-Schwelle), *Office 365* (`/office365`), *Benachrichtigungen* (`/benachrichtigungen`: E-Mail an/aus), *Feiertage* (`/feiertage`), *Projekte* (`/projekte`) |
 | Benutzer | Mein Konto | `/konto` | alle | Passwort ändern |
 | Rechtliches | Impressum, Datenschutz | `/impressum`, `/datenschutz` | öffentlich (ohne Login) | – |
 
-Mitarbeiter sehen **nur** die ersten drei Punkte. Die **Startseite ist immer die Übersicht**; Klick auf das Logo führt dorthin.
+Mitarbeiter sehen die ersten drei Punkte und – wenn die Teamleitung ihnen das Recht gegeben hat – **Aufgaben**. Die **Startseite ist immer die Übersicht**; Klick auf das Logo führt dorthin.
 
 ## 3. Screens im Detail
 
 > Die Screenshots zeigen Demo-Daten (heute = 24.11.2026). Desktop-Aufnahmen sind 1440 px breit, mobile 390 px (iPhone).
 
-### 3.1 Anmeldung  (`01-anmeldung.png`, mobil `50-mobil-anmeldung.png`)
+### 3.1 Anmeldung  (`01-anmeldung.png`, mobil `ios/01-anmeldung.png`)
 ![Anmeldung](screenshots/01-anmeldung.png)
 Zweigeteilt: links dunkelroter Willkommensbereich mit Logo und drei Vorteilen, rechts das Formular „Willkommen zurück“ mit **E-Mail** und **Passwort**, Button **Anmelden**; Fehler rot unter dem Button („E-Mail oder Passwort falsch“). Unten „Impressum · Datenschutz“. Mobil: nur das Formular mit Logo darüber.
 **API:** `POST /auth/token` (App) – `POST /auth/login` (Web). Nach Erfolg → Übersicht. In der App zusätzlich optional Face-ID-Sperre.
 
-### 3.2 Übersicht  (`10-chef-uebersicht.png`, `40-ma-uebersicht.png`, mobil `51-mobil-uebersicht.png`)
+### 3.2 Übersicht  (`10-chef-uebersicht.png`, `40-ma-uebersicht.png`, mobil `ios/10-chef-uebersicht.png`)
 ![Übersicht Chef](screenshots/10-chef-uebersicht.png)
 - **Begrüßung** („Guten Morgen/Tag/Abend, Eva!“) mit „Heute 8:15 h erfasst · diese Woche 16:15 von 32 h“ und Button **Zeit erfassen**.
 - **Vier Kacheln:** *Heute* (Stunden), *Diese Woche · Soll* (Stunden + Fortschrittsbalken), *Überstundenkonto* (rot bei Minus, grün bei Plus), *Resturlaub <Jahr>* (Tage).
@@ -60,8 +61,8 @@ Zweigeteilt: links dunkelroter Willkommensbereich mit Logo und drei Vorteilen, r
 ![Übersicht Mitarbeiter](screenshots/40-ma-uebersicht.png)
 **API:** `GET /time/entries` (Woche/Tag), `GET /reports/overtime`, `GET /absences/balance`, `GET /absences/team`, `GET /absences?year=`, `GET /compliance`, `GET /holidays`, Chef: `GET /absences?all=true&status=pending`, `GET /absences/sick-notes`.
 
-### 3.3 Zeiterfassung  (`11-chef-zeiterfassung-woche.png`, `11b-zeiterfassung-liste.png`, `42-ma-zeiterfassung.png`, mobil `53-mobil-zeiterfassung.png`)
-![Zeiterfassung](screenshots/11-chef-zeiterfassung-woche.png)
+### 3.3 Zeiterfassung  (`12-zeiterfassung.png`, `12c-zeiterfassung-liste.png`, `42-ma-zeiterfassung.png`, mobil `ios/12-zeiterfassung.png`)
+![Zeiterfassung](screenshots/12-zeiterfassung.png)
 Kern der App. **Wochenkalender** (Montag–Sonntag, 30-Minuten-Raster, Einrasten auf 15 Minuten, Startposition 07:30) mit Ansichten **Woche | Tag | Liste**.
 - **Werkzeugleiste:** *Heute*, Datumswähler, Pfeile, Titel „November 2026 / KW 48“, **Σ-Summe** der Woche (rote Pille), (Chef) Auswahl **Mitarbeiter**, Ansichtswahl, Button **Erfassen**.
 - **Tageskopf:** Wochentag, Datum (heute rot hinterlegt) und die **Tagessumme** („8:00 h“ oder „–“).
@@ -73,7 +74,7 @@ Kern der App. **Wochenkalender** (Montag–Sonntag, 30-Minuten-Raster, Einrasten
 **API:** `GET /time/entries?from&to[&userId]`, `POST /time/entries`, `PATCH /time/entries/{id}`, `DELETE /time/entries/{id}`, `GET /settings` (Sperre), `GET /holidays`, `GET /projects`, `GET /absences/team` (Hintergrund-Markierungen Feiertag/Abwesenheit).
 
 #### Dialog „Zeit erfassen / Eintrag bearbeiten“  (`12-…`, `13-…`, `12b-…`)
-![Dialog mit Fehler](screenshots/12-zeit-dialog-fehler-ohne-pause.png)
+![Dialog mit Fehler](screenshots/13b-zeit-dialog-ohne-pause.png)
 Oben ein **dunkelroter Bereich** mit den Zeitfeldern, darunter weiße Felder:
 - **Datum**, **Dauer** (H:MM, rechnet das Ende aus – oder umgekehrt), **Beginn**, **Ende** (24-h).
 - **Pause (ab 6 Std. Pflicht):** Zeilen „um [Uhrzeit] für [n] Min.“, Button **+ Weitere Pause** (bis 5), X zum Entfernen.
@@ -81,11 +82,11 @@ Oben ein **dunkelroter Bereich** mit den Zeitfeldern, darunter weiße Felder:
 - **Projekt (optional)** (Standard „Kein Projekt“; archivierte nicht auswählbar), **Beschreibung** (0/1000).
 - Beim Bearbeiten: Block „Erstellt von … am …“, „Zuletzt geändert von … am …“.
 - Fußzeile: **Löschen** (nur Bearbeiten, mit Rückfrage), Haken **Weitere erstellen** (nur Neu), **Abbrechen**, **Speichern**.
-![Zwei Pausen](screenshots/13-zeit-dialog-zwei-pausen-hinweis.png)
+![Zwei Pausen](screenshots/13c-zeit-dialog-bearbeiten.png)
 Nach dem Speichern zeigt ein Toast ggf. „Hinweis: Pause zu kurz: 20 statt mindestens 30 Minuten …“ (aus `warnings`).
 
-### 3.4 Abwesenheiten  (`14-chef-abwesenheiten.png`, `15-abwesenheiten-krank-gewaehlt.png`, `41-ma-abwesenheiten.png`, mobil `54-mobil-abwesenheiten.png`)
-![Abwesenheiten](screenshots/14-chef-abwesenheiten.png)
+### 3.4 Abwesenheiten  (`14-abwesenheiten.png`, `15-abwesenheit-krank.png`, `41-ma-abwesenheiten.png`, mobil `ios/14-abwesenheiten.png`)
+![Abwesenheiten](screenshots/14-abwesenheiten.png)
 - **Urlaubskonto <Jahr>:** große Zahl „30 von 30 Tagen verbleibend“, Balken (genommen dunkelrot, beantragt hellrot), Legende; Jahres-Pfeile; (Chef) Auswahl der Person. Hinweis, wenn kein Anspruch hinterlegt ist.
 - **Neue Abwesenheit** (Chef: oben rechts **„Eintragen für“** – Nachträge für andere, auch rückwirkend):
   - **Art:** drei große Chips **Urlaub | Krank | Sonstiges**.
@@ -95,7 +96,7 @@ Nach dem Speichern zeigt ein Toast ggf. „Hinweis: Pause zu kurz: 20 statt mind
   - **Button:** „Urlaub beantragen“ / „Krankmeldung eintragen“ / „Beantragen“ / „Eintragen“.
 - **Meine Abwesenheiten <Jahr>:** Zeilen mit Symbol, Art, Zeitraum, Notiz, Tage (große Zahl), **Status-Badge** (siehe 5.3) und Aktionen: Chef: **Stornieren** (bei Krank „Krankmeldung zurücknehmen“), **AU bestätigen** / „Bestätigung zurücknehmen“. Mitarbeiter haben **keine** Storno-Schaltfläche.
 - Nach Krankmeldung während Urlaub erscheint ein Toast, wie der Urlaub angepasst wurde.
-![Krank gewählt](screenshots/15-abwesenheiten-krank-gewaehlt.png)
+![Krank gewählt](screenshots/15-abwesenheit-krank.png)
 **API:** `GET /absences/balance`, `GET /absences?year=`, `GET /absences/preview` (live bei jeder Änderung von Von/Bis/halb), `GET /holidays`, `GET /absences?year=&userId=` (grüne Markierung), `POST /absences`, Chef: `POST /absences/{id}/cancel`, `POST /absences/{id}/sick-note`, `GET /users`, `GET /settings` (`sickNoteAfterDays`).
 
 ### 3.5 Anträge (Chef)  (`16-antraege.png`)
@@ -104,7 +105,7 @@ Karten in dieser Reihenfolge: **AU ausstehend (n)** (je Person: Zeitraum, Kalend
 **API:** `GET /absences?all=true&status=pending|approved|rejected`, `GET /absences/sick-notes`, `POST /absences/{id}/decision`, `POST /absences/{id}/cancel`, `POST /absences/{id}/sick-note`, `GET /absences/balance?userId=`.
 
 ### 3.6 Team und Mitarbeiterseite (Chef)  (`17-…` bis `21-…`)
-![Team](screenshots/17-team-uebersicht.png)
+![Team](screenshots/17-team.png)
 **Team:** Karten-Raster (Avatar mit Initialen, Name, Sollzeit, Rolle, Überstunden, Resturlaub, Status „in Ordnung / AU ausstehend / n Zeithinweise“). Tippen öffnet die Mitarbeiterseite. **API:** `GET /overview/team`, `GET /users`.
 
 ![Mitarbeiterseite](screenshots/18-mitarbeiter-ueberblick.png)
@@ -120,11 +121,11 @@ Karten in dieser Reihenfolge: **AU ausstehend (n)** (je Person: Zeitraum, Kalend
 Vier Kennzahlen (Zeitverstöße 90 Tage, Mitarbeiter mit Auffälligkeiten, AU ausstehend, Mitarbeiter im Minus) · Tabelle **Mitarbeiter im Überblick** (Überstundenkonto, Monatssalden der letzten 6 Monate als farbige Chips, Resturlaub zum Jahresende, Hinweis-Badges; Name verlinkt zur Mitarbeiterseite) · Liste **Zeiteinträge prüfen – Arbeitszeitgesetz** mit Zeitraumwahl (30 Tage / 90 Tage / 12 Monate). **API:** `GET /overview/team`, `GET /compliance`.
 
 ### 3.9 Mitarbeiter-Stammdaten und Einstellungen (Chef)
-- **Mitarbeiter anlegen und bearbeiten** (unter *Team*: Schaltfläche *Neuer Mitarbeiter*; bestehende Mitarbeiter im Reiter *Stammdaten* ihrer persönlichen Seite, *Archivieren* (aus allen Listen ausgeblendet, nicht anmeldbar, Daten bleiben; Liste über den Button *Archivierte* in der Team-Übersicht, dort *Wiederherstellen*), *Inaktiv* (nur Anmeldung gesperrt, sonst unverändert sichtbar) und am Ende *Mitarbeiter löschen* mit Rückfrage – endgültig inkl. Zeiten und Abwesenheiten; sich selbst kann man nicht löschen; `24-admin-mitarbeiter.png`, `25-admin-mitarbeiter-bearbeiten.png`): Liste (Avatar, Name, E-Mail, Rolle, „inaktiv“, Bundesland, Sollzeit, **Bearbeiten**), **Neuer Mitarbeiter**. Das **Formular** speichert **alles auf einmal** (Stammdaten, Sollzeit-Verlauf, Urlaubsansprüche) mit einer Speicherleiste („Ungespeicherte Änderungen“ – *Verwerfen* / *Speichern*): Name, E-Mail, Rolle, **Bundesland** (erste Option „Wie die Firma (…)“), Eintrittsdatum, Anfangssaldo Überstunden, Passwort (min. 10), **Sollzeit** je Gültigkeitsdatum als „pro Woche“ oder „pro Monat“ (mehrere Zeilen = Verlauf) **mit Arbeitstagen Mo–So** (Chips; Standard Mo–Fr; mindestens ein Tag), **Urlaubstage je Jahr** inkl. Übertrag (neue Jahre entstehen automatisch: gleicher Anspruch, Resturlaub des Vorjahres wird übernommen, Kennzeichnung „automatisch“; nur bei Abweichung ändern), „Aktiv“-Schalter (nicht bei sich selbst). **API:** `GET/POST/PATCH /users`, `GET /users/{id}/schedules`, `GET /users/{id}/entitlements`, `GET /states`.
-- **Projekte** (`26-admin-projekte.png`): Liste mit Umbenennen, Archivieren (Schalter), **Löschen** (Rückfrage: „n Zeiten bleiben erhalten als ‚Name (gelöscht)‘“), neues Projekt; ein Speichern für alle Änderungen. **API:** `GET/POST /projects`, `PUT /projects`, `DELETE /projects/{id}`.
-- **Feiertage** (`27-admin-feiertage.png`): Bundesland + Jahr wählen → gesetzliche Feiertage; **betriebliche freie Tage** hinzufügen/löschen – wahlweise **ganzer Tag** oder **halber Tag** (z. B. 24.12. und 31.12.: nur 50 % des üblichen Solls, Urlaub zählt dort 0,5 Tage); Knopf „24.12. und 31.12. als halbe Tage eintragen“. **API:** `GET /holidays`, `POST/DELETE /holidays/company`, `GET /states`.
-- **Allgemein & Sperren** (`28-admin-allgemein-sperren.png`): Firmenname, **Bundesland der Firma** (Standard für alle), **Zeiträume sperren** (Rückwirkungsgrenze „höchstens n Tage“, fest gesperrt bis Datum, „Chef darf trotzdem bearbeiten“), **Krankmeldung** (AU ab n Kalendertagen). Ein Speichern. **API:** `GET/PUT /settings`.
-- **Office 365** (`29-admin-office365.png`): Schalter, Tenant-ID, Client-ID, Client-Secret, Postfach, Buttons **Verbindung testen** und **Jetzt abgleichen**, Schritt-für-Schritt-Anleitung. **API:** `GET/PUT /integrations/m365`, `POST …/test`, `POST …/sync`.
+- **Mitarbeiter anlegen und bearbeiten** (unter *Team*: Schaltfläche *Neuer Mitarbeiter*; bestehende Mitarbeiter im Reiter *Stammdaten* ihrer persönlichen Seite, *Archivieren* (aus allen Listen ausgeblendet, nicht anmeldbar, Daten bleiben; Liste über den Button *Archivierte* in der Team-Übersicht, dort *Wiederherstellen*), *Inaktiv* (nur Anmeldung gesperrt, sonst unverändert sichtbar) und am Ende *Mitarbeiter löschen* mit Rückfrage – endgültig inkl. Zeiten und Abwesenheiten; sich selbst kann man nicht löschen; `17-team.png`, `21b-mitarbeiter-stammdaten.png`): Liste (Avatar, Name, E-Mail, Rolle, „inaktiv“, Bundesland, Sollzeit, **Bearbeiten**), **Neuer Mitarbeiter**. Das **Formular** speichert **alles auf einmal** (Stammdaten, Sollzeit-Verlauf, Urlaubsansprüche) mit einer Speicherleiste („Ungespeicherte Änderungen“ – *Verwerfen* / *Speichern*): Name, E-Mail, Rolle, **Bundesland** (erste Option „Wie die Firma (…)“), Eintrittsdatum, Anfangssaldo Überstunden, Passwort (min. 10), **Sollzeit** je Gültigkeitsdatum als „pro Woche“ oder „pro Monat“ (mehrere Zeilen = Verlauf) **mit Arbeitstagen Mo–So** (Chips; Standard Mo–Fr; mindestens ein Tag), **Urlaubstage je Jahr** inkl. Übertrag (neue Jahre entstehen automatisch: gleicher Anspruch, Resturlaub des Vorjahres wird übernommen, Kennzeichnung „automatisch“; nur bei Abweichung ändern), „Aktiv“-Schalter (nicht bei sich selbst). **API:** `GET/POST/PATCH /users`, `GET /users/{id}/schedules`, `GET /users/{id}/entitlements`, `GET /states`.
+- **Projekte** (`29-einstellungen-projekte.png`): Liste mit Umbenennen, Archivieren (Schalter), **Löschen** (Rückfrage: „n Zeiten bleiben erhalten als ‚Name (gelöscht)‘“), neues Projekt; ein Speichern für alle Änderungen. **API:** `GET/POST /projects`, `PUT /projects`, `DELETE /projects/{id}`.
+- **Feiertage** (`28-einstellungen-feiertage.png`): Bundesland + Jahr wählen → gesetzliche Feiertage; **betriebliche freie Tage** hinzufügen/löschen – wahlweise **ganzer Tag** oder **halber Tag** (z. B. 24.12. und 31.12.: nur 50 % des üblichen Solls, Urlaub zählt dort 0,5 Tage); Knopf „24.12. und 31.12. als halbe Tage eintragen“. **API:** `GET /holidays`, `POST/DELETE /holidays/company`, `GET /states`.
+- **Allgemein & Sperren** (`24-einstellungen-allgemein.png`): Firmenname, **Bundesland der Firma** (Standard für alle), **Zeiträume sperren** (Rückwirkungsgrenze „höchstens n Tage“, fest gesperrt bis Datum, „Chef darf trotzdem bearbeiten“), **Krankmeldung** (AU ab n Kalendertagen). Ein Speichern. **API:** `GET/PUT /settings`.
+- **Office 365** (`26-einstellungen-office365.png`): Schalter, Tenant-ID, Client-ID, Client-Secret, Postfach, Buttons **Verbindung testen** und **Jetzt abgleichen**, Schritt-für-Schritt-Anleitung. **API:** `GET/PUT /integrations/m365`, `POST …/test`, `POST …/sync`.
 
 ### 3.10 Mein Konto  (`30-konto.png`)
 ![Konto](screenshots/30-konto.png)
@@ -134,7 +135,7 @@ Passwort ändern (aktuelles + neues, min. 10 Zeichen). Die Hell/Dunkel-Wahl lieg
 Öffentlich erreichbar (ohne Anmeldung). Kurze Texte, die App sollte sie als Webansicht/Link bereitstellen (`https://beta.steuer-pause.de/impressum` bzw. `/datenschutz`).
 
 ### 3.12 Dunkelmodus und Mobil
-![Dunkel](screenshots/31-dunkelmodus-uebersicht.png) ![Mobil](screenshots/52-mobil-menue.png)
+![Dunkel](screenshots/31-dunkelmodus-uebersicht.png) ![Mobil](screenshots/ios/11-menue.png)
 Die Darstellung (*hell / dunkel / automatisch*) wird **pro Benutzer in der Datenbank** gespeichert (`user.theme`) und gilt auf allen Geräten. Mobil gilt: einspaltig, Kacheln untereinander, Teamkalender horizontal scrollbar, Hamburger-Menü.
 
 ## 4. Fachliche Regeln

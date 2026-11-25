@@ -4534,3 +4534,10 @@ paths:
         - {name: cardId, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
         '200': {description: OK}
+  /app-info:
+    get:
+      summary: Server-Erkennung für die App (öffentlich)
+      security: []
+      responses:
+        '200':
+          description: '{ app: steuer-pause, apiVersion: 1, serverVersion, companyName }'
