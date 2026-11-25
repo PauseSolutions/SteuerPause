@@ -1353,7 +1353,11 @@ paths:
 
 
         Zusätzlich `halfDays`: betrieblich halbe freie Tage (z. B. 24.12./31.12.) im Zeitraum – sie zählen
-        0,5 Tage.'
+        0,5 Tage.
+
+
+        Neu: Query `type` (`vacation` | `sick` | `other`, Standard `vacation`): Urlaub zählt auf die Urlaubs-Wochentage
+        der Person, Krank/Sonstiges auf die Arbeitstage.'
       tags:
       - Abwesenheiten
       operationId: GET__absences_preview
@@ -2470,7 +2474,12 @@ paths:
 
         Zusätzliche Felder: `employmentEnd` (Vertragsende `JJJJ-MM-TT` oder `null`), `workdays` (Arbeitstage
         als Ziffern 1–7; **`""` = arbeitet nie**, z. B. Freelancer: kein Soll, kein Überstundenkonto,
-        kein Urlaub), `archived`.'
+        kein Urlaub), `archived`.
+
+
+        `vacationWeekdays`: Wochentage (Ziffern 1–7), auf die Urlaub gerechnet wird, wenn sie von `workdays`
+        abweichen (z. B. `12345` bei Arbeitstagen `24`); `null` = wie die Arbeitstage. Jeder Urlaubstag
+        zählt 1 Tag und mindert das Soll um Wochenstunden ÷ Anzahl der Urlaubs-Wochentage.'
       tags:
       - Benutzer, Sollzeit & Urlaubsanspruch
       operationId: POST__users
@@ -2926,7 +2935,10 @@ paths:
         meist PATCH /users/{id} genutzt).
 
 
-        Zugriff: Chef'
+        Zugriff: Chef
+
+
+        Zusätzlich `vacationWeekdays` (siehe `POST /users`).'
       tags:
       - Benutzer, Sollzeit & Urlaubsanspruch
       operationId: PUT__users__id__schedules__validFrom

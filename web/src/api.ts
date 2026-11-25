@@ -85,4 +85,11 @@ export function workdaysOn(entry: UserWorkdays | undefined, date: string): Set<n
   for (const s of entry.schedule) if (s.validFrom <= date) hit = s;
   return parseWorkdays(hit.workdays);
 }
+/** Wochentage, auf die bei einer Person an einem Datum Urlaub gerechnet wird (Standard: die Arbeitstage) */
+export function vacationWeekdaysOn(entry: UserWorkdays | undefined, date: string): Set<number> {
+  if (!entry?.schedule.length) return parseWorkdays(DEFAULT_WORKDAYS);
+  let hit = entry.schedule[0]!;
+  for (const s of entry.schedule) if (s.validFrom <= date) hit = s;
+  return parseWorkdays(hit.vacationWeekdays ?? hit.workdays);
+}
 export const isoWeekday = (d: Date) => d.getDay() || 7;

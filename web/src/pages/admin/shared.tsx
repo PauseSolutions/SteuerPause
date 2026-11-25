@@ -16,10 +16,10 @@ export function StateSelect({ name, defaultValue, value, onChange, inheritLabel,
 }
 
 /** Arbeitstage wählen (Mo–So). Sind alle Tage abgewählt, arbeitet die Person nie (Freelancer): überall „nicht verfügbar“ */
-export function WorkdayChips({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+export function WorkdayChips({ value, onChange, label = 'Arbeitstage' }: { value: string; onChange: (v: string) => void; label?: string }) {
   const on = parseWorkdays(value);
   return (
-    <div className="wd-chips" role="group" aria-label="Arbeitstage">
+    <div className="wd-chips" role="group" aria-label={label}>
       {WEEKDAY_SHORT.map((n, i) => {
         const d = i + 1;
         return (

@@ -127,6 +127,13 @@
       "when": 1795555651626,
       "tag": "0017_team_hidden",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1795622216839,
+      "tag": "0018_vacation_weekdays",
+      "breakpoints": true
     }
   ]
 }

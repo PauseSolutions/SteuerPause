@@ -976,7 +976,7 @@ describe('Teilzeit: individuelle Arbeitstage (z. B. nur Di–Fr)', () => {
     const ma = (await login('emp@t.de')).headers;
     const wd = (await app.inject({ url: '/api/users/workdays', headers: ma })).json();
     const mine = wd.find((x: { userId: string }) => x.userId === u.id);
-    expect(mine.schedule[0]).toEqual({ validFrom: '2026-02-02', workdays: '2345' });
+    expect(mine.schedule[0]).toEqual({ validFrom: '2026-02-02', workdays: '2345', vacationWeekdays: null });
     expect(JSON.stringify(wd)).not.toMatch(/weeklyHours|monthlyHours/); // nur Wochentage, keine Stunden
     expect((await app.inject({ url: '/api/users/workdays' })).statusCode).toBe(401);
   });
@@ -1335,5 +1335,36 @@ describe('Vertragsende (Kündigung/Austritt)', () => {
     // Vertragsende wieder entfernen = unbefristet
     await app.inject({ method: 'PATCH', url: `/api/users/${u.id}`, headers: chef, payload: { employmentEnd: null } });
     expect((await ot('2025-12-31')).months.at(-1).month).toBe('2025-12');
+  });
+});
+
+describe('Urlaubs-Wochentage getrennt von den Arbeitstagen', () => {
+  it('arbeitet nur Di/Do, Urlaub auf 5-Tage-Woche: jeder Urlaubstag zählt 1 und mindert das Soll um Wochenzeit ÷ 5', async () => {
+    const chef = (await login('admin@t.de')).headers;
+    const u = (await app.inject({ method: 'POST', url: '/api/users', headers: chef, payload: { email: 'walter2@t.de', name: 'Walter Zwei', role: 'ma', state: 'NW', employmentStart: '2026-11-02', weeklyHours: 16, workdays: '24', vacationWeekdays: '12345', password: 'passwort-12345', vacationDays: 30 } })).json();
+    expect(u).toMatchObject({ workdays: '24', vacationWeekdays: '12345', weeklyHours: 16 });
+    await app.inject({ method: 'PUT', url: `/api/users/${u.id}/entitlements/2026`, headers: chef, payload: { days: 30 } });
+    const target = async () => (await app.inject({ url: `/api/reports/overtime?userId=${u.id}&through=2026-11-13`, headers: chef })).json().months.at(-1).targetHours;
+    expect(await target()).toBe(32); // Di + Do an 2 Wochen = 4 Tage × 8 Std.
+
+    // Urlaub auf einem Montag (kein Arbeitstag): zählt 1 Tag, Soll sinkt um 16 ÷ 5 = 3,2 Std.
+    const mon = await app.inject({ method: 'POST', url: '/api/absences', headers: chef, payload: { userId: u.id, type: 'vacation', startDate: '2026-11-09', endDate: '2026-11-09' } });
+    expect(mon.json().days).toBe(1);
+    expect(await target()).toBe(28.8);
+
+    // Urlaub auf einem Dienstag (Arbeitstag): ebenfalls 1 Tag und −3,2 Std.
+    const tue = await app.inject({ method: 'POST', url: '/api/absences', headers: chef, payload: { userId: u.id, type: 'vacation', startDate: '2026-11-10', endDate: '2026-11-10' } });
+    expect(tue.json().days).toBe(1);
+    expect(await target()).toBe(25.6);
+
+    // Vorschau: ganze Woche Mo–Fr = 5 Urlaubstage; Krank dagegen nur auf den Arbeitstagen (2)
+    const prev = async (type: string) => (await app.inject({ url: `/api/absences/preview?from=2026-11-16&to=2026-11-20&halfDay=false&userId=${u.id}&type=${type}`, headers: chef })).json();
+    expect((await prev('vacation')).days).toBe(5);
+    expect((await prev('sick')).days).toBe(2);
+    expect((await app.inject({ url: `/api/absences/balance?year=2026&userId=${u.id}`, headers: chef })).json().taken).toBe(2);
+
+    // Ohne eigene Urlaubs-Wochentage zählt Urlaub wie bisher auf den Arbeitstagen
+    await app.inject({ method: 'PATCH', url: `/api/users/${u.id}`, headers: chef, payload: { schedules: [{ validFrom: '2026-11-02', weeklyHours: 16, workdays: '24', vacationWeekdays: null }] } });
+    expect((await prev('vacation')).days).toBe(2);
   });
 });

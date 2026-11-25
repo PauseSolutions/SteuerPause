@@ -6,6 +6,8 @@ export interface Schedule {
   monthlyHours?: number | null;
   /** Arbeitstage als ISO-Wochentage (1 = Mo … 7 = So), Standard Mo–Fr */
   workdays?: string | null;
+  /** Urlaub wird auf diese Wochentage gerechnet; null/nicht gesetzt = wie `workdays` */
+  vacationWeekdays?: string | null;
 }
 
 /** Der am Datum gültige Sollzeit-Eintrag; vor dem ersten Eintrag gilt der erste */
@@ -46,6 +48,18 @@ export function workdayLookup(list: Schedule[]): (date: string) => Set<number> {
   const cache = new Map<string, Set<number>>();
   return (date) => {
     const w = scheduleOn(list, date)?.workdays ?? DEFAULT_WORKDAYS;
+    let set = cache.get(w);
+    if (!set) cache.set(w, (set = parseWorkdays(w)));
+    return set;
+  };
+}
+
+/** Wochentage, auf die Urlaub gerechnet wird – nach dem am Datum gültigen Sollzeit-Eintrag (Standard: die Arbeitstage) */
+export function vacationLookup(list: Schedule[]): (date: string) => Set<number> {
+  const cache = new Map<string, Set<number>>();
+  return (date) => {
+    const sch = scheduleOn(list, date);
+    const w = sch?.vacationWeekdays ?? sch?.workdays ?? DEFAULT_WORKDAYS;
     let set = cache.get(w);
     if (!set) cache.set(w, (set = parseWorkdays(w)));
     return set;

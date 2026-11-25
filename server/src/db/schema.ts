@@ -82,6 +82,8 @@ export const workSchedules = pgTable(
     monthlyHours: doublePrecision('monthly_hours'),
     /** Arbeitstage als ISO-Wochentage 1 (Mo) … 7 (So), z. B. '2345' = Di–Fr (Teilzeit) */
     workdays: text('workdays').notNull().default('12345'),
+  /** Wochentage, auf die der URLAUB gerechnet wird (z. B. '12345' = 5-Tage-Woche, obwohl die Person nur 2 Tage arbeitet); null = wie die Arbeitstage */
+  vacationWeekdays: text('vacation_weekdays'),
   },
   (t) => [
     primaryKey({ columns: [t.userId, t.validFrom] }),

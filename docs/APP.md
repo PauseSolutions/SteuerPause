@@ -267,6 +267,13 @@ Marke **Steuer-Pause**, Logo als Vektor (Wortmarke „STEUER PAUSE“ + rotes Ze
 
 **Ansicht des Teamkalenders anpassen:** Jede Person kann auf der Übersicht über „Ansicht anpassen“ die Zeilen anordnen (ziehen oder Pfeile) und Kollegen per Häkchen ab- bzw. anwählen. Nach „Fertig“ sehen nur noch die gewählten Kollegen im Kalender (und in den Zahlen „x von y da“); „n ausgeblendet“ weist darauf hin. Beides wird pro Person in der Datenbank gespeichert; „Zurücksetzen“ zeigt wieder alle, alphabetisch.
 
+## Arbeitstage und Urlaubs-Wochentage (zwei Einstellungen)
+
+Pro Sollzeit-Zeitraum gibt es zwei getrennte Wochentag-Einstellungen:
+- **Arbeitstage:** Wann die Person tatsächlich da ist: Planung (Teamkalender), Soll und Überstunden.
+- **Urlaub zählt auf** (Standard „die Arbeitstage“): Auf welche Wochentage Urlaub gerechnet wird. Beispiel: Walter arbeitet nur Di und Do, sein Jahresurlaub gilt aber für eine 5-Tage-Woche. Dann steht bei *Arbeitstage* „Di, Do“ und bei *Urlaub zählt auf* „Mo–Fr“. Jeder Urlaubstag (auch auf Mo, Mi, Fr) zählt **1 Tag** vom Jahresurlaub und mindert das Soll um **Wochenstunden ÷ Anzahl der Urlaubstage** (16 Std. ÷ 5 = 3,2 Std.); bei Monatskontingent entsprechend Monatsstunden ÷ Urlaubs-Wochentage des Monats. Krank und Sonstiges zählen weiter nur auf den Arbeitstagen.
+- Im Antragsformular sind die Urlaubs-Wochentage ausgegraut, wenn nicht Urlaub gewählt ist; die Vorschau nutzt die passende Einstellung (`GET /absences/preview?type=`).
+
 ## Vertragsende (Kündigung/Austritt)
 
 In den Stammdaten (Team → Mitarbeiter → Reiter *Stammdaten*) gibt es das Feld **Vertragsende** (leer = unbefristet). Wirkung:

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { DayPicker } from 'react-day-picker';
 import { useSearchParams } from 'react-router';
 import { de } from 'react-day-picker/locale';
-import { absenceBadge, api, WEEKDAY_LONG, workdaysOn, type UserWorkdays, dateDE, dateTimeDE, localISODate, typeLabel, type Absence, type AbsenceType, type Balance, type Holiday, type Me, type Settings, type User } from '../api';
+import { absenceBadge, api, WEEKDAY_LONG, workdaysOn, vacationWeekdaysOn, type UserWorkdays, dateDE, dateTimeDE, localISODate, typeLabel, type Absence, type AbsenceType, type Balance, type Holiday, type Me, type Settings, type User } from '../api';
 import { Card, DateField, ErrorMsg, isoToDE, post, useApiMutation, useToast } from '../ui';
 
 const typeIcon = { vacation: Palmtree, sick: Thermometer, other: CalendarOff } as const;
@@ -26,7 +26,7 @@ export function AbsencesPage({ me }: { me: Me }) {
   // Teilzeit: freie Wochentage (Mo–Fr, an denen die Person laut Sollzeit nicht arbeitet)
   const wdQ = useQuery({ queryKey: ['workdays'], queryFn: () => api<UserWorkdays[]>('/users/workdays'), staleTime: 60_000 });
   const wdEntry = (wdQ.data ?? []).find((w) => w.userId === forUser);
-  const offDow = [1, 2, 3, 4, 5].filter((d) => !workdaysOn(wdEntry, from || localISODate(new Date())).has(d));
+  const offDow = [1, 2, 3, 4, 5].filter((d) => !(type === 'vacation' ? vacationWeekdaysOn : workdaysOn)(wdEntry, from || localISODate(new Date())).has(d)); // Urlaub: Urlaubs-Wochentage, sonst Arbeitstage
 
   const users = useQuery({ queryKey: ['users'], queryFn: () => api<Pick<User, 'id' | 'name' | 'archived' | 'effectiveState'>[]>('/users') });
   const settings = useQuery({ queryKey: ['settings'], queryFn: () => api<Settings>('/settings') });
@@ -39,8 +39,8 @@ export function AbsencesPage({ me }: { me: Me }) {
   const balanceReq = useQuery({ queryKey: ['balance', reqYear, forUser], queryFn: () => api<Balance>(`/absences/balance?year=${reqYear}${own ? '' : `&userId=${forUser}`}`) });
   const mine = useQuery({ queryKey: ['absences', 'mine', year, forUser], queryFn: () => api<Absence[]>(`/absences?year=${year}${own ? '' : `&userId=${forUser}`}`) });
   const preview = useQuery({
-    queryKey: ['preview', from, to, half, forUser],
-    queryFn: () => api<{ days: number; calendarDays: number; overlapDays: number; workdays: string; workdaysLabel: string; holidays: { date: string; name: string }[]; halfDays?: { date: string; name: string }[] }>(`/absences/preview?from=${from}&to=${to}&halfDay=${half}${own ? '' : `&userId=${forUser}`}`),
+    queryKey: ['preview', from, to, half, forUser, type],
+    queryFn: () => api<{ days: number; calendarDays: number; overlapDays: number; workdays: string; workdaysLabel: string; holidays: { date: string; name: string }[]; halfDays?: { date: string; name: string }[] }>(`/absences/preview?from=${from}&to=${to}&halfDay=${half}&type=${type}${own ? '' : `&userId=${forUser}`}`),
     enabled: !!from && !!to && to >= from,
   });
 

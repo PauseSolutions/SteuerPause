@@ -21,13 +21,13 @@ export const meSchema = z.object({ id: z.string(), name: z.string(), email: z.st
 export const userSchema = z.object({
   id: z.string(), name: z.string(), email: z.string(), role: roleSchema, theme: themeSchema.optional(),
   state: z.string().nullable(), effectiveState: z.string(), employmentStart: z.string(), employmentEnd: z.string().nullable().optional(), openingOvertimeHours: z.number(),
-  weeklyHours: z.number().nullable(), monthlyHours: z.number().nullable(), workdays: z.string(), workdaysLabel: z.string(), active: z.boolean(), archived: z.boolean().optional(),
+  weeklyHours: z.number().nullable(), monthlyHours: z.number().nullable(), workdays: z.string(), workdaysLabel: z.string(), vacationWeekdays: z.string().nullable().optional(), vacationWeekdaysLabel: z.string().nullable().optional(), active: z.boolean(), archived: z.boolean().optional(),
 });
 
 export const entitlementSchema = z.object({ userId: z.string(), year: z.number(), days: z.number(), carryover: z.number(), auto: z.boolean().optional(), proratedDays: z.number().optional() });
-export const scheduleSchema = z.object({ userId: z.string(), validFrom: z.string(), weeklyHours: z.number().nullable(), monthlyHours: z.number().nullable(), workdays: z.string() });
+export const scheduleSchema = z.object({ userId: z.string(), validFrom: z.string(), weeklyHours: z.number().nullable(), monthlyHours: z.number().nullable(), workdays: z.string(), vacationWeekdays: z.string().nullable().optional() });
 /** Arbeitstage je Person über die Zeit (nur Wochentage) */
-export const userWorkdaysSchema = z.object({ userId: z.string(), schedule: z.array(z.object({ validFrom: z.string(), workdays: z.string() })) });
+export const userWorkdaysSchema = z.object({ userId: z.string(), schedule: z.array(z.object({ validFrom: z.string(), workdays: z.string(), vacationWeekdays: z.string().nullable().optional() })) });
 
 export const settingsSchema = z.object({
   lockedUntil: z.string().nullable(), pastDaysLimit: z.number().nullable(), chefBypassLock: z.boolean(), sickNoteAfterDays: z.number().nullable(),

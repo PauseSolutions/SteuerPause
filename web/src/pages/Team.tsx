@@ -187,13 +187,14 @@ export function EmployeePage({ me }: { me: Me }) {
               <dt>Anfangssaldo</dt><dd>{signed(user.openingOvertimeHours)} h</dd>
               <dt>Aktuelle Sollzeit</dt><dd>{hoursLabel(user)}</dd>
               <dt>Arbeitstage</dt><dd>{workdaysLabel(user.workdays)}{isPartTime(user.workdays) ? ' (Teilzeit)' : ''}</dd>
+              {user.vacationWeekdays && <><dt>Urlaub zählt auf</dt><dd>{workdaysLabel(user.vacationWeekdays)}</dd></>}
             </dl>
             {!!schedules.data?.length && (
               <>
                 <h3 className="sub">Sollzeit-Verlauf</h3>
                 <ul className="list">
                   {[...schedules.data].reverse().map((s) => (
-                    <li key={s.validFrom}><span>ab {dateDE(s.validFrom)}</span><span className="spacer" /><span className="muted small">{workdaysLabel(s.workdays)}</span><strong>{hoursLabel(s)}</strong></li>
+                    <li key={s.validFrom}><span>ab {dateDE(s.validFrom)}</span><span className="spacer" /><span className="muted small">{workdaysLabel(s.workdays)}{s.vacationWeekdays ? ` · Urlaub auf ${workdaysLabel(s.vacationWeekdays)}` : ''}</span><strong>{hoursLabel(s)}</strong></li>
                   ))}
                 </ul>
               </>

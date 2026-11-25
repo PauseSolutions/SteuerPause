@@ -171,3 +171,17 @@ test('Übersicht: Kollegen im Teamkalender abwählen, nach „Fertig“ nur noch
   await page.getByRole('button', { name: 'Fertig' }).click();
   await expect(rowOf('Hanna Hidden')).toBeVisible();
 });
+
+test('Stammdaten: Urlaub kann auf andere Wochentage gerechnet werden als gearbeitet wird', async ({ page }) => {
+  await login(page, ADMIN.email, ADMIN.password);
+  const u = await createUser(page.request, 'Walter Zweitage', { weeklyHours: 16, workdays: '24' });
+  await page.goto(`/team/${u.id}`);
+  await page.getByRole('tab', { name: 'Stammdaten' }).click();
+  await page.getByLabel('Urlaub zählt auf', { exact: true }).selectOption('custom');
+  const vac = page.getByRole('group', { name: 'Urlaubs-Wochentage' });
+  await expect(vac.getByRole('button', { name: 'Mo' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText(/Wochenstunden ÷ 5 \(= 3,2 Std\.\)/)).toBeVisible();
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByRole('tab', { name: 'Überblick' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText('Urlaub zählt auf')).toBeVisible();
+});

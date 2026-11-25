@@ -4,11 +4,11 @@ import type { Db } from '../db/index.js';
 import { timeEntries, users, workSchedules } from '../db/schema.js';
 import { hoursBetween, localDate, startOfLocalDay } from './dates.js';
 import { addDays, fmt, parseDate, workingDays } from './holidays.js';
-import { workdayLookup } from './schedule.js';
+import { vacationLookup, workdayLookup } from './schedule.js';
 import { effectiveState, getSettings } from './settings.js';
 import { HttpError } from './http.js';
 import { scheduleOn } from './schedule.js';
-import { absenceDayMap, companyHalfDays, companyOffDays } from './services.js';
+import { absenceDayMaps, companyHalfDays, companyOffDays } from './services.js';
 
 export const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -48,7 +48,8 @@ export async function computeOvertime(db: Db, userId: string, throughRequested: 
   const state = effectiveState(u.state, await getSettings(db));
   const wd = workdayLookup(schedules); // Teilzeit: nur die eigenen Arbeitstage haben Soll
   const workdays = workingDays(start, through, state, off, wd);
-  const absent = await absenceDayMap(db, u.id, state, start, through);
+  const vd = vacationLookup(schedules); // Urlaub kann auf andere Wochentage gerechnet werden als gearbeitet wird
+  const { work: absent, vac: absentVac } = await absenceDayMaps(db, u.id, state, start, through);
 
   const entries = await db
     .select({ startedAt: timeEntries.startedAt, endedAt: timeEntries.endedAt })
@@ -70,10 +71,13 @@ export async function computeOvertime(db: Db, userId: string, throughRequested: 
   };
   // alle Monate zwischen Eintritt und through anlegen (auch ohne Daten)
   const monthWorkdays = new Map<string, number>(); // Arbeitstage des GANZEN Monats (Bezug für Monatskontingente)
+  const monthVacDays = new Map<string, number>(); // Urlaubs-Wochentage des ganzen Monats (Bezug für den Urlaubsabzug bei Monatskontingent)
   for (let d = parseDate(start.slice(0, 7) + '-01'); fmt(d) <= through; d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))) {
     const key = fmt(d).slice(0, 7);
     get(key);
-    monthWorkdays.set(key, workingDays(fmt(d), fmt(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0))), state, off, wd).length);
+    const monthEnd = fmt(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)));
+    monthWorkdays.set(key, workingDays(fmt(d), monthEnd, state, off, wd).length);
+    monthVacDays.set(key, workingDays(fmt(d), monthEnd, state, off, vd).length);
   }
 
   for (const day of workdays) {
@@ -85,6 +89,15 @@ export async function computeOvertime(db: Db, userId: string, throughRequested: 
     const perDay = sch?.monthlyHours != null ? sch.monthlyHours / (monthWorkdays.get(day.slice(0, 7)) || 1) : (sch?.weeklyHours ?? 0) / Math.max(1, wd(day).size);
     m.targetHours += perDay * Math.max(0, (halfDays.has(day) ? 0.5 : 1) - abs);
   }
+  // Urlaub: jeder Urlaubstag mindert das Soll um den Tageswert der Urlaubswoche (Wochenzeit ÷ Anzahl der Urlaubs-Wochentage;
+  // bei Monatskontingent Monatsstunden ÷ Urlaubs-Wochentage des Monats) – auch wenn er auf einen Tag fällt, an dem sonst nicht gearbeitet wird
+  for (const [day, w] of absentVac) {
+    const m = get(day.slice(0, 7));
+    const sch = scheduleOn(schedules, day);
+    const credit = sch?.monthlyHours != null ? sch.monthlyHours / (monthVacDays.get(day.slice(0, 7)) || 1) : (sch?.weeklyHours ?? 0) / Math.max(1, vd(day).size);
+    m.targetHours -= credit * w;
+    m.absenceDays += w;
+  }
   for (const e of entries) {
     const day = localDate(e.startedAt, config.timezone);
     if (wd(day).size === 0) continue; // „arbeitet nie“ (z. B. Freelancer): kein Überstundenkonto, erfasste Zeit erzeugt keine Plusstunden
@@ -95,6 +108,7 @@ export async function computeOvertime(db: Db, userId: string, throughRequested: 
   const list = [...months.values()]
     .sort((a, b) => a.month.localeCompare(b.month))
     .map((m) => {
+      m.targetHours = Math.max(0, m.targetHours);
       const balance = m.actualHours - m.targetHours;
       running += balance;
       return { ...m, targetHours: round2(m.targetHours), actualHours: round2(m.actualHours), balanceHours: round2(balance), cumulativeHours: round2(running) };

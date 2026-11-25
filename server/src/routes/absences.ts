@@ -12,7 +12,7 @@ import { workdaysLabel } from '../lib/schedule.js';
 import { queueAbsenceSync } from '../lib/m365.js';
 import { effectiveState, getSettings } from '../lib/settings.js';
 import { sickPeriods, sickNoteRequired, withSickInfo } from '../lib/sick.js';
-import { assertNoOverlap, carveOutAbsences, countAbsenceDays, overlappingAbsenceDays, vacationBalance, workdayLookupFor } from '../lib/services.js';
+import { assertNoOverlap, carveOutAbsences, countAbsenceDays, lookupForType, overlappingAbsenceDays, vacationBalance } from '../lib/services.js';
 
 const cols = {
   id: absences.id,
@@ -150,14 +150,14 @@ export function absenceRoutes(db: Db) {
      */
     app.get('/absences/preview', async (req) => {
       const q = z
-        .object({ from: dateStr, to: dateStr, halfDay: queryBool.default(false), userId: uuid.optional() })
+        .object({ from: dateStr, to: dateStr, halfDay: queryBool.default(false), userId: uuid.optional(), type: z.enum(['vacation', 'sick', 'other']).default('vacation') })
         .parse(req.query);
       if (q.userId && q.userId !== req.user!.id && !isPrivileged(req.user!)) throw new HttpError(403, 'Keine Berechtigung');
       const [target] = await db.select({ state: users.state }).from(users).where(eq(users.id, q.userId ?? req.user!.id));
       if (!target) throw new HttpError(404, 'Benutzer nicht gefunden');
       const state = effectiveState(target.state, await getSettings(db));
       const previewUid = q.userId ?? req.user!.id;
-      const wd = await workdayLookupFor(db, previewUid); // Teilzeit: nur die eigenen Arbeitstage zählen
+      const wd = await lookupForType(db, previewUid, q.type); // Teilzeit: nur die eigenen Arbeitstage zählen; Urlaub auf die Urlaubs-Wochentage
       const days = await countAbsenceDays(db, state, q.from, q.to, q.halfDay, wd);
       const isWorkday = (date: string) => wd(date).has(isoWeekday(parseDate(date)));
       const skipped: { date: string; name: string }[] = [];
@@ -206,7 +206,7 @@ export function absenceRoutes(db: Db) {
       if (!target) throw new HttpError(404, 'Benutzer nicht gefunden');
       if (target.employmentEnd && body.endDate > target.employmentEnd)
         throw new HttpError(400, `Der Zeitraum liegt nach dem Vertragsende (${target.employmentEnd.split('-').reverse().join('.')})`, 'after_contract_end');
-      const days = await countAbsenceDays(db, effectiveState(target.state, await getSettings(db)), body.startDate, body.endDate, body.halfDay, await workdayLookupFor(db, uid));
+      const days = await countAbsenceDays(db, effectiveState(target.state, await getSettings(db)), body.startDate, body.endDate, body.halfDay, await lookupForType(db, uid, body.type));
       if (days === 0) throw new HttpError(400, 'Der Zeitraum enthält keine Arbeitstage', 'no_workdays');
       // Krankheit darf sich mit geplantem Urlaub überschneiden (der Urlaub wird dann angepasst), nicht mit anderer Krankheit
       await assertNoOverlap(db, uid, body.startDate, body.endDate, undefined, body.type === 'sick' ? ['sick'] : undefined);

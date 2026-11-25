@@ -4,13 +4,23 @@ import { absences, companyHolidays, users, vacationEntitlements, workSchedules }
 import { effectiveState, getSettings } from './settings.js';
 import { HttpError } from './http.js';
 import { addDays, fmt, parseDate, workingDays } from './holidays.js';
-import { workdayLookup } from './schedule.js';
+import { vacationLookup, workdayLookup } from './schedule.js';
 
 export type WorkdayFn = (date: string) => ReadonlySet<number>;
 
 /** Arbeitstage einer Person je Datum (Teilzeit: z. B. nur Di–Fr) nach ihrem Sollzeit-Verlauf */
 export async function workdayLookupFor(db: Db, userId: string): Promise<WorkdayFn> {
   return workdayLookup(await db.select().from(workSchedules).where(eq(workSchedules.userId, userId)));
+}
+
+/** Wochentage, auf die Urlaub gerechnet wird (kann von den Arbeitstagen abweichen, z. B. 5-Tage-Woche bei 2 Arbeitstagen) */
+export async function vacationLookupFor(db: Db, userId: string): Promise<WorkdayFn> {
+  return vacationLookup(await db.select().from(workSchedules).where(eq(workSchedules.userId, userId)));
+}
+
+/** Urlaub zählt auf die Urlaubs-Wochentage, alles andere (Krank, Sonstiges) auf die Arbeitstage */
+export async function lookupForType(db: Db, userId: string, type: string): Promise<WorkdayFn> {
+  return type === 'vacation' ? vacationLookupFor(db, userId) : workdayLookupFor(db, userId);
 }
 
 /** Ganze betriebliche freie Tage (Brückentage, Betriebsferien) – haben kein Soll */
@@ -136,8 +146,11 @@ export async function vacationBalance(db: Db, userId: string, year: number) {
   };
 }
 
-/** Abwesenheitstage (gewichtet) eines Benutzers pro Tag im Zeitraum; für Soll-Stunden */
-export async function absenceDayMap(db: Db, userId: string, state: string, from: string, to: string) {
+/**
+ * Genehmigte Abwesenheitstage (gewichtet) eines Benutzers pro Tag im Zeitraum; für Soll-Stunden.
+ * `work`: Krank/Sonstiges auf den Arbeitstagen; `vac`: Urlaub auf den Urlaubs-Wochentagen (kann abweichen).
+ */
+export async function absenceDayMaps(db: Db, userId: string, state: string, from: string, to: string) {
   const rows = await db
     .select()
     .from(absences)
@@ -152,16 +165,17 @@ export async function absenceDayMap(db: Db, userId: string, state: string, from:
   const off = await companyOffDays(db, from, to);
   const half = await companyHalfDays(db, from, to);
   const wd = await workdayLookupFor(db, userId);
-  const map = new Map<string, number>();
+  const vd = await vacationLookupFor(db, userId);
+  const work = new Map<string, number>();
+  const vac = new Map<string, number>();
   for (const a of rows) {
     const s = a.startDate < from ? from : a.startDate;
     const e = a.endDate > to ? to : a.endDate;
-    for (const d of workingDays(s, e, state, off, wd)) map.set(d, a.halfDay ? 0.5 : half.has(d) ? 0.5 : 1);
+    const target = a.type === 'vacation' ? vac : work;
+    for (const d of workingDays(s, e, state, off, a.type === 'vacation' ? vd : wd)) target.set(d, a.halfDay ? 0.5 : half.has(d) ? 0.5 : 1);
   }
-  return map;
+  return { work, vac };
 }
-
-
 
 /**
  * Rechnet die gespeicherten Tage aller offenen und genehmigten Abwesenheiten neu (nach Änderung von Feiertagen,
@@ -175,8 +189,9 @@ export async function recalcAbsenceDays(db: Db) {
   const lookups = new Map<string, WorkdayFn>();
   const rows = await db.select().from(absences).where(inArray(absences.status, ['pending', 'approved']));
   for (const a of rows) {
-    let wd = lookups.get(a.userId);
-    if (!wd) lookups.set(a.userId, (wd = workdayLookup(bySched.get(a.userId) ?? [])));
+    const key = `${a.userId}|${a.type === 'vacation' ? 'v' : 'w'}`; // Urlaub zählt auf die Urlaubs-Wochentage, sonst Arbeitstage
+    let wd = lookups.get(key);
+    if (!wd) lookups.set(key, (wd = (a.type === 'vacation' ? vacationLookup : workdayLookup)(bySched.get(a.userId) ?? [])));
     const days = await countAbsenceDays(db, states.get(a.userId) ?? s.companyState, a.startDate, a.endDate, a.halfDay, wd).catch(() => a.days);
     if (days !== a.days) await db.update(absences).set({ days }).where(eq(absences.id, a.id));
   }
@@ -201,13 +216,14 @@ export async function overlappingAbsenceDays(db: Db, userId: string, state: stri
     .select()
     .from(absences)
     .where(and(eq(absences.userId, userId), inArray(absences.status, ['pending', 'approved']), ne(absences.type, 'sick'), lte(absences.startDate, to), gte(absences.endDate, from)));
-  const wd = await workdayLookupFor(db, userId);
+  const wdWork = await workdayLookupFor(db, userId);
+  const wdVac = await vacationLookupFor(db, userId);
   let days = 0;
   for (const a of rows) {
     const s = a.startDate < from ? from : a.startDate;
     const e = a.endDate > to ? to : a.endDate;
     const off = await companyOffDays(db, s, e);
-    const list = workingDays(s, e, state, off, wd);
+    const list = workingDays(s, e, state, off, a.type === 'vacation' ? wdVac : wdWork);
     days += a.halfDay ? list.length * 0.5 : weighted(list, await companyHalfDays(db, s, e));
   }
   return days;
@@ -225,7 +241,8 @@ export async function carveOutAbsences(db: Db, userId: string, state: string, fr
     .select()
     .from(absences)
     .where(and(eq(absences.userId, userId), inArray(absences.status, ['pending', 'approved']), ne(absences.type, 'sick'), lte(absences.startDate, to), gte(absences.endDate, from)));
-  const wd = await workdayLookupFor(db, userId);
+  const wdWork = await workdayLookupFor(db, userId);
+  const wdVac = await vacationLookupFor(db, userId);
   const adjustments: AbsenceAdjustment[] = [];
   const touched: string[] = [];
   for (const a of rows) {
@@ -237,7 +254,7 @@ export async function carveOutAbsences(db: Db, userId: string, state: string, fr
     // Teile ohne Arbeitstage (nur Wochenende/Feiertage) fallen weg
     const kept: { start: string; end: string; days: number }[] = [];
     for (const pt of parts) {
-      const days = await countAbsenceDays(db, state, pt.start, pt.end, false, wd).catch(() => 0);
+      const days = await countAbsenceDays(db, state, pt.start, pt.end, false, a.type === 'vacation' ? wdVac : wdWork).catch(() => 0);
       if (days > 0) kept.push({ ...pt, days });
     }
     const freedDays = a.days - kept.reduce((s, k) => s + k.days, 0);
