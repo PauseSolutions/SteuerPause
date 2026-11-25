@@ -125,6 +125,7 @@ export function App() {
         {teamlead.map(link)}
         {settings.length > 0 && <div className="nav-section">Administration</div>}
         {settings.map(link)}
+        <ThemeSwitch user={user} />
         <div className="user-card">
           <span className="avatar">{initials(user.name)}</span>
           <NavLink to="/konto" className="who" title="Mein Konto">
@@ -138,10 +139,10 @@ export function App() {
       {menuOpen && <div className="scrim" onClick={() => setMenuOpen(false)} />}
       <div className={`content ${fullBleed ? 'bleed' : ''}`}>
         <header className="topbar">
+          <NavLink to="/start" className="top-mark" aria-label="Zur Übersicht" title="Zur Übersicht"><Logo variant="mark" /></NavLink>
           <h1>{title}</h1>
           {subtitle && <p>{subtitle}</p>}
           <span className="company">{appSettings.data?.companyName}</span>
-          <ThemeSwitch user={user} />
           <button type="button" className="menu-btn" aria-label="Menü öffnen" aria-expanded={menuOpen} aria-controls="main-nav" onClick={() => setMenuOpen(true)}><Menu size={22} /></button>
         </header>
         <main className="main">
