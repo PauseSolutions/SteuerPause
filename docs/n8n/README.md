@@ -8,7 +8,7 @@ Der Workflow `clockodo-sync.json` spiegelt die Zeiten des Clockodo-Kunden **1003
    - `clockodoEmail`: E-Mail des Clockodo-Benutzers, dem der API-Schlüssel gehört (Clockodo verlangt Benutzer **und** Schlüssel)
    - `clockodoApiKey`: der API-Schlüssel (Clockodo → Persönliche Daten → API-Schlüssel)
    - `portalEmail` / `portalPassword`: Login im Portal. Am besten ein eigener Benutzer mit der Rolle Chef („Sync“).
-   - Vorbelegt: Kunde `10031`, `tageZurueck` = 14, `portalUrl` = https://beta.steuer-pause.de
+   - Vorbelegt: Kunde (Nummer `10031`, wird in Clockodo zur internen ID aufgelöst), `tageZurueck` = 14, `portalUrl` = https://beta.steuer-pause.de
 3. **Manuell starten** zum Testen, danach den Workflow aktivieren (läuft alle 30 Minuten).
 
 ## Was passiert
