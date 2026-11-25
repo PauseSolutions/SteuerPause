@@ -1368,3 +1368,54 @@ describe('Urlaubs-Wochentage getrennt von den Arbeitstagen', () => {
     expect((await prev('vacation')).days).toBe(2);
   });
 });
+
+describe('Zeiten-Sync (z. B. Clockodo über n8n)', () => {
+  it('legt an, aktualisiert, ändert nichts bei Wiederholung, löscht fehlende im Fenster; meldet unbekannte Personen; sichert leere Listen und gesperrte Tage', async () => {
+    const chef = (await login('admin@t.de')).headers;
+    const emp = (await login('emp@t.de')).headers;
+    const u = (await app.inject({ method: 'POST', url: '/api/users', headers: chef, payload: { email: 'sync@t.de', name: 'Sync Person', role: 'ma', state: null, employmentStart: '2026-01-05', weeklyHours: 40, password: 'passwort-12345' } })).json();
+    const sync = (payload: object, headers = chef) => app.inject({ method: 'POST', url: '/api/time/sync', headers, payload });
+    const window = { source: 'clockodo', from: '2026-11-09T00:00:00Z', to: '2026-11-20T00:00:00Z' };
+    const e = (id: string, day: string, from = '07:00', to = '11:00', description = 'Arbeit') => ({ externalId: id, email: 'sync@t.de', startedAt: `2026-11-${day}T${from}:00Z`, endedAt: `2026-11-${day}T${to}:00Z`, description });
+    const mine = async () => ((await app.inject({ url: `/api/time/entries?from=2026-11-01T00:00:00Z&to=2026-12-01T00:00:00Z&userId=${u.id}`, headers: chef })).json() as { externalId: string; description: string; endedAt: string }[]);
+
+    expect((await sync({ ...window, entries: [e('1', '10')] }, emp)).statusCode).toBe(403); // nur Chef
+
+    const first = (await sync({ ...window, entries: [e('1', '10'), e('2', '11', '07:00', '15:00')] })).json();
+    expect(first).toMatchObject({ created: 2, updated: 0, unchanged: 0, deleted: 0 });
+    expect((await mine()).map((x) => x.externalId).sort()).toEqual(['clockodo:1', 'clockodo:2']);
+
+    // Wiederholung: nichts doppelt
+    expect((await sync({ ...window, entries: [e('1', '10'), e('2', '11', '07:00', '15:00')] })).json()).toMatchObject({ created: 0, updated: 0, unchanged: 2, deleted: 0 });
+
+    // In Clockodo geändert (Ende, Text) und einen Eintrag gelöscht, einen neuen unbekannter Person dazu
+    const third = (await sync({ ...window, entries: [e('1', '10', '07:00', '12:00', 'Neu'), { ...e('9', '12'), email: 'niemand@t.de' }] })).json();
+    expect(third).toMatchObject({ created: 0, updated: 1, deleted: 1, unknownUsers: ['niemand@t.de'] });
+    const after = await mine();
+    expect(after).toHaveLength(1);
+    expect(after[0]).toMatchObject({ externalId: 'clockodo:1', description: 'Neu' });
+
+    // Manuell erfasste Einträge (ohne externalId) bleiben unangetastet
+    await app.inject({ method: 'POST', url: '/api/time/entries', headers: chef, payload: { userId: u.id, startedAt: '2026-11-13T07:00:00Z', endedAt: '2026-11-13T09:00:00Z' } });
+    await sync({ ...window, entries: [e('1', '10', '07:00', '12:00', 'Neu')] });
+    expect((await mine()).filter((x) => !x.externalId)).toHaveLength(1);
+
+    // Sicherung: leere Liste löscht nur mit Bestätigung
+    const empty = await sync({ ...window, entries: [] });
+    expect(empty.statusCode).toBe(409);
+    expect(empty.json().code).toBe('empty_sync');
+    expect((await sync({ ...window, entries: [], confirmEmpty: true })).json()).toMatchObject({ deleted: 1 });
+
+    // Gesperrte Tage werden nicht angefasst
+    await sync({ ...window, entries: [e('3', '16')] });
+    await app.inject({ method: 'PUT', url: '/api/settings', headers: chef, payload: { lockedUntil: '2026-11-17', chefBypassLock: false } });
+    const locked = (await sync({ ...window, entries: [e('3', '16', '07:00', '10:00'), e('4', '16', '12:00', '14:00')] })).json();
+    expect(locked.skipped.map((s: { reason: string }) => s.reason).sort()).toEqual(['locked', 'locked']);
+    expect(locked).toMatchObject({ created: 0, updated: 0 });
+    await app.inject({ method: 'PUT', url: '/api/settings', headers: chef, payload: { lockedUntil: null } });
+
+    // Ungültige Zeiten / außerhalb des Fensters
+    const bad = (await sync({ ...window, entries: [e('5', '12', '12:00', '08:00'), e('6', '25')] })).json();
+    expect(bad.skipped.map((s: { reason: string }) => s.reason).sort()).toEqual(['invalid_times', 'outside_window']);
+  });
+});

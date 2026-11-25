@@ -11,6 +11,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
   uuid, jsonb } from 'drizzle-orm/pg-core';
 
 export const roleEnum = pgEnum('role', ['chef', 'ma']);
@@ -159,10 +160,13 @@ export const timeEntries = pgTable(
     createdBy: uuid('created_by').references(() => users.id),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
     updatedBy: uuid('updated_by').references(() => users.id),
+    /** Herkunft bei Import/Sync, z. B. „clockodo:12345“ – macht den Abgleich wiederholbar (anlegen/aktualisieren/löschen) */
+    externalId: text('external_id'),
   },
   (t) => [
     index('time_entries_user_start_idx').on(t.userId, t.startedAt),
     index('time_entries_project_idx').on(t.projectId),
+    uniqueIndex('time_entries_external_uidx').on(t.externalId),
   ],
 );
 

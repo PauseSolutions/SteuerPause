@@ -4291,3 +4291,114 @@ paths:
         '403':
           description: nur Chef
           content: *id001
+  /time/sync:
+    post:
+      summary: Fremdquelle spiegeln (z. B. Clockodo über n8n)
+      description: 'Spiegelt das Fenster `[from, to)`: Einträge der Quelle werden angelegt oder aktualisiert
+        (Schlüssel `source:externalId`, wiederholbar ohne Doppelte), Einträge der Quelle im Fenster, die
+        in `entries` fehlen, werden gelöscht. Manuell erfasste Einträge bleiben. Personen werden über
+        `email` zugeordnet. Gesperrte Tage werden übersprungen. Pausen- und Überschneidungsregeln gelten
+        nicht. Eine leere Liste löscht nur mit `confirmEmpty: true` (sonst `409 empty_sync`).
+
+
+        Zugriff: Chef'
+      tags:
+      - Zeiterfassung
+      operationId: POST__time_sync
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - from
+              - to
+              - entries
+              properties:
+                source:
+                  type: string
+                  default: clockodo
+                from:
+                  type: string
+                  format: date-time
+                to:
+                  type: string
+                  format: date-time
+                confirmEmpty:
+                  type: boolean
+                  default: false
+                entries:
+                  type: array
+                  maxItems: 5000
+                  items:
+                    type: object
+                    required:
+                    - externalId
+                    - email
+                    - startedAt
+                    - endedAt
+                    properties:
+                      externalId:
+                        type: string
+                      email:
+                        type: string
+                        format: email
+                      startedAt:
+                        type: string
+                        format: date-time
+                      endedAt:
+                        type: string
+                        format: date-time
+                      description:
+                        type: string
+                        maxLength: 1000
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  created:
+                    type: integer
+                  updated:
+                    type: integer
+                  unchanged:
+                    type: integer
+                  deleted:
+                    type: integer
+                  skipped:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        externalId:
+                          type: string
+                        reason:
+                          type: string
+                          enum:
+                          - unknown_user
+                          - invalid_times
+                          - outside_window
+                          - locked
+                  unknownUsers:
+                    type: array
+                    items:
+                      type: string
+        '403':
+          description: nur Chef
+          content: &id004
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: leere Liste ohne confirmEmpty (`empty_sync`)
+          content: *id004
+        '400':
+          description: Validierung
+          content: *id004

@@ -41,7 +41,7 @@ export const projectSchema = z.object({ id: z.string(), name: z.string(), active
 
 export const entrySchema = z.object({
   id: z.string(), userId: z.string(), userName: z.string(), projectId: z.string().nullable(), projectName: z.string().nullable(), deletedProjectName: z.string().nullable(),
-  description: z.string(), startedAt: z.string(), endedAt: z.string().nullable(), locked: z.boolean().optional(),
+  description: z.string(), externalId: z.string().nullable().optional(), startedAt: z.string(), endedAt: z.string().nullable(), locked: z.boolean().optional(),
   createdAt: z.string(), createdByName: z.string().nullable(), updatedAt: z.string(), updatedByName: z.string().nullable(),
 });
 

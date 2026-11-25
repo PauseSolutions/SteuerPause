@@ -1,0 +1,173 @@
+{
+  "name": "Clockodo → Steuer-Pause HR Portal (Zeiten)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      },
+      "id": "65177ad9-fba3-4108-a081-c9e4f18cb206",
+      "name": "Alle 30 Minuten",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "4363ef52-c3fb-4fe1-a0c2-cdeedc380e04",
+      "name": "Manuell starten",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "73cd6675-b14a-4ab5-8531-decbabf2bc19",
+              "name": "clockodoEmail",
+              "value": "HIER: E-Mail des Clockodo-Benutzers, dem der API-Schlüssel gehört",
+              "type": "string"
+            },
+            {
+              "id": "0ead3741-44e3-4d1b-be8c-24bb2760385b",
+              "name": "clockodoApiKey",
+              "value": "HIER: Clockodo API-Schlüssel",
+              "type": "string"
+            },
+            {
+              "id": "67c44cc7-56b8-4095-9591-40109f147267",
+              "name": "clockodoKundeId",
+              "value": "10031",
+              "type": "string"
+            },
+            {
+              "id": "fd112d33-e739-4b2b-8a37-31fde5f31970",
+              "name": "tageZurueck",
+              "value": "14",
+              "type": "string"
+            },
+            {
+              "id": "a5eeff14-7543-4de4-b94a-ea4a45dc641b",
+              "name": "portalUrl",
+              "value": "https://beta.steuer-pause.de",
+              "type": "string"
+            },
+            {
+              "id": "72f8841a-249b-49c4-a59f-de918397d612",
+              "name": "portalEmail",
+              "value": "HIER: Portal-Login (Rolle Chef, am besten ein eigener Sync-Benutzer)",
+              "type": "string"
+            },
+            {
+              "id": "2fcb4199-989c-49b6-8ed4-3bc57c603529",
+              "name": "portalPassword",
+              "value": "HIER: Portal-Passwort",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5eca1d74-a779-47ba-8205-9b8a68f3be1e",
+      "name": "Konfiguration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        260,
+        100
+      ],
+      "notes": "Das ist die einzige Stelle, die du ausfüllen musst.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Clockodo → Zeiten des Kunden laden (letzte N Tage), je Mitarbeiter, laufende Uhren werden übersprungen\nconst cfg = $('Konfiguration').first().json;\nconst base = 'https://my.clockodo.com/api';\nconst headers = {\n  'X-ClockodoApiUser': cfg.clockodoEmail,\n  'X-ClockodoApiKey': cfg.clockodoApiKey,\n  'X-Clockodo-External-Application': `n8n-portal-sync;${cfg.clockodoEmail}`,\n};\nconst get = (path, qs) => this.helpers.httpRequest({ method: 'GET', url: base + path, headers, qs, json: true });\n\nconst days = Number(cfg.tageZurueck) || 14;\nconst from = new Date(); from.setUTCHours(0, 0, 0, 0); from.setUTCDate(from.getUTCDate() - days);\nconst to = new Date(); to.setUTCHours(0, 0, 0, 0); to.setUTCDate(to.getUTCDate() + 1);\nconst iso = (d) => d.toISOString().replace(/\\.\\d{3}Z$/, 'Z');\nconst customer = String(cfg.clockodoKundeId);\n\nconst users = (await get('/v2/users')).users ?? [];\nconst entries = [];\nfor (const u of users) {\n  if (!u.email) continue;\n  let page = 1;\n  let pages = 1;\n  do {\n    const r = await get('/v2/entries', {\n      time_since: iso(from),\n      time_until: iso(to),\n      'filter[users_id]': u.id,\n      'filter[customers_id]': customer,\n      page,\n    });\n    pages = r.paging?.count_pages ?? 1;\n    for (const e of r.entries ?? []) {\n      if (String(e.customers_id) !== customer) continue;          // nur dieser Kunde\n      if (!e.time_since || !e.time_until) continue;               // laufende Uhr / Pauschalen ohne Zeiten\n      const start = new Date(e.time_since);\n      if (start < from || start >= to) continue;                  // außerhalb des Fensters\n      entries.push({\n        externalId: String(e.id),\n        email: String(u.email).trim().toLowerCase(),\n        startedAt: e.time_since,\n        endedAt: e.time_until,\n        description: String(e.text ?? '').trim(),\n      });\n    }\n    page += 1;\n  } while (page <= pages);\n}\nreturn [{ json: { from: iso(from), to: iso(to), clockodoUsers: users.length, entries } }];\n"
+      },
+      "id": "79d02989-4096-4eba-bd9c-8f85aaea1414",
+      "name": "Clockodo laden",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Portal: anmelden, Fenster spiegeln (anlegen / aktualisieren / löschen), wieder abmelden\nconst cfg = $('Konfiguration').first().json;\nconst data = $('Clockodo laden').first().json;\nconst base = String(cfg.portalUrl).replace(/\\/+$/, '');\n\nconst login = await this.helpers.httpRequest({\n  method: 'POST',\n  url: `${base}/api/auth/token`,\n  body: { email: cfg.portalEmail, password: cfg.portalPassword, deviceName: 'n8n Clockodo-Sync' },\n  json: true,\n});\nconst auth = { Authorization: `Bearer ${login.token}` };\n\ntry {\n  const result = await this.helpers.httpRequest({\n    method: 'POST',\n    url: `${base}/api/time/sync`,\n    headers: auth,\n    body: {\n      source: 'clockodo',\n      from: data.from,\n      to: data.to,\n      entries: data.entries,\n      // Leere Antwort von Clockodo löscht im Portal NICHT automatisch alles. Nur auf true setzen, wenn gewollt.\n      confirmEmpty: false,\n    },\n    json: true,\n  });\n  return [{ json: { fenster: `${data.from} bis ${data.to}`, ausClockodo: data.entries.length, ...result } }];\n} finally {\n  await this.helpers.httpRequest({ method: 'POST', url: `${base}/api/auth/logout`, headers: auth, body: {}, json: true }).catch(() => undefined);\n}\n"
+      },
+      "id": "b6790d0c-05e2-4c2a-953d-93dda526ed5b",
+      "name": "Portal synchronisieren",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Alle 30 Minuten": {
+      "main": [
+        [
+          {
+            "node": "Konfiguration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manuell starten": {
+      "main": [
+        [
+          {
+            "node": "Konfiguration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Konfiguration": {
+      "main": [
+        [
+          {
+            "node": "Clockodo laden",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clockodo laden": {
+      "main": [
+        [
+          {
+            "node": "Portal synchronisieren",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

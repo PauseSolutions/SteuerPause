@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, gte, isNotNull, lt, ne } from 'drizzle-orm';
+import { and, desc, eq, gt, gte, inArray, isNotNull, like, lt, ne, or } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -28,6 +28,7 @@ const entryCols = {
   createdByName: creator.name,
   updatedAt: timeEntries.updatedAt,
   updatedByName: editor.name,
+  externalId: timeEntries.externalId,
 };
 
 const MAX_HOURS = 24;
@@ -152,6 +153,76 @@ export function timeRoutes(db: Db) {
         getSettings(db),
       ]);
       return rows.map((e) => ({ ...e, locked: isLocked(st, req.user!, day(e.startedAt)) }));
+    });
+
+    /**
+     * Abgleich einer Fremdquelle (z. B. Clockodo über n8n): Das Fenster [from, to) wird gespiegelt.
+     * Einträge der Quelle werden angelegt oder aktualisiert (Schlüssel: `externalId`, wiederholbar ohne Doppelte);
+     * Einträge der Quelle im Fenster, die in der Liste fehlen, werden gelöscht. Gesperrte Tage bleiben unangetastet.
+     * Pausen- und Überschneidungsregeln werden hier nicht erzwungen (es sind erfasste Ist-Zeiten) – die Kontrolle zeigt Verstöße.
+     */
+    app.post('/time/sync', { preHandler: requireRole('chef') }, async (req) => {
+      const body = z
+        .object({
+          source: z.string().regex(/^[a-z0-9_-]{1,30}$/, 'Quelle: Kleinbuchstaben, Ziffern, - und _').default('clockodo'),
+          from: z.coerce.date(),
+          to: z.coerce.date(),
+          entries: z
+            .array(z.object({ externalId: z.string().trim().min(1).max(100), email: z.string().email().transform((s) => s.toLowerCase()), startedAt: z.coerce.date(), endedAt: z.coerce.date(), description: z.string().max(1000).default('') }))
+            .max(5000),
+          /** Sicherung: eine leere Liste löscht nur dann alle Einträge im Fenster, wenn das ausdrücklich bestätigt wird */
+          confirmEmpty: z.boolean().default(false),
+        })
+        .parse(req.body);
+      if (body.to <= body.from) throw new HttpError(400, 'Das Fenster-Ende muss nach dem Beginn liegen', 'validation');
+      const actor = req.user!;
+      const st = await getSettings(db);
+      const locked = (d: Date) => isLocked(st, actor, day(d));
+      const prefix = `${body.source}:`;
+      const people = new Map((await db.select({ id: users.id, email: users.email }).from(users)).map((u) => [u.email.toLowerCase(), u.id]));
+      const wanted = new Map<string, (typeof body.entries)[number]>();
+      for (const e of body.entries) wanted.set(prefix + e.externalId, e);
+
+      return db.transaction(async (tx) => {
+        const rows = await tx
+          .select()
+          .from(timeEntries)
+          .where(and(like(timeEntries.externalId, `${prefix}%`), or(and(gte(timeEntries.startedAt, body.from), lt(timeEntries.startedAt, body.to)), wanted.size ? inArray(timeEntries.externalId, [...wanted.keys()]) : undefined)));
+        const byExt = new Map(rows.map((r) => [r.externalId!, r]));
+        const inWindow = rows.filter((r) => r.startedAt >= body.from && r.startedAt < body.to);
+        if (wanted.size === 0 && inWindow.length > 0 && !body.confirmEmpty)
+          throw new HttpError(409, `Die Liste ist leer, im Fenster gibt es aber ${inWindow.length} Einträge dieser Quelle. Zum Löschen bitte confirmEmpty: true senden.`, 'empty_sync');
+
+        const result = { created: 0, updated: 0, unchanged: 0, deleted: 0, skipped: [] as { externalId: string; reason: string }[], unknownUsers: [] as string[] };
+        for (const [ext, e] of wanted) {
+          const skip = (reason: string) => result.skipped.push({ externalId: e.externalId, reason });
+          const userId = people.get(e.email);
+          if (!userId) { if (!result.unknownUsers.includes(e.email)) result.unknownUsers.push(e.email); skip('unknown_user'); continue; }
+          if (e.endedAt <= e.startedAt || (e.endedAt.getTime() - e.startedAt.getTime()) / 3_600_000 > MAX_HOURS) { skip('invalid_times'); continue; }
+          if (e.startedAt < body.from || e.startedAt >= body.to) { skip('outside_window'); continue; }
+          const cur = byExt.get(ext);
+          if (!cur) {
+            if (locked(e.startedAt)) { skip('locked'); continue; }
+            await tx.insert(timeEntries).values({ userId, startedAt: e.startedAt, endedAt: e.endedAt, description: e.description, externalId: ext, createdBy: actor.id, updatedBy: actor.id });
+            result.created++;
+          } else if (cur.userId === userId && cur.startedAt.getTime() === e.startedAt.getTime() && cur.endedAt?.getTime() === e.endedAt.getTime() && cur.description === e.description) {
+            result.unchanged++;
+          } else if (locked(cur.startedAt) || locked(e.startedAt)) {
+            skip('locked');
+          } else {
+            await tx.update(timeEntries).set({ userId, startedAt: e.startedAt, endedAt: e.endedAt, description: e.description, updatedAt: new Date(), updatedBy: actor.id }).where(eq(timeEntries.id, cur.id));
+            result.updated++;
+          }
+        }
+        // In der Quelle gelöscht: Einträge im Fenster, die nicht mehr geliefert werden
+        for (const r of inWindow) {
+          if (wanted.has(r.externalId!)) continue;
+          if (locked(r.startedAt)) { result.skipped.push({ externalId: r.externalId!.slice(prefix.length), reason: 'locked' }); continue; }
+          await tx.delete(timeEntries).where(eq(timeEntries.id, r.id));
+          result.deleted++;
+        }
+        return result;
+      });
     });
 
     app.post('/time/entries', async (req, reply) => {
