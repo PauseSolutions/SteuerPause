@@ -25,12 +25,6 @@
 .board-title h2 { margin: 0; font-size: 1.35rem; overflow-wrap: anywhere; }
 .board-actions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
 .board-desc { margin: 0.3rem 0 0; }
-.filter-quick { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-top: 0.6rem; }
-.filter-quick button { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 99px; padding: 0.25rem 0.8rem; font-size: 0.82rem; cursor: pointer; display: inline-flex; align-items: center; gap: 0.3rem; }
-.filter-quick button:hover { border-color: var(--primary); }
-.filter-quick button.on { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
-.filter-quick .clear { border-style: dashed; color: var(--muted); }
-.filter-panel { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.8rem; margin-top: 0.7rem; padding: 0.9rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .board-scroll { overflow-x: auto; padding-bottom: 0.8rem; min-height: 0; max-width: 100%; }
 .board-cols { display: flex; gap: 0.8rem; align-items: flex-start; min-height: 60vh; }
 .board-col { flex: 0 0 292px; width: 292px; display: flex; flex-direction: column; background: var(--surface-2); border: 1px solid var(--border); border-radius: 16px; padding: 0.55rem; max-height: calc(100vh - 14rem); min-height: 120px; }

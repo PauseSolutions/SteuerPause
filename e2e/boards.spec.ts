@@ -53,10 +53,10 @@ test('Aufgaben-Boards: Rechte vergeben, Board anlegen, Spalten, Karten, Verantwo
   await page.getByRole('button', { name: 'Speichern' }).click();
   await expect(todo.getByLabel(/Board Kollegin/)).toBeVisible();
 
-  // Filter „Nur meine Aufgaben“ blendet die Karte aus (sie gehört der Kollegin)
-  await page.getByRole('button', { name: 'Nur meine Aufgaben' }).click();
+  // „Meine Karten“ blendet die Karte aus (sie gehört der Kollegin)
+  await page.getByRole('button', { name: /Meine Karten/ }).click();
   await expect(todo.getByText('Bilanz prüfen')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Filter zurücksetzen' }).click();
+  await page.getByRole('button', { name: /Meine Karten/ }).click();
   await expect(todo.getByText('Bilanz prüfen')).toBeVisible();
 
   // „Meine Aufgaben“ der Kollegin zeigt die Karte

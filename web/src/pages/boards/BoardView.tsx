@@ -1,16 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ChevronLeft, ChevronRight, CircleCheck, Filter, Globe, GripVertical, Lock, MessageSquareText, MoreHorizontal, Plus, Settings2, X } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, CircleCheck, Globe, GripVertical, Lock, MessageSquareText, MoreHorizontal, Plus, Settings2, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api, ApiError, type Me } from '../../api';
 import { ConfirmDialog, useToast } from '../../ui';
 import { CardDialog, type CardPatch } from './CardDialog';
 import { ShareDialog } from './ShareDialog';
-import { AvatarStack, CARD_COLORS, dueInfo, daysUntil, type BoardData, type CardT, type Column, type Person } from './shared';
+import { AvatarStack, CARD_COLORS, dueInfo, type BoardData, type CardT, type Column, type Person } from './shared';
 
-type Who = 'all' | 'me' | 'none' | string;
-interface FilterState { q: string; who: Who; due: 'all' | 'overdue' | 'week' | 'none'; hideDone: boolean }
-const NO_FILTER: FilterState = { q: '', who: 'all', due: 'all', hideDone: false };
 const byPos = (a: { position: number }, b: { position: number }) => a.position - b.position;
 
 /** Eine Board-Seite: Spalten und Karten, Drag & Drop, Filter, Teilen */
@@ -27,15 +24,14 @@ export function BoardPage({ me }: { me: Me }) {
   });
   const data = q.data;
 
-  // Filter wird pro Board gemerkt
-  const storeKey = `board-filter-${id}`;
-  const [filter, setFilter] = useState<FilterState>(() => { try { return { ...NO_FILTER, ...JSON.parse(localStorage.getItem(storeKey) ?? '{}') }; } catch { return NO_FILTER; } });
-  useEffect(() => { try { localStorage.setItem(storeKey, JSON.stringify(filter)); } catch { /* ohne Speicher weiter */ } }, [filter, storeKey]);
-  const filterOn = filter.q !== '' || filter.who !== 'all' || filter.due !== 'all' || filter.hideDone;
+  // „Meine Karten“ wird pro Board gemerkt
+  const storeKey = `board-mine-${id}`;
+  const [mine, setMine] = useState(() => { try { return localStorage.getItem(storeKey) === '1'; } catch { return false; } });
+  useEffect(() => { try { localStorage.setItem(storeKey, mine ? '1' : '0'); } catch { /* ohne Speicher weiter */ } }, [mine, storeKey]);
+  const filterOn = mine;
 
   const [openCard, setOpenCard] = useState<string | null>(null);
   const [showShare, setShowShare] = useState(false);
-  const [showFilter, setShowFilter] = useState(false);
   const [delColumn, setDelColumn] = useState<Column | null>(null);
   const [drag, setDrag] = useState<{ kind: 'card' | 'col'; id: string } | null>(null);
   const [drop, setDrop] = useState<{ columnId: string; index: number } | null>(null);
@@ -49,17 +45,7 @@ export function BoardPage({ me }: { me: Me }) {
   const personOf = (uid: string): Person => people.find((p) => p.id === uid) ?? { id: uid, name: 'Unbekannt' };
   const columns = useMemo(() => [...(data?.columns ?? [])].sort(byPos), [data]);
 
-  const matches = (c: CardT) => {
-    if (filter.hideDone && c.done) return false;
-    if (filter.q && !`${c.title} ${c.description}`.toLowerCase().includes(filter.q.toLowerCase())) return false;
-    if (filter.who === 'me' && !c.assigneeIds.includes(me.id)) return false;
-    if (filter.who === 'none' && c.assigneeIds.length > 0) return false;
-    if (!['all', 'me', 'none'].includes(filter.who) && !c.assigneeIds.includes(filter.who)) return false;
-    if (filter.due === 'overdue' && !(c.dueDate && !c.done && daysUntil(c.dueDate) < 0)) return false;
-    if (filter.due === 'week' && !(c.dueDate && !c.done && daysUntil(c.dueDate) >= 0 && daysUntil(c.dueDate) <= 7)) return false;
-    if (filter.due === 'none' && c.dueDate) return false;
-    return true;
-  };
+  const matches = (c: CardT) => !mine || c.assigneeIds.includes(me.id);
   const allCards = data?.cards ?? [];
   const shownCount = allCards.filter(matches).length;
 
@@ -155,33 +141,11 @@ export function BoardPage({ me }: { me: Me }) {
           </div>
           <div className="board-actions">
             {board.visibility === 'private' && <AvatarStack users={memberUsers} max={5} size={30} />}
-            <button type="button" className={`btn sm ${filterOn ? 'primary' : ''}`} aria-expanded={showFilter} onClick={() => setShowFilter((v) => !v)}><Filter size={15} /> Filter{filterOn ? ` (${shownCount}/${allCards.length})` : ''}</button>
+            <button type="button" className={`btn sm ${mine ? 'primary' : ''}`} aria-pressed={mine} onClick={() => setMine((v) => !v)}><UserRound size={15} /> Meine Karten{mine ? ` (${shownCount})` : ''}</button>
             <button type="button" className="btn sm" onClick={() => setShowShare(true)}><Settings2 size={15} /> {board.canManage ? 'Teilen & Einstellungen' : 'Mitarbeiter'}</button>
           </div>
         </div>
         {board.description && <p className="muted board-desc">{board.description}</p>}
-        <div className="filter-quick" role="group" aria-label="Schnellfilter">
-          <button type="button" className={filter.who === 'me' ? 'on' : ''} aria-pressed={filter.who === 'me'} onClick={() => setFilter((f) => ({ ...f, who: f.who === 'me' ? 'all' : 'me' }))}>Nur meine Aufgaben</button>
-          <button type="button" className={filter.due === 'overdue' ? 'on' : ''} aria-pressed={filter.due === 'overdue'} onClick={() => setFilter((f) => ({ ...f, due: f.due === 'overdue' ? 'all' : 'overdue' }))}>Überfällig</button>
-          <button type="button" className={filter.hideDone ? 'on' : ''} aria-pressed={filter.hideDone} onClick={() => setFilter((f) => ({ ...f, hideDone: !f.hideDone }))}>Erledigte ausblenden</button>
-          {filterOn && <button type="button" className="clear" onClick={() => setFilter(NO_FILTER)}><X size={13} /> Filter zurücksetzen</button>}
-        </div>
-        {showFilter && (
-          <div className="filter-panel">
-            <label className="field"><span>Suchen</span><input value={filter.q} onChange={(e) => setFilter((f) => ({ ...f, q: e.target.value }))} placeholder="Titel oder Beschreibung" /></label>
-            <label className="field"><span>Verantwortlich</span>
-              <select value={filter.who} onChange={(e) => setFilter((f) => ({ ...f, who: e.target.value }))}>
-                <option value="all">Alle</option><option value="me">Nur ich</option><option value="none">Niemand zugewiesen</option>
-                {allPeople.filter((p) => p.id !== me.id).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
-            </label>
-            <label className="field"><span>Frist</span>
-              <select value={filter.due} onChange={(e) => setFilter((f) => ({ ...f, due: e.target.value as FilterState['due'] }))}>
-                <option value="all">Alle</option><option value="overdue">Überfällig</option><option value="week">In den nächsten 7 Tagen</option><option value="none">Ohne Frist</option>
-              </select>
-            </label>
-          </div>
-        )}
       </div>
 
       <div className="board-scroll" onDragOver={boardOver} onDrop={boardDrop} onDragEnd={() => { setDrag(null); setDrop(null); setColDrop(null); }}>
@@ -214,7 +178,7 @@ export function BoardPage({ me }: { me: Me }) {
                     );
                   })}
                   {dropHere !== null && dropHere >= cards.filter((x) => x.id !== drag?.id).length && <div className="drop-line" />}
-                  {shown.length === 0 && dropHere === null && <p className="col-empty">{cards.length ? 'Keine Treffer' : 'Keine Karten'}</p>}
+                  {shown.length === 0 && dropHere === null && <p className="col-empty">{cards.length ? 'Keine eigenen Karten' : 'Keine Karten'}</p>}
                 </div>
                 <Composer onAdd={(t) => addCard(col.id, t)} />
               </section>
