@@ -23,7 +23,7 @@ import { settingsRoutes } from './routes/settings.js';
 import { timeRoutes } from './routes/time.js';
 import { userRoutes } from './routes/users.js';
 
-export async function buildApp(db: Db, opts: { logger?: boolean } = {}) {
+export async function buildApp(db: Db, opts: { logger?: boolean | { level: string } } = {}) {
   const app = Fastify({ logger: opts.logger ?? false, trustProxy: true, bodyLimit: 8 * 1024 * 1024 }); // Platz für große Abgleiche (/time/sync)
 
   await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'"], imgSrc: ["'self'", 'data:'] } } });

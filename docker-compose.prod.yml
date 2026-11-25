@@ -3,7 +3,8 @@
 #   POSTGRES_PASSWORD   – nur Buchstaben/Ziffern (kommt in eine URL), z. B.  openssl rand -hex 24
 #   SECRETS_KEY         – verschlüsselt das Office-365-Secret, z. B.  openssl rand -base64 48
 #   ADMIN_PASSWORD      – Start-Passwort des ersten Admins (danach in der App ändern)
-# Optional: ADMIN_EMAIL, ADMIN_STATE (Bundesland der Firma, z. B. NW), APP_TIMEZONE
+# Optional: ADMIN_EMAIL, ADMIN_STATE (Bundesland der Firma, z. B. NW), APP_TIMEZONE, LOG_LEVEL (info/warn/error)
+# Logs: Docker rotiert sie selbst – App höchstens 3 × 10 MB, Datenbank 2 × 10 MB (zusammen maximal 50 MB), nie mehr.
 services:
   app:
     build:
@@ -18,8 +19,14 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       ADMIN_STATE: ${ADMIN_STATE:-NW}
       APP_TIMEZONE: ${APP_TIMEZONE:-Europe/Berlin}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
     expose:
       - "3000"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     depends_on:
       db:
         condition: service_healthy
@@ -31,6 +38,11 @@ services:
       POSTGRES_USER: zeit
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: zeit
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "2"
     volumes:
       - dbdata:/var/lib/postgresql/data
     healthcheck:

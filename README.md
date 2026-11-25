@@ -105,6 +105,7 @@ Neue Ressource *Dockerfile*, Base Directory `/`, Port `3000`; eine PostgreSQL-Da
 **Wichtig**
 - Die Daten liegen in der PostgreSQL (Volume `dbdata`). Aktiviere in Coolify die automatischen **Backups** der Datenbank.
 - Ohne `DATABASE_URL` läuft eine eingebettete Datenbank unter `/data/pglite` – dann ein Volume auf `/data` legen (nur für kleine Tests empfohlen).
+- **Logs laufen nicht voll:** Die App schreibt nur auf die Standardausgabe (keine Log-Dateien). `docker-compose.prod.yml` lässt Docker die Logs rotieren: App höchstens 3 × 10 MB, Datenbank 2 × 10 MB, zusammen maximal 50 MB. Mit `LOG_LEVEL=warn` (oder `error`) wird die App leiser, da dann nicht mehr jede Anfrage protokolliert wird. Bei Variante B (nur Dockerfile) in Coolify unter *Advanced → Custom Docker Options* `--log-opt max-size=10m --log-opt max-file=3` setzen.
 - Das Login-Cookie ist in Produktion „secure“: die App muss über **HTTPS** erreichbar sein (Coolify erledigt das mit der Domain).
 - `SECRETS_KEY` nach dem ersten Start nicht mehr ändern, sonst lässt sich das gespeicherte Office-365-Secret nicht mehr entschlüsseln.
 - Updates: neuen Stand pushen, in Coolify *Redeploy* – Migrationen laufen beim Start.
