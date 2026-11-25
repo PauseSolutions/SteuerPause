@@ -70,9 +70,13 @@
 .add-card:hover { background: var(--surface); color: var(--text); }
 .add-col { flex: 0 0 292px; width: 292px; background: rgb(127 127 127 / 0.1); border: 1px dashed var(--border); border-radius: 16px; padding: 0.8rem; }
 .add-col:hover { background: var(--primary-soft); color: var(--primary-ink); }
-.add-col.open { display: grid; gap: 0.5rem; background: var(--surface-2); border-style: solid; }
-.composer { display: grid; gap: 0.4rem; padding-top: 0.3rem; }
-.composer textarea { resize: none; }
+.add-col.open { display: grid; gap: 0.5rem; background: var(--surface); border: 1px solid var(--primary); box-shadow: var(--shadow); }
+.add-col.open .row { display: flex; gap: 0.4rem; margin: 0; }
+.add-col.open .btn { padding: 0.3rem 0.8rem; font-size: 0.84rem; }
+.composer { display: grid; gap: 0.5rem; margin-top: 0.3rem; padding: 0.5rem; background: var(--surface); border: 1px solid var(--primary); border-radius: 12px; box-shadow: var(--shadow); }
+.composer textarea { resize: none; width: 100%; min-height: 3.6rem; border: 0; outline: 0; box-shadow: none; background: transparent; padding: 0.2rem 0.25rem; font: inherit; color: var(--text); }
+.composer .row { display: flex; gap: 0.4rem; align-items: center; margin: 0; }
+.composer .btn { padding: 0.3rem 0.8rem; font-size: 0.84rem; }
 
 /* Runde Personen-Symbole */
 .user-dot { display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; color: #fff; font-weight: 700; letter-spacing: 0.02em; border: 2px solid var(--surface); flex: none; line-height: 1; user-select: none; }
