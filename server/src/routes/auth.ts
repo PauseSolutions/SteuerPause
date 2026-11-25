@@ -2,10 +2,12 @@ import { createHash, randomBytes } from 'node:crypto';
 import { and, desc, eq, gt, isNull, ne } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { SERVER_VERSION } from '../version.js';
 import { config } from '../config.js';
 import type { Db } from '../db/index.js';
 import { passwordResets, sessions, users } from '../db/schema.js';
 import { appBase, passwordResetMail, queueMail } from '../lib/mail.js';
+import { effectivePermissions } from '../lib/permissions.js';
 import { COOKIE, createSession, destroySession, hashPassword, purgeExpiredSessions, requireRole, revokeSessions, sessionId, tokenFromRequest, verifyPassword } from '../lib/auth.js';
 import { HttpError } from '../lib/http.js';
 import { effectiveState, getSettings } from '../lib/settings.js';
@@ -47,9 +49,15 @@ export function authRoutes(db: Db) {
     await purgeExpiredSessions(db);
     return u;
   }
-  const publicUser = async (u: typeof users.$inferSelect) => ({ id: u.id, name: u.name, email: u.email, role: u.role, state: effectiveState(u.state, await getSettings(db)), theme: u.theme });
+  const publicUser = async (u: typeof users.$inferSelect) => ({ id: u.id, name: u.name, email: u.email, role: u.role, state: effectiveState(u.state, await getSettings(db)), theme: u.theme, permissions: effectivePermissions(u.role, u.permissions) });
 
   return async (app: FastifyInstance) => {
+    /**
+     * Server-Erkennung für die App (öffentlich, ohne Anmeldung): Die App prüft damit, ob unter der eingegebenen Adresse
+     * wirklich ein Steuer-Pause-Server läuft, und zeigt den Firmennamen auf dem Anmeldebildschirm.
+     */
+    app.get('/app-info', async () => ({ app: 'steuer-pause', apiVersion: 1, serverVersion: SERVER_VERSION, companyName: (await getSettings(db)).companyName }));
+
     /** Browser-Anmeldung: setzt das Sitzungs-Cookie (HttpOnly) */
     app.post('/auth/login', rate, async (req, reply) => {
       const u = await authenticate(req.body);

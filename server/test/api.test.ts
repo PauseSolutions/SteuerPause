@@ -1424,6 +1424,17 @@ describe('Rechte und Aufgaben-Boards', () => {
   const as = (email: string) => login(email).then((r) => r.headers);
   const mk = async (chef: Record<string, string>, email: string) => (await app.inject({ method: 'POST', url: '/api/users', headers: chef, payload: { email, name: email.split('@')[0], role: 'ma', state: null, employmentStart: '2026-01-05', weeklyHours: 40, password: 'passwort-12345' } })).json() as { id: string };
 
+  it('App-Anbindung: Server-Erkennung ohne Anmeldung, Rechte im Token-Login', async () => {
+    const info = await app.inject({ url: '/api/app-info' });
+    expect(info.statusCode).toBe(200);
+    expect(info.json()).toMatchObject({ app: 'steuer-pause', apiVersion: 1 });
+    expect(typeof info.json().companyName).toBe('string');
+    const res = await app.inject({ method: 'POST', url: '/api/auth/token', payload: { email: 'admin@t.de', password: 'passwort-12345', deviceName: 'iPhone' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().user.permissions).toEqual(['boards']);
+    expect(res.json().user.role).toBe('chef');
+  });
+
   it('Rechteverwaltung: nur Teamleitung; ohne Recht kein Zugriff, mit Recht schon; Teamleitung hat alles', async () => {
     const chef = await as('admin@t.de');
     const ana = await mk(chef, 'ana-b@t.de');
