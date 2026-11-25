@@ -122,3 +122,15 @@ table.cal tr.muted-row { opacity: 0.45; }
   .list li.ri > .ri-actions:has(.btn) { grid-column: 1 / -1; justify-content: stretch; } /* Knopf über die volle Breite */
   .list li.ri > .ri-actions .btn { width: 100%; justify-content: center; }
 }
+
+/* ===== Teamkalender: Namensspalte bleibt beim seitlichen Scrollen stehen (wichtig auf dem Handy) ===== */
+table.cal th.who, table.cal thead th:first-child { position: sticky; left: 0; z-index: 3; background: var(--surface); box-shadow: 1px 0 0 var(--border), 6px 0 8px -6px rgb(0 0 0 / 0.18); }
+table.cal tfoot th.who { background: var(--surface-2); }
+@media (max-width: 720px) {
+  table.cal th:first-child { width: 7rem; }
+  table.cal.sorting th:first-child { width: 11.5rem; }
+  table.cal th.who { font-size: 0.78rem; padding-left: 0.35rem; }
+  table.cal th.who > span { white-space: normal; line-height: 1.2; gap: 0.35rem; }
+  table.cal th.who .avatar { display: none; } /* Platz für die Namen */
+  table.cal th.who small { display: block; }
+}
