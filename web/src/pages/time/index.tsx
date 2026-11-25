@@ -5,8 +5,8 @@ import listPlugin from '@fullcalendar/list';
 import FullCalendar from '@fullcalendar/react';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarDays, ChevronLeft, ChevronRight, Lock, Plus } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { CalendarDays, ChevronLeft, ChevronRight, Coffee, Lock, Plus, Timer } from 'lucide-react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api, dateTimeDE, hm, isoWeekday, localISODate, netHours, typeLabel, workdaysOn, type Absence, type Entry, type Holiday, type Me, type Project, type Schedule, type Settings, type User } from '../../api';
 import { post, useApiMutation, useToast } from '../../ui';
 
@@ -79,6 +79,43 @@ export function TimePage({ me }: { me: Me }) {
     return m;
   }, [entries.data]);
   const rangeTotal = [...dayHours.values()].reduce((a, b) => a + b, 0);
+  /* Pausen je Tag = Lücken zwischen dem ersten Beginn und dem letzten Ende, die nicht erfasst sind */
+  const dayBreaks = useMemo(() => {
+    const byDay = new Map<string, Entry[]>();
+    for (const e of entries.data ?? []) { if (!e.endedAt) continue; const k = localISODate(new Date(e.startedAt)); byDay.set(k, [...(byDay.get(k) ?? []), e]); }
+    const m = new Map<string, number>();
+    for (const [k, list] of byDay) {
+      const span = Math.max(...list.map((e) => new Date(e.endedAt!).getTime())) - Math.min(...list.map((e) => new Date(e.startedAt).getTime()));
+      m.set(k, Math.max(0, span / 3_600_000 - list.reduce((a, e) => a + netHours(e), 0)));
+    }
+    return m;
+  }, [entries.data]);
+  const breakTotal = [...dayBreaks.values()].reduce((a, b) => a + b, 0);
+  const footDays = useMemo(() => {
+    const list: string[] = [];
+    if (range) for (let d = new Date(range.from); d < range.to && list.length < 8; d.setDate(d.getDate() + 1)) list.push(localISODate(d));
+    return list;
+  }, [range]);
+  /* Spalten der Summenleiste exakt unter die Kalenderspalten legen */
+  const sumRef = useRef<HTMLDivElement>(null);
+  const [sumCols, setSumCols] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const bar = sumRef.current;
+      const heads = bar?.parentElement?.querySelectorAll<HTMLElement>('.fc-col-header-cell');
+      if (!bar || !heads || heads.length === 0) { setSumCols(null); return; }
+      const grid = bar.querySelector('.tt-sum-grid');
+      if (!grid) { setSumCols(null); return; }
+      const left = grid.getBoundingClientRect().left;
+      const rects = [...heads].map((h) => h.getBoundingClientRect());
+      setSumCols(`${Math.max(0, rects[0]!.left - left)}px ${rects.map((r) => `${r.width}px`).join(' ')}`);
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    const ro = new ResizeObserver(measure);
+    if (sumRef.current?.parentElement) ro.observe(sumRef.current.parentElement);
+    return () => { window.removeEventListener('resize', measure); ro.disconnect(); };
+  }, [view, range, entries.data]);
 
   /* Teilzeit: freie Wochentage der angezeigten Person (Mo–Fr, an denen sie laut Sollzeit nicht arbeitet) */
   const schedQ = useQuery({ queryKey: ['schedules', viewUser], queryFn: () => api<Schedule[]>(`/users/${viewUser}/schedules`) });
@@ -217,7 +254,7 @@ export function TimePage({ me }: { me: Me }) {
           initialView={view}
           headerToolbar={false}
           viewDidMount={(a) => { a.el.querySelectorAll('.fc-scroller').forEach((e) => e.setAttribute('tabindex', '0')); /* Tastatur: scrollbare Fläche erreichbar (WCAG) */ a.el.querySelectorAll('table.fc-scrollgrid').forEach((e) => e.setAttribute('role', 'presentation')); /* reine Layout-Tabelle, sonst fehlen ARIA-Kindelemente */ }}
-          height="max(520px, calc(100vh - 215px))"
+          height="max(440px, calc(100vh - 300px))"
           allDaySlot={false}
           nowIndicator
           scrollTime="07:30:00"
@@ -259,6 +296,24 @@ export function TimePage({ me }: { me: Me }) {
           eventResize={onChange}
           eventClick={onEventClick}
         />
+        <div className="tt-sum" ref={sumRef} role="region" aria-label="Summen: gearbeitet und Pausen">
+          <div className="tt-sum-total">
+            <span><Timer size={15} /> Gearbeitet <strong>{hm(rangeTotal)} h</strong></span>
+            <span><Coffee size={15} /> Pausen <strong>{hm(breakTotal)} h</strong></span>
+            <span className="muted small">{view === 'timeGridDay' ? 'am Tag' : 'in dieser Woche'}</span>
+          </div>
+          {view === 'timeGridWeek' && (
+            <div className="tt-sum-grid" style={sumCols ? { gridTemplateColumns: sumCols } : { gridTemplateColumns: `3rem repeat(${Math.max(1, footDays.length)}, 1fr)` }}>
+              <div className="tt-sum-lab"><span title="Gearbeitet"><Timer size={14} /></span><span title="Pause"><Coffee size={14} /></span></div>
+              {footDays.map((d) => (
+                <div key={d} className="tt-sum-day">
+                  <span>{dayHours.get(d) ? `${hm(dayHours.get(d)!)} h` : '–'}</span>
+                  <span className="muted">{dayBreaks.get(d) ? `${hm(dayBreaks.get(d)!)} h` : '–'}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </section>
 
       {dialog && (
