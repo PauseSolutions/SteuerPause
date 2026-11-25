@@ -12,7 +12,7 @@ Der Workflow `clockodo-sync.json` spiegelt die Zeiten des Clockodo-Kunden **1003
 3. **Manuell starten** zum Testen, danach den Workflow aktivieren (läuft alle 30 Minuten).
 
 ## Was passiert
-- Zeiten werden **je Mitarbeiter** geholt und über die **E-Mail-Adresse** dem Portal-Benutzer zugeordnet. Unbekannte Adressen stehen im Ergebnis unter `unknownUsers`.
+- Zeiten werden **je Mitarbeiter** über die Clockodo-API **v3** geholt und über die **E-Mail-Adresse** dem Portal-Benutzer zugeordnet. Unbekannte Adressen stehen im Ergebnis unter `unknownUsers`.
 - Neu in Clockodo → wird angelegt. Geändert → wird aktualisiert. **Gelöscht in Clockodo → wird im Portal gelöscht** (nur im 14-Tage-Fenster und nur Einträge, die aus Clockodo stammen). Manuell im Portal erfasste Zeiten bleiben unberührt.
 - Wiederholte Läufe erzeugen keine Doppelten (Schlüssel: `clockodo:<Clockodo-ID>`).
 - Laufende Uhren (ohne Ende) werden erst nach dem Stoppen übernommen.
