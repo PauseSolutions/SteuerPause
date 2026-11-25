@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Archive, ArchiveRestore, CalendarPlus, Trash2, UserPlus, ChevronLeft, ChevronRight, MapPin, Pencil, ShieldAlert, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, Archive, CalendarPlus, ArchiveRestore, Trash2, UserPlus, ChevronLeft, ChevronRight, MapPin, ShieldAlert, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import {
@@ -153,10 +153,6 @@ export function EmployeePage({ me }: { me: Me }) {
               <span>seit {dateDE(user.employmentStart)}{user.employmentEnd && <> · <strong className={user.employmentEnd < localISODate(new Date()) ? 'neg' : ''}>{user.employmentEnd < localISODate(new Date()) ? 'Vertrag beendet am' : 'Vertrag endet am'} {dateDE(user.employmentEnd)}</strong></>}</span>
               <span>{hoursLabel(user)}{isPartTime(user.workdays) ? ` · ${workdaysLabel(user.workdays)}` : ''}</span>
             </div>
-          </div>
-          <div className="row" style={{ marginLeft: 'auto', flexWrap: 'wrap' }}>
-            <Link className="btn" to={`/abwesenheiten?for=${id}`}><CalendarPlus size={16} /> Abwesenheit eintragen</Link>
-            <button type="button" className="btn" onClick={() => setTab('master')}><Pencil size={16} /> Stammdaten bearbeiten</button>
           </div>
         </div>
       </div>

@@ -109,7 +109,7 @@ Karten in dieser Reihenfolge: **AU ausstehend (n)** (je Person: Zeitraum, Kalend
 
 ![Mitarbeiterseite](screenshots/18-mitarbeiter-ueberblick.png)
 **Mitarbeiterseite `/team/:id`** – *alles über eine Person* (zeigt auch die Arbeitstage, z. B. „Di–Fr“):
-- **Kopf:** großer Avatar, Name, Rolle, E-Mail, Bundesland („wie Firma“ falls kein eigenes), Eintrittsdatum, Sollzeit; Buttons **Abwesenheit eintragen** (öffnet Abwesenheiten für diese Person) und **Stammdaten bearbeiten** (öffnet das Bearbeiten-Formular).
+- **Kopf:** großer Avatar, Name, Rolle, E-Mail, Bundesland („wie Firma“ falls kein eigenes), Eintrittsdatum, Sollzeit; Stammdaten bearbeitest du im Reiter *Stammdaten*, Abwesenheiten trägst du unter *Abwesenheiten* ein („Eintragen für“).
 - **Fünf Kennzahlen:** Überstundenkonto, Resturlaub, Krank-Tage des Jahres, AU ausstehend, Zeithinweise (90 Tage).
 - **Reiter:** *Überblick* (Stammdaten & Sollzeit-Verlauf, Urlaubskonto + Ansprüche je Jahr, Auffälligkeiten, Krank-Liste), *Zeiten* (Monat blättern; je Tag Uhrzeiten, Projekt, Pause, Summe, rote Marke bei Verstoß), *Abwesenheiten* (Jahr; Liste mit Status, Eintragen, Stornieren), *Überstunden* (Monatstabelle).
 ![Zeiten](screenshots/19-mitarbeiter-zeiten.png) ![Abwesenheiten](screenshots/20-mitarbeiter-abwesenheiten.png) ![Überstunden](screenshots/21-mitarbeiter-ueberstunden.png)
