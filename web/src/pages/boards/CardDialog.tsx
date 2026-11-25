@@ -1,6 +1,7 @@
 import { Check, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { DateField } from '../../ui';
+import { RichEditor } from './RichEditor';
 import { CARD_COLORS, COLOR_LABEL, UserDot, type CardT, type Column, type Person } from './shared';
 
 export interface CardPatch { title: string; description: string; dueDate: string | null; color: string | null; done: boolean; assigneeIds: string[]; columnId: string }
@@ -32,9 +33,7 @@ export function CardDialog({ card, columns, people, onClose, onSave, onDelete }:
           </label>
           <div className="field"><span>Frist</span><DateField value={due} onChange={setDue} label="Frist" /></div>
         </div>
-        <label className="field"><span>Beschreibung</span>
-          <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={5} placeholder="Notizen, Links, Details …" maxLength={10000} />
-        </label>
+        <div className="field"><span>Beschreibung</span><RichEditor value={description} onChange={setDescription} /></div>
         <div className="field">
           <span>Farbe</span>
           <div className="color-pick" role="group" aria-label="Farbe">

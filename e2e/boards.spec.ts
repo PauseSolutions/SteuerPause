@@ -16,6 +16,14 @@ test('Aufgaben-Boards: Rechte vergeben, Board anlegen, Spalten, Karten, Verantwo
   await ma.page.reload();
   await expect(ma.page.getByRole('link', { name: 'Aufgaben' })).toBeVisible();
 
+  // Auch ein Chef kann sich das Recht abschalten (Menüpunkt verschwindet) und wieder anschalten
+  await page.getByLabel('Aufgaben-Boards für Administrator').click();
+  await page.reload();
+  await expect(page.getByRole('link', { name: 'Aufgaben' })).toHaveCount(0);
+  await page.getByLabel('Aufgaben-Boards für Administrator').click();
+  await page.reload();
+  await expect(page.getByRole('link', { name: 'Aufgaben' })).toBeVisible();
+
   // Chef legt ein Board an
   await page.goto('/aufgaben');
   await page.getByRole('button', { name: 'Neues Board' }).click();
@@ -49,14 +57,24 @@ test('Aufgaben-Boards: Rechte vergeben, Board anlegen, Spalten, Karten, Verantwo
 
   // Karte öffnen, Kollegin verantwortlich machen
   await page.getByRole('button', { name: 'Karte öffnen: Bilanz prüfen' }).click();
+  await page.getByRole('textbox', { name: 'Beschreibung' }).fill('Wichtig: **bis Freitag**');
+  await page.getByRole('button', { name: 'Fett' }).click();
   await page.getByRole('checkbox', { name: /Board Kollegin/ }).check({ force: true });
   await page.getByRole('button', { name: 'Speichern' }).click();
   await expect(todo.getByLabel(/Board Kollegin/)).toBeVisible();
 
-  // „Meine Karten“ blendet die Karte aus (sie gehört der Kollegin)
-  await page.getByRole('button', { name: /Meine Karten/ }).click();
+  // Filter „Nur meine Aufgaben“ blendet die Karte aus (sie gehört der Kollegin)
+  await page.getByRole('button', { name: 'Nur meine Aufgaben' }).click();
   await expect(todo.getByText('Bilanz prüfen')).toHaveCount(0);
-  await page.getByRole('button', { name: /Meine Karten/ }).click();
+  await page.getByRole('button', { name: 'Filter zurücksetzen' }).click();
+  await expect(todo.getByText('Bilanz prüfen')).toBeVisible();
+
+  // Listenansicht mit Sortierung
+  await page.getByRole('button', { name: 'Liste' }).click();
+  await expect(page.getByRole('row', { name: /Bilanz prüfen/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Karte', exact: true }).click();
+  await expect(page.getByRole('columnheader', { name: /Karte/ })).toHaveAttribute('aria-sort', 'ascending');
+  await page.getByRole('button', { name: 'Board', exact: true }).click();
   await expect(todo.getByText('Bilanz prüfen')).toBeVisible();
 
   // „Meine Aufgaben“ der Kollegin zeigt die Karte

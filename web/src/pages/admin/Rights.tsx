@@ -3,7 +3,7 @@ import { api, roleLabel } from '../../api';
 import { Card, useToast } from '../../ui';
 
 interface Perm { key: string; label: string; description: string }
-interface RightsUser { id: string; name: string; email: string; role: 'chef' | 'ma'; permissions: string[] }
+interface RightsUser { id: string; name: string; email: string; role: 'chef' | 'ma'; permissions: string[]; effective: string[] }
 
 /** Rechte: Rolle (Chef / MA) und Zusatzrechte je Benutzer */
 export function RightsTab() {
@@ -18,14 +18,14 @@ export function RightsTab() {
     try { await api(`/users/${u.id}`, { method: 'PATCH', body: { role } }); done(); } catch (e) { toast((e as Error).message, 'error'); }
   };
   const toggle = async (u: RightsUser, key: string) => {
-    const cur = new Set(u.permissions ?? []);
+    const cur = new Set(u.effective);
     if (cur.has(key)) cur.delete(key); else cur.add(key);
     try { await api(`/users/${u.id}/permissions`, { method: 'PUT', body: { permissions: [...cur] } }); done(); } catch (e) { toast((e as Error).message, 'error'); }
   };
 
   return (
     <Card title="Rollen und Rechte">
-      <p className="muted">Die Rolle bestimmt den Grundumfang: <strong>Chef</strong> darf alles (Teamleitung, Einstellungen, alle Funktionen), <strong>MA</strong> nur die eigenen Daten. Zusatzrechte schalten einzelne Funktionen für Mitarbeiter frei.</p>
+      <p className="muted">Die Rolle bestimmt den Grundumfang: <strong>Chef</strong> darf alles (Teamleitung, Einstellungen), <strong>MA</strong> nur die eigenen Daten. Die Schalter geben einzelne Funktionen frei – bei Mitarbeitern wie bei Chefs; ein Chef kann sich eine Funktion also auch abschalten.</p>
       <div className="table-wrap">
         <table className="rights-table">
           <thead><tr><th>Benutzer</th><th>Rolle</th>{(perms.data ?? []).map((p) => <th key={p.key} title={p.description}>{p.label}</th>)}</tr></thead>
@@ -40,8 +40,8 @@ export function RightsTab() {
                 </td>
                 {(perms.data ?? []).map((p) => (
                   <td key={p.key}>
-                    <label className="switch" title={u.role === 'chef' ? 'Chefs haben alle Rechte' : p.description}>
-                      <input type="checkbox" aria-label={`${p.label} für ${u.name}`} disabled={u.role === 'chef'} checked={u.role === 'chef' || !!u.permissions?.includes(p.key)} onChange={() => void toggle(u, p.key)} />
+                    <label className="switch" title={p.description}>
+                      <input type="checkbox" aria-label={`${p.label} für ${u.name}`} checked={u.effective.includes(p.key)} onChange={() => void toggle(u, p.key)} />
                     </label>
                   </td>
                 ))}

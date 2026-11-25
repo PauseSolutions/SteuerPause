@@ -223,7 +223,7 @@ export function boardRoutes(db: Db) {
     /* ---------- Karten ---------- */
     const cardBody = z.object({
       title: name,
-      description: z.string().max(10_000).default(''),
+      description: z.string().max(50_000).default(''),
       dueDate: dateStr.nullish(),
       color: z.enum(COLORS).nullish(),
       assigneeIds: z.array(uuid).max(200).default([]),

@@ -1438,6 +1438,13 @@ describe('Rechte und Aufgaben-Boards', () => {
     expect((await app.inject({ url: '/api/auth/me', headers: anaH })).json().permissions).toEqual(['boards']);
     const list = (await app.inject({ url: '/api/permissions', headers: chef })).json();
     expect(list.users.find((u: { id: string }) => u.id === ana.id)).toMatchObject({ role: 'ma', permissions: ['boards'] });
+
+    // Auch die Teamleitung kann sich das Recht ab- und wieder anschalten
+    const chefId = (await app.inject({ url: '/api/auth/me', headers: chef })).json().id;
+    expect((await app.inject({ method: 'PUT', url: `/api/users/${chefId}/permissions`, headers: chef, payload: { permissions: [] } })).json().effective).toEqual([]);
+    expect((await app.inject({ url: '/api/boards', headers: chef })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'PUT', url: `/api/users/${chefId}/permissions`, headers: chef, payload: { permissions: ['boards'] } })).json().effective).toEqual(['boards']);
+    expect((await app.inject({ url: '/api/boards', headers: chef })).statusCode).toBe(200);
   });
 
   it('Boards: privat nur für Besitzer und Mitarbeiter, öffentlich für alle mit Recht; Spalten, Karten, Verschieben, Verantwortliche', async () => {

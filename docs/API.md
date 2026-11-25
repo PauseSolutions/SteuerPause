@@ -2574,7 +2574,7 @@ Gleicht alle Abwesenheiten mit dem Kalender ab (läuft zusätzlich stündlich au
 
 ## Rechte und Aufgaben-Boards
 
-Jeder Benutzer hat eine **Rolle** (`chef` / `ma`). Zusätzlich gibt es **Rechte** je Benutzer (aktuell `boards` = Aufgaben-Boards); die Rolle `chef` hat immer alle Rechte. `GET /auth/me` liefert die wirksamen Rechte in `permissions`. Ohne das Recht antworten alle `/boards`-Endpunkte mit `403`.
+Jeder Benutzer hat eine **Rolle** (`chef` / `ma`). Zusätzlich gibt es **Rechte** je Benutzer (aktuell `boards` = Aufgaben-Boards); die Rolle `chef` hat standardmäßig alle Rechte; ein Chef kann sich Rechte aber auch abschalten (sobald eine Auswahl gespeichert ist, gilt sie). `GET /auth/me` liefert die wirksamen Rechte in `permissions`. Ohne das Recht antworten alle `/boards`-Endpunkte mit `403`.
 
 ### `GET /permissions` – Rechte aller Benutzer (Chef)
 

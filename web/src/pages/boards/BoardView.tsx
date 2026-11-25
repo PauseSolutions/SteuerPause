@@ -1,13 +1,16 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ChevronLeft, ChevronRight, CircleCheck, Globe, GripVertical, Lock, MessageSquareText, MoreHorizontal, Plus, Settings2, UserRound } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, Columns3, LayoutList, ChevronLeft, ChevronRight, CircleCheck, Filter, Globe, GripVertical, Lock, MessageSquareText, MoreHorizontal, Plus, Settings2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api, ApiError, type Me } from '../../api';
 import { ConfirmDialog, useToast } from '../../ui';
 import { CardDialog, type CardPatch } from './CardDialog';
 import { ShareDialog } from './ShareDialog';
-import { AvatarStack, CARD_COLORS, dueInfo, type BoardData, type CardT, type Column, type Person } from './shared';
+import { AvatarStack, CARD_COLORS, dueInfo, daysUntil, type BoardData, type CardT, type Column, type Person } from './shared';
 
+type Who = 'all' | 'me' | 'none' | string;
+interface FilterState { q: string; who: Who; due: 'all' | 'overdue' | 'week' | 'none'; hideDone: boolean }
+const NO_FILTER: FilterState = { q: '', who: 'all', due: 'all', hideDone: false };
 const byPos = (a: { position: number }, b: { position: number }) => a.position - b.position;
 
 /** Eine Board-Seite: Spalten und Karten, Drag & Drop, Filter, Teilen */
@@ -24,14 +27,18 @@ export function BoardPage({ me }: { me: Me }) {
   });
   const data = q.data;
 
-  // „Meine Karten“ wird pro Board gemerkt
-  const storeKey = `board-mine-${id}`;
-  const [mine, setMine] = useState(() => { try { return localStorage.getItem(storeKey) === '1'; } catch { return false; } });
-  useEffect(() => { try { localStorage.setItem(storeKey, mine ? '1' : '0'); } catch { /* ohne Speicher weiter */ } }, [mine, storeKey]);
-  const filterOn = mine;
+  // Filter wird pro Board gemerkt
+  const storeKey = `board-filter-${id}`;
+  const [filter, setFilter] = useState<FilterState>(() => { try { return { ...NO_FILTER, ...JSON.parse(localStorage.getItem(storeKey) ?? '{}') }; } catch { return NO_FILTER; } });
+  useEffect(() => { try { localStorage.setItem(storeKey, JSON.stringify(filter)); } catch { /* ohne Speicher weiter */ } }, [filter, storeKey]);
+  const filterOn = filter.q !== '' || filter.who !== 'all' || filter.due !== 'all' || filter.hideDone;
 
+  const viewKey = `board-view-${id}`;
+  const [view, setView] = useState<'board' | 'list'>(() => { try { return localStorage.getItem(viewKey) === 'list' ? 'list' : 'board'; } catch { return 'board'; } });
+  useEffect(() => { try { localStorage.setItem(viewKey, view); } catch { /* ohne Speicher weiter */ } }, [view, viewKey]);
   const [openCard, setOpenCard] = useState<string | null>(null);
   const [showShare, setShowShare] = useState(false);
+  const [showFilter, setShowFilter] = useState(false);
   const [delColumn, setDelColumn] = useState<Column | null>(null);
   const [drag, setDrag] = useState<{ kind: 'card' | 'col'; id: string } | null>(null);
   const [drop, setDrop] = useState<{ columnId: string; index: number } | null>(null);
@@ -45,7 +52,17 @@ export function BoardPage({ me }: { me: Me }) {
   const personOf = (uid: string): Person => people.find((p) => p.id === uid) ?? { id: uid, name: 'Unbekannt' };
   const columns = useMemo(() => [...(data?.columns ?? [])].sort(byPos), [data]);
 
-  const matches = (c: CardT) => !mine || c.assigneeIds.includes(me.id);
+  const matches = (c: CardT) => {
+    if (filter.hideDone && c.done) return false;
+    if (filter.q && !`${c.title} ${c.description}`.toLowerCase().includes(filter.q.toLowerCase())) return false;
+    if (filter.who === 'me' && !c.assigneeIds.includes(me.id)) return false;
+    if (filter.who === 'none' && c.assigneeIds.length > 0) return false;
+    if (!['all', 'me', 'none'].includes(filter.who) && !c.assigneeIds.includes(filter.who)) return false;
+    if (filter.due === 'overdue' && !(c.dueDate && !c.done && daysUntil(c.dueDate) < 0)) return false;
+    if (filter.due === 'week' && !(c.dueDate && !c.done && daysUntil(c.dueDate) >= 0 && daysUntil(c.dueDate) <= 7)) return false;
+    if (filter.due === 'none' && c.dueDate) return false;
+    return true;
+  };
   const allCards = data?.cards ?? [];
   const shownCount = allCards.filter(matches).length;
 
@@ -141,13 +158,42 @@ export function BoardPage({ me }: { me: Me }) {
           </div>
           <div className="board-actions">
             {board.visibility === 'private' && <AvatarStack users={memberUsers} max={5} size={30} />}
-            <button type="button" className={`btn sm ${mine ? 'primary' : ''}`} aria-pressed={mine} onClick={() => setMine((v) => !v)}><UserRound size={15} /> Meine Karten{mine ? ` (${shownCount})` : ''}</button>
+            <div className="view-switch" role="group" aria-label="Ansicht">
+              <button type="button" className={view === 'board' ? 'on' : ''} aria-pressed={view === 'board'} onClick={() => setView('board')}><Columns3 size={15} /> Board</button>
+              <button type="button" className={view === 'list' ? 'on' : ''} aria-pressed={view === 'list'} onClick={() => setView('list')}><LayoutList size={15} /> Liste</button>
+            </div>
+            <button type="button" className={`btn sm ${filterOn ? 'primary' : ''}`} aria-expanded={showFilter} onClick={() => setShowFilter((v) => !v)}><Filter size={15} /> Filter{filterOn ? ` (${shownCount}/${allCards.length})` : ''}</button>
             <button type="button" className="btn sm" onClick={() => setShowShare(true)}><Settings2 size={15} /> {board.canManage ? 'Teilen & Einstellungen' : 'Mitarbeiter'}</button>
           </div>
         </div>
         {board.description && <p className="muted board-desc">{board.description}</p>}
+        <div className="filter-quick" role="group" aria-label="Schnellfilter">
+          <button type="button" className={filter.who === 'me' ? 'on' : ''} aria-pressed={filter.who === 'me'} onClick={() => setFilter((f) => ({ ...f, who: f.who === 'me' ? 'all' : 'me' }))}>Nur meine Aufgaben</button>
+          <button type="button" className={filter.due === 'overdue' ? 'on' : ''} aria-pressed={filter.due === 'overdue'} onClick={() => setFilter((f) => ({ ...f, due: f.due === 'overdue' ? 'all' : 'overdue' }))}>Überfällig</button>
+          <button type="button" className={filter.hideDone ? 'on' : ''} aria-pressed={filter.hideDone} onClick={() => setFilter((f) => ({ ...f, hideDone: !f.hideDone }))}>Erledigte ausblenden</button>
+          {filterOn && <button type="button" className="clear" onClick={() => setFilter(NO_FILTER)}><X size={13} /> Filter zurücksetzen</button>}
+        </div>
+        {showFilter && (
+          <div className="filter-panel">
+            <label className="field"><span>Suchen</span><input value={filter.q} onChange={(e) => setFilter((f) => ({ ...f, q: e.target.value }))} placeholder="Titel oder Beschreibung" /></label>
+            <label className="field"><span>Verantwortlich</span>
+              <select value={filter.who} onChange={(e) => setFilter((f) => ({ ...f, who: e.target.value }))}>
+                <option value="all">Alle</option><option value="me">Nur ich</option><option value="none">Niemand zugewiesen</option>
+                {allPeople.filter((p) => p.id !== me.id).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </label>
+            <label className="field"><span>Frist</span>
+              <select value={filter.due} onChange={(e) => setFilter((f) => ({ ...f, due: e.target.value as FilterState['due'] }))}>
+                <option value="all">Alle</option><option value="overdue">Überfällig</option><option value="week">In den nächsten 7 Tagen</option><option value="none">Ohne Frist</option>
+              </select>
+            </label>
+          </div>
+        )}
       </div>
 
+      {view === 'list' ? (
+        <ListView cards={allCards.filter(matches)} columns={columns} people={allPeople} onOpen={setOpenCard} onToggle={toggleDone} />
+      ) : (
       <div className="board-scroll" onDragOver={boardOver} onDrop={boardDrop} onDragEnd={() => { setDrag(null); setDrop(null); setColDrop(null); }}>
         <div className="board-cols">
           {columns.map((col, ci) => {
@@ -178,7 +224,7 @@ export function BoardPage({ me }: { me: Me }) {
                     );
                   })}
                   {dropHere !== null && dropHere >= cards.filter((x) => x.id !== drag?.id).length && <div className="drop-line" />}
-                  {shown.length === 0 && dropHere === null && <p className="col-empty">{cards.length ? 'Keine eigenen Karten' : 'Keine Karten'}</p>}
+                  {shown.length === 0 && dropHere === null && <p className="col-empty">{cards.length ? 'Keine Treffer' : 'Keine Karten'}</p>}
                 </div>
                 <Composer onAdd={(t) => addCard(col.id, t)} />
               </section>
@@ -187,6 +233,7 @@ export function BoardPage({ me }: { me: Me }) {
           <AddColumn onAdd={addColumn} />
         </div>
       </div>
+      )}
 
       {card && <CardDialog key={card.id} card={card} columns={columns} people={people.length ? people : [personOf(me.id)]} onClose={() => setOpenCard(null)} onSave={(p) => saveCard(card.id, p)}
         onDelete={() => { setOpenCard(null); void run(api(`/boards/${id}/cards/${card.id}`, { method: 'DELETE' })); }} />}
@@ -284,5 +331,62 @@ function AddColumn({ onAdd }: { onAdd: (name: string) => void }) {
       <input autoFocus value={name} maxLength={120} placeholder="Name der Spalte" aria-label="Name der neuen Spalte" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { setOpen(false); setName(''); } }} />
       <div className="row"><button className="btn primary sm">Anlegen</button><button type="button" className="btn sm" onClick={() => { setOpen(false); setName(''); }}>Abbrechen</button></div>
     </form>
+  );
+}
+
+
+type SortKey = 'title' | 'column' | 'assignee' | 'due' | 'status';
+function ListView({ cards, columns, people, onOpen, onToggle }: { cards: CardT[]; columns: Column[]; people: Person[]; onOpen: (id: string) => void; onToggle: (c: CardT) => void }) {
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'due', dir: 1 });
+  const colIdx = new Map(columns.map((c, i) => [c.id, i]));
+  const colName = (id: string) => columns.find((c) => c.id === id)?.name ?? '';
+  const names = (c: CardT) => c.assigneeIds.map((i) => people.find((p) => p.id === i)?.name ?? '').filter(Boolean).sort((a, b) => a.localeCompare(b, 'de'));
+  const rows = [...cards].sort((a, b) => {
+    const cmp = (() => {
+      switch (sort.key) {
+        case 'title': return a.title.localeCompare(b.title, 'de');
+        case 'column': return (colIdx.get(a.columnId) ?? 0) - (colIdx.get(b.columnId) ?? 0) || a.position - b.position;
+        case 'assignee': return (names(a)[0] ?? '\uffff').localeCompare(names(b)[0] ?? '\uffff', 'de');
+        case 'status': return Number(a.done) - Number(b.done);
+        case 'due': if (!a.dueDate && !b.dueDate) return 0; if (!a.dueDate) return 1 * sort.dir; if (!b.dueDate) return -1 * sort.dir; return a.dueDate.localeCompare(b.dueDate);
+      }
+    })();
+    return cmp * sort.dir || a.title.localeCompare(b.title, 'de');
+  });
+  const th = (key: SortKey, label: string) => {
+    const on = sort.key === key;
+    return (
+      <th aria-sort={on ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
+        <button type="button" className="sort-btn" onClick={() => setSort((s) => (s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: 1 }))}>
+          {label} {on ? (sort.dir === 1 ? <ArrowUp size={13} /> : <ArrowDown size={13} />) : <ArrowUpDown size={13} className="muted" />}
+        </button>
+      </th>
+    );
+  };
+  if (cards.length === 0) return <div className="card"><p className="muted" style={{ margin: 0 }}>Keine Karten.</p></div>;
+  return (
+    <div className="card list-view">
+      <div className="table-wrap">
+        <table className="cards-table">
+          <thead><tr><th className="chk" aria-label="Erledigt" />{th('title', 'Karte')}{th('column', 'Spalte')}{th('assignee', 'Verantwortlich')}{th('due', 'Frist')}{th('status', 'Status')}</tr></thead>
+          <tbody>
+            {rows.map((c) => {
+              const due = dueInfo(c.dueDate, c.done);
+              const who = c.assigneeIds.map((i) => people.find((p) => p.id === i)).filter((p): p is Person => !!p);
+              return (
+                <tr key={c.id} className={c.done ? 'done' : ''}>
+                  <td className="chk"><button type="button" className={`b-check ${c.done ? 'on' : ''}`} onClick={() => onToggle(c)} aria-pressed={c.done} aria-label={c.done ? 'Als offen markieren' : 'Als erledigt markieren'}><CircleCheck size={18} /></button></td>
+                  <td><button type="button" className="row-title" onClick={() => onOpen(c.id)} aria-label={`Karte öffnen: ${c.title}`}>{c.color && <span className="b-dot" style={{ background: CARD_COLORS[c.color] }} />}<span>{c.title}</span></button></td>
+                  <td>{colName(c.columnId)}</td>
+                  <td>{who.length ? <span className="who-cell"><AvatarStack users={who} max={4} size={24} /><span className="muted small">{who.map((p) => p.name).join(', ')}</span></span> : <span className="muted">–</span>}</td>
+                  <td>{due ? <span className={`due ${due.tone}`}>{due.label}</span> : <span className="muted">–</span>}</td>
+                  <td>{c.done ? <span className="badge approved">Erledigt</span> : <span className="badge">Offen</span>}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }
