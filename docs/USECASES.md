@@ -65,9 +65,9 @@ Jeder Anwendungsfall nennt **wer** ihn nutzt, **was** passiert, den **Ablauf**, 
 ## D. Abwesenheiten
 
 ### UC-30 Urlaub beantragen
-- **Wer:** MA (Chef kann für andere eintragen). **Ablauf:** Zeitraum im Kalender wählen (Feiertage/bereits Eingetragenes sichtbar), Live-Zusammenfassung mit **Arbeitstagen** (nach persönlichem Arbeitszeitmodell, ohne Feiertage), Resturlaub-Prüfung, optional halber Tag und Notiz → „Urlaub beantragen“. Status **Offen** bis zur Entscheidung; die Teamleitung bekommt (wenn aktiv) eine E-Mail.
+- **Wer:** MA (Chef kann für andere eintragen). **Ablauf:** Seite „Abwesenheiten“ → Knopf **„Neue Abwesenheit“** (Dialog) → Zeitraum im Kalender wählen (Feiertage/bereits Eingetragenes sichtbar), Live-Zusammenfassung mit **Arbeitstagen** (nach persönlichem Arbeitszeitmodell, ohne Feiertage), Resturlaub-Prüfung, optional halber Tag und Notiz → „Urlaub beantragen“. Status **Offen** bis zur Entscheidung; die Teamleitung bekommt (wenn aktiv) eine E-Mail.
 - **API:** `GET /absences/preview`, `GET /absences/balance`, `POST /absences`, `GET /absences`.
-- **Bilder:** `ios/14-abwesenheiten.png`, `ios/41-ma-abwesenheiten.png`, `14-abwesenheiten.png`, `41-ma-abwesenheiten.png`, Teilzeit: `61-teilzeit-urlaub-vorschau.png`.
+- **Seite:** oben kompaktes Urlaubskonto (Resturlaub, Genommen, Beantragt, Krank), darunter die **Tabelle aller Abwesenheiten** (Filter Alle/Urlaub/Krank/Sonstiges, Zeile aufklappen für Details). **Bilder:** `ios/14-abwesenheiten.png`, `ios/14b-abwesenheit-details.png`, `ios/14c-abwesenheit-neu.png`, `ios/41-ma-abwesenheiten.png`, `14-abwesenheiten.png`, `41-ma-abwesenheiten.png`, Teilzeit: `61-teilzeit-urlaub-vorschau.png`.
 
 ### UC-31 Krank melden
 - Art „Krank“ wählen; wird sofort als „krank gemeldet“ geführt (nie „genehmigt“). Dauert die Krankmeldung länger als die eingestellte Zahl Kalendertage (Standard 3), wird die **AU** (ärztliche Bescheinigung) fällig → „AU ausstehend“. Krank während Urlaub wandelt Urlaubstage in Krankheit um (Urlaub wird gutgeschrieben).

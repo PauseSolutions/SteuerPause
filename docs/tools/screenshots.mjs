@@ -181,8 +181,10 @@ async function run(target) {
   });
 
   /* Abwesenheiten, Anträge */
-  await guard('14-abwesenheiten.png', async () => { await go('/abwesenheiten'); await snap(page, target, '14-abwesenheiten.png'); });
-  await guard('15-abwesenheit-krank.png', async () => { await go('/abwesenheiten'); await page.getByRole('radio', { name: /Krank/ }).click(); await snap(page, target, '15-abwesenheit-krank.png'); });
+  await guard('14-abwesenheiten.png', async () => { await go(`/abwesenheiten?for=${anna.id}`); await snap(page, target, '14-abwesenheiten.png'); });
+  await guard('14b-abwesenheit-details.png', async () => { await go(`/abwesenheiten?for=${anna.id}`); await page.locator('.row-toggle').first().click(); await snap(page, target, '14b-abwesenheit-details.png'); });
+  await guard('14c-abwesenheit-neu.png', async () => { await go('/abwesenheiten'); await page.getByRole('button', { name: 'Neue Abwesenheit' }).first().click(); await snap(page, target, '14c-abwesenheit-neu.png', { full: false }); await page.keyboard.press('Escape'); });
+  await guard('15-abwesenheit-krank.png', async () => { await go('/abwesenheiten'); await page.getByRole('button', { name: 'Neue Abwesenheit' }).first().click(); await page.getByRole('radio', { name: /Krank/ }).click(); await snap(page, target, '15-abwesenheit-krank.png', { full: false }); await page.keyboard.press('Escape'); });
   await guard('16-antraege.png', async () => { await go('/genehmigungen'); await snap(page, target, '16-antraege.png'); });
 
   /* Team */

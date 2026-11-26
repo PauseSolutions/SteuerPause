@@ -12,13 +12,15 @@ test('Teilzeit (Di–Fr): freie Wochentage zählen nicht als Urlaub und erschein
 
   await page.reload();
   await page.getByRole('link', { name: 'Abwesenheiten' }).click();
+  await page.getByRole('button', { name: 'Neue Abwesenheit' }).first().click();
   await page.getByLabel('Eintragen für Mitarbeiter').selectOption({ label: anna.name });
   await page.getByLabel('Von', { exact: true }).fill(de(iso(monday)));
+  await expect(page.getByLabel('Bis', { exact: true })).not.toHaveValue(''); // Von setzt Bis automatisch – erst danach Bis ändern
   await page.getByLabel('Bis', { exact: true }).fill(de(iso(monday, 18)));
   await expect(page.locator('.sum-days')).toContainText('12');
   await expect(page.getByText(/freie Tage \(Montag\)/)).toBeVisible();
   await page.getByRole('button', { name: 'Eintragen' }).last().click();
-  await expect(page.locator('.req', { hasText: 'Urlaub' }).first()).toContainText('12');
+  await expect(page.locator('.abs-row', { hasText: 'Urlaub' }).first()).toContainText('12');
 
   // Teamkalender zeigt für Anna die Montage grau („arbeitet nicht“)
   await page.getByRole('link', { name: 'Übersicht', exact: true }).click();

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { CalendarOff, ChevronLeft, ChevronRight, Info, Palmtree, Send, ShieldAlert, ShieldCheck, Thermometer, TriangleAlert } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { CalendarOff, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Info, Palmtree, Plus, Send, ShieldAlert, ShieldCheck, Thermometer, TriangleAlert, X } from 'lucide-react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { DayPicker } from 'react-day-picker';
 import { useSearchParams } from 'react-router';
 import { de } from 'react-day-picker/locale';
@@ -17,6 +17,9 @@ export function AbsencesPage({ me }: { me: Me }) {
   const [params] = useSearchParams();
   const [forUser, setForUser] = useState(me.role === 'chef' ? (params.get('for') ?? me.id) : me.id); // Deep-Link aus der Mitarbeiterseite
   const [type, setType] = useState<AbsenceType>('vacation');
+  const [open, setOpen] = useState(false); // Dialog „Neue Abwesenheit“
+  const [filter, setFilter] = useState<'all' | AbsenceType>('all');
+  const [expanded, setExpanded] = useState<string | null>(null);
   // Beim Öffnen ist bewusst kein Tag vorausgewählt
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -56,7 +59,7 @@ export function AbsencesPage({ me }: { me: Me }) {
     }
     return r;
   };
-  const create = useApiMutation((v: object) => post('/absences', v).then(announce), keys, () => { setNote(''); const y = Number(from.slice(0, 4)); if (y) setYear(y); }); // Liste und Konto springen zum Jahr des neuen Eintrags
+  const create = useApiMutation((v: object) => post('/absences', v).then(announce), keys, () => { setNote(''); setOpen(false); setFrom(''); setTo(''); const y = Number(from.slice(0, 4)); if (y) setYear(y); }); // Liste und Konto springen zum Jahr des neuen Eintrags
   const cancel = useApiMutation((id: string) => post(`/absences/${id}/cancel`), keys);
   const sickNote = useApiMutation((v: { id: string; received: boolean }) => post(`/absences/${v.id}/sick-note`, { received: v.received }), keys);
 
@@ -75,52 +78,130 @@ export function AbsencesPage({ me }: { me: Me }) {
   const total = b ? b.entitlement + b.carryover : 0;
   const pct = (n: number) => (total ? `${Math.min(100, (n / total) * 100)}%` : '0%');
 
+  const list = mine.data ?? [];
+  const sickDays = list.filter((x) => x.type === 'sick' && x.status !== 'cancelled' && x.status !== 'rejected').reduce((n, x) => n + x.days, 0);
+  const needAu = list.filter((x) => x.type === 'sick' && x.status === 'approved' && x.sickNote?.required && !x.sickNote.confirmed).length;
+  const counts: Record<'all' | AbsenceType, number> = { all: list.length, vacation: list.filter((x) => x.type === 'vacation').length, sick: list.filter((x) => x.type === 'sick').length, other: list.filter((x) => x.type === 'other').length };
+  const shownList = [...list].filter((x) => filter === 'all' || x.type === filter).sort((x, y) => y.startDate.localeCompare(x.startDate));
+  const personName = own ? '' : (target?.name ?? '');
+
   return (
     <>
-      {/* ---- Resturlaub ---- */}
-      <Card
-        title={`Urlaubskonto ${year}`}
-        actions={
-          <div className="row">
-            {isChef && users.data && (
-              <select value={forUser} onChange={(e) => setForUser(e.target.value)} aria-label="Mitarbeiter">
-                {users.data.filter((u) => !u.archived).map((u) => <option key={u.id} value={u.id}>{u.id === me.id ? `${u.name} (ich)` : u.name}</option>)}
-              </select>
-            )}
-            <YearPicker year={year} setYear={setYear} />
-          </div>
-        }
-      >
-        <div className="bal">
-          <div className="bal-top">
-            <div className="big">{b ? b.remaining : '–'} <small>von {total} Tagen verbleibend</small></div>
-            {!!b?.carryover && <span className="chip">inkl. {b.carryover} Tage Resturlaub aus dem Vorjahr</span>}
-          </div>
-          {b?.proratedFrom != null && <p style={{ margin: '0 0 0.6rem' }}><span className="badge pending" title={`Jahresanspruch ${b.proratedFrom} Tage`}>anteilig bis Vertragsende (von {b.proratedFrom} Tagen)</span></p>}
-          {b && total === 0 && <div className="sum-note neg"><TriangleAlert size={16} /><span>Für {year} ist noch kein Urlaubsanspruch hinterlegt. {isChef ? 'Unter Administration → Mitarbeiter eintragen.' : 'Bitte deine Vorgesetzten informieren.'}</span></div>}
-          <div className="bar" role="img" aria-label="Urlaubsverbrauch">
-            <i className="taken" style={{ width: pct(b?.taken ?? 0) }} />
-            <i className="pending" style={{ width: pct(b?.pending ?? 0) }} />
-          </div>
-          <div className="legend-row">
-            <span><i className="dot taken" /> genommen: <strong>{b?.taken ?? 0}</strong></span>
-            <span><i className="dot pending" /> beantragt: <strong>{b?.pending ?? 0}</strong></span>
-            <span><i className="dot rest" /> verbleibend: <strong>{b?.remaining ?? 0}</strong></span>
-          </div>
+      {/* ---- Kopfzeile: Person, Jahr, Neue Abwesenheit ---- */}
+      <div className="abs-toolbar">
+        <div className="abs-title">
+          <h2>{`${own ? 'Meine Abwesenheiten' : `Abwesenheiten von ${personName}`} ${year}`}</h2>
+          <span className="muted small">Urlaub, Krankmeldungen und sonstige Abwesenheiten</span>
         </div>
-      </Card>
-
-      {/* ---- Antrag ---- */}
-      <Card
-        title={isChef && !own ? `Abwesenheit eintragen für ${target?.name ?? ''}` : 'Neue Abwesenheit'}
-        actions={isChef && users.data ? (
-          <label className="row" style={{ gap: '0.5rem', fontWeight: 600 }}>Eintragen für
-            <select value={forUser} onChange={(e) => setForUser(e.target.value)} aria-label="Eintragen für Mitarbeiter">
+        <div className="row">
+          {isChef && users.data && (
+            <select value={forUser} onChange={(e) => setForUser(e.target.value)} aria-label="Mitarbeiter">
               {users.data.filter((u) => !u.archived).map((u) => <option key={u.id} value={u.id}>{u.id === me.id ? `${u.name} (ich)` : u.name}</option>)}
             </select>
-          </label>
-        ) : undefined}
-      >
+          )}
+          <YearPicker year={year} setYear={setYear} />
+          <button type="button" className="btn primary" onClick={() => setOpen(true)}><Plus size={17} /> Neue Abwesenheit</button>
+        </div>
+      </div>
+
+      {/* ---- Kompaktes Urlaubskonto ---- */}
+      <div className="abs-kpis" aria-label={`Urlaubskonto ${year}`}>
+        <div className="kpi kpi-main">
+          <div className="muted small">Resturlaub {year}</div>
+          <div className="big">{b ? b.remaining.toLocaleString('de-DE') : '–'} <small className="muted">von {total.toLocaleString('de-DE')} Tagen</small></div>
+          <div className="bar slim" role="img" aria-label="Urlaubsverbrauch"><i className="taken" style={{ width: pct(b?.taken ?? 0) }} /><i className="pending" style={{ width: pct(b?.pending ?? 0) }} /></div>
+          {!!b?.carryover && <div className="muted small">inkl. {b.carryover.toLocaleString('de-DE')} Tage Übertrag aus dem Vorjahr</div>}
+          {b?.proratedFrom != null && <div><span className="badge pending" title={`Jahresanspruch ${b.proratedFrom} Tage`}>anteilig bis Vertragsende</span></div>}
+        </div>
+        <div className="kpi"><div className="muted small"><i className="dot taken" /> Genommen</div><div className="big">{(b?.taken ?? 0).toLocaleString('de-DE')} <small className="muted">Tage</small></div></div>
+        <div className="kpi"><div className="muted small"><i className="dot pending" /> Beantragt (offen)</div><div className="big">{(b?.pending ?? 0).toLocaleString('de-DE')} <small className="muted">Tage</small></div></div>
+        <div className="kpi"><div className="muted small"><Thermometer size={13} /> Krank {year}</div><div className="big">{sickDays.toLocaleString('de-DE')} <small className="muted">Tage</small></div></div>
+      </div>
+      {b && total === 0 && <div className="sum-note neg"><TriangleAlert size={16} /><span>Für {year} ist noch kein Urlaubsanspruch hinterlegt. {isChef ? 'Unter Team → Mitarbeiter → Stammdaten eintragen.' : 'Bitte deine Vorgesetzten informieren.'}</span></div>}
+      {needAu > 0 && <div className="sum-note neg"><ShieldAlert size={16} /><span><strong>{needAu === 1 ? 'Eine Krankmeldung braucht' : `${needAu} Krankmeldungen brauchen`} noch die ärztliche Bescheinigung (AU).</strong> Bitte bei den Vorgesetzten abgeben – in der Liste ist sie mit „AU ausstehend“ markiert.</span></div>}
+
+      {/* ---- Liste ---- */}
+      <Card>
+        <div className="abs-filter" role="group" aria-label="Art filtern">
+          {([['all', 'Alle'], ['vacation', 'Urlaub'], ['sick', 'Krank'], ['other', 'Sonstiges']] as const).map(([k, label]) => (
+            <button key={k} type="button" className={filter === k ? 'on' : ''} aria-pressed={filter === k} onClick={() => setFilter(k)}>{label} <span className="n">{counts[k]}</span></button>
+          ))}
+        </div>
+        {shownList.length === 0 ? (
+          <div className="empty">
+            <Palmtree size={32} /><strong>{list.length === 0 ? `Noch keine Abwesenheiten in ${year}` : 'Keine Einträge in dieser Auswahl'}</strong>
+            <span>{list.length === 0 ? 'Trage Urlaub, eine Krankmeldung oder eine sonstige Abwesenheit ein.' : 'Wähle oben „Alle“ oder eine andere Art.'}</span>
+            {list.length === 0 && <button type="button" className="btn primary" onClick={() => setOpen(true)}><Plus size={16} /> Neue Abwesenheit</button>}
+          </div>
+        ) : (
+          <div className="table-wrap">
+            <table className="abs-table">
+              <thead><tr><th>Art</th><th>Zeitraum</th><th className="num">Tage</th><th>Status</th><th className="c-note">Notiz</th><th aria-label="Details" /></tr></thead>
+              <tbody>
+                {shownList.map((a) => {
+                  const Icon = typeIcon[a.type];
+                  const inactive = a.status === 'cancelled' || a.status === 'rejected';
+                  const bd = absenceBadge(a);
+                  const isOpen = expanded === a.id;
+                  const range = a.startDate === a.endDate ? dateDE(a.startDate) : `${dateDE(a.startDate)} – ${dateDE(a.endDate)}`;
+                  const short = a.startDate === a.endDate ? isoToDE(a.startDate) : a.startDate.slice(0, 4) === a.endDate.slice(0, 4) ? `${isoToDE(a.startDate).slice(0, 6)} – ${isoToDE(a.endDate)}` : `${isoToDE(a.startDate)} – ${isoToDE(a.endDate)}`;
+                  return (
+                    <Fragment key={a.id}>
+                      <tr className={`abs-row ${a.type} ${inactive ? 'dim' : ''} ${isOpen ? 'open' : ''}`}>
+                        <td className="c-type"><button type="button" className="row-toggle" aria-expanded={isOpen} onClick={() => setExpanded(isOpen ? null : a.id)}><span className="t-ico"><Icon size={17} /></span><strong>{typeLabel[a.type]}{a.halfDay && ' · ½'}</strong></button></td>
+                        <td className="c-range"><span className="d-long">{range}</span><span className="d-short">{short}</span></td>
+                        <td className="num">{a.days.toLocaleString('de-DE')}</td>
+                        <td><span className={`badge ${bd.cls}`}>{bd.label}</span></td>
+                        <td className="c-note muted">{a.note ?? ''}</td>
+                        <td className="c-more"><button type="button" className="icon-btn" aria-label={isOpen ? 'Details zuklappen' : 'Details aufklappen'} onClick={() => setExpanded(isOpen ? null : a.id)}>{isOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}</button></td>
+                      </tr>
+                      {isOpen && (
+                        <tr className="abs-detail"><td colSpan={6}>
+                          <div className="detail-grid">
+                            <div><span className="muted small">Zeitraum</span><div>{range}{a.halfDay && ' (halber Tag)'}</div></div>
+                            <div><span className="muted small">Arbeitstage</span><div>{a.days.toLocaleString('de-DE')}</div></div>
+                            {a.note && <div><span className="muted small">Notiz</span><div>{a.note}</div></div>}
+                            {a.decisionNote && <div><span className="muted small">Antwort der Teamleitung</span><div>{a.decisionNote}</div></div>}
+                            {a.type === 'sick' && a.sickNote?.required && (
+                              <div className="wide">
+                                {a.sickNote.confirmed
+                                  ? <span className="ok"><ShieldCheck size={15} style={{ verticalAlign: -3 }} /> AU bestätigt{a.sickNote.confirmedAt && ` (am ${dateTimeDE(a.sickNote.confirmedAt)}${a.sickNote.confirmedByName ? ` von ${a.sickNote.confirmedByName}` : ''})`}</span>
+                                  : <span className="neg"><ShieldAlert size={15} style={{ verticalAlign: -3 }} /> AU ausstehend – {a.sickNote.calendarDays} Kalendertage ({dateDE(a.sickNote.periodStart)} – {dateDE(a.sickNote.periodEnd)}). Bitte die ärztliche Bescheinigung bei den Vorgesetzten abgeben.</span>}
+                              </div>
+                            )}
+                          </div>
+                          {isChef && (
+                            <div className="row detail-actions">
+                              {a.type === 'sick' && a.sickNote?.required && (a.sickNote.confirmed
+                                ? <button type="button" className="link" onClick={() => sickNote.mutate({ id: a.id, received: false })}>Bestätigung zurücknehmen</button>
+                                : <button type="button" className="btn success sm" onClick={() => sickNote.mutate({ id: a.id, received: true })}><ShieldCheck size={14} /> AU bestätigen</button>)}
+                              {(a.status === 'pending' || a.status === 'approved') && (
+                                <button type="button" className="link danger" onClick={() => confirm(a.type === 'sick' ? 'Diese Krankmeldung wirklich zurücknehmen?' : 'Diese Abwesenheit wirklich stornieren?') && cancel.mutate(a.id)}>{a.type === 'sick' ? 'Krankmeldung zurücknehmen' : 'Stornieren'}</button>
+                              )}
+                            </div>
+                          )}
+                        </td></tr>
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <ErrorMsg error={cancel.error ?? sickNote.error} />
+      </Card>
+
+      {/* ---- Neue Abwesenheit (Dialog) ---- */}
+      {open && (
+        <NewDialog title={isChef && !own ? `Abwesenheit eintragen für ${target?.name ?? ''}` : 'Neue Abwesenheit'} onClose={() => setOpen(false)}>
+          {isChef && users.data && (
+            <label className="row" style={{ gap: '0.5rem', fontWeight: 600, marginBottom: '0.9rem' }}>Eintragen für
+              <select value={forUser} onChange={(e) => setForUser(e.target.value)} aria-label="Eintragen für Mitarbeiter">
+                {users.data.filter((u) => !u.archived).map((u) => <option key={u.id} value={u.id}>{u.id === me.id ? `${u.name} (ich)` : u.name}</option>)}
+              </select>
+            </label>
+          )}
         <div className="request">
           <div className="form">
             <div className="type-chips" role="radiogroup" aria-label="Art der Abwesenheit">
@@ -197,50 +278,21 @@ export function AbsencesPage({ me }: { me: Me }) {
             <ErrorMsg error={create.error} />
           </form>
         </div>
-      </Card>
-
-      {/* ---- Meine Anträge ---- */}
-      <Card title={`${own ? 'Meine' : `Abwesenheiten von ${target?.name ?? ''}:`} Abwesenheiten ${year}`}>
-        {mine.data?.length === 0 && (
-          <div className="empty"><Palmtree size={32} /><strong>Noch keine Abwesenheiten in {year}</strong><span>Wähle oben im Kalender einen Zeitraum, um Urlaub zu beantragen.</span></div>
-        )}
-        <div className="req-list">
-          {(mine.data ?? []).map((a) => {
-            const Icon = typeIcon[a.type];
-            const inactive = a.status === 'cancelled' || a.status === 'rejected';
-            return (
-              <div key={a.id} className={`req ${a.type} ${inactive ? 'dim' : ''}`}>
-                <span className="t-ico"><Icon size={20} /></span>
-                <div className="req-main">
-                  <strong>{typeLabel[a.type]}{a.halfDay && ' · halber Tag'}</strong>
-                  <span className="req-sub">{a.startDate === a.endDate ? dateDE(a.startDate) : `${dateDE(a.startDate)} – ${dateDE(a.endDate)}`}{a.note && ` · ${a.note}`}</span>
-                  {a.decisionNote && <span className="req-sub"> · Antwort: {a.decisionNote}</span>}
-                  {a.type === 'sick' && a.sickNote?.required && (
-                    a.sickNote.confirmed
-                      ? <span className="req-sub ok"><ShieldCheck size={14} style={{ verticalAlign: -2 }} /> AU bestätigt{a.sickNote.confirmedAt && ` (am ${dateTimeDE(a.sickNote.confirmedAt)}${a.sickNote.confirmedByName ? ` von ${a.sickNote.confirmedByName}` : ''})`}</span>
-                      : <span className="req-sub neg"><ShieldAlert size={14} style={{ verticalAlign: -2 }} /> AU ausstehend – {a.sickNote.calendarDays} Kalendertage ({dateDE(a.sickNote.periodStart)} – {dateDE(a.sickNote.periodEnd)}), ärztliche Bescheinigung bitte bei den Vorgesetzten abgeben</span>
-                  )}
-                </div>
-                <div className="req-days">{a.days.toLocaleString('de-DE')}<small>{a.days === 1 ? 'Tag' : 'Tage'}</small></div>
-                <div className="req-actions row">
-                  <span className={`badge ${absenceBadge(a).cls}`}>{absenceBadge(a).label}</span>
-                  {isChef && a.type === 'sick' && a.sickNote?.required && (
-                    a.sickNote.confirmed
-                      ? <button className="link" onClick={() => sickNote.mutate({ id: a.id, received: false })}>Bestätigung zurücknehmen</button>
-                      : <button className="btn success sm" onClick={() => sickNote.mutate({ id: a.id, received: true })}><ShieldCheck size={14} /> AU bestätigen</button>
-                  )}
-                  {isChef && (a.status === 'pending' || a.status === 'approved') && (
-                    <button className="link danger" onClick={() => confirm(a.type === 'sick' ? 'Diese Krankmeldung wirklich zurücknehmen?' : 'Diese Abwesenheit wirklich stornieren?') && cancel.mutate(a.id)}>{a.type === 'sick' ? 'Krankmeldung zurücknehmen' : 'Stornieren'}</button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-        <ErrorMsg error={cancel.error ?? sickNote.error} />
-      </Card>
-
+        </NewDialog>
+      )}
     </>
+  );
+}
+
+/** Großer Dialog für „Neue Abwesenheit“ (Kalender + Zusammenfassung) */
+function NewDialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => { ref.current?.showModal(); }, []);
+  return (
+    <dialog ref={ref} className="modal abs-modal" aria-label={title} onClose={onClose} onClick={(e) => e.target === ref.current && ref.current?.close()}>
+      <div className="abs-modal-head"><h2>{title}</h2><button type="button" className="icon-btn" aria-label="Schließen" onClick={() => ref.current?.close()}><X size={20} /></button></div>
+      {children}
+    </dialog>
   );
 }
 

@@ -85,16 +85,18 @@ Oben ein **dunkelroter Bereich** mit den Zeitfeldern, darunter weiße Felder:
 ![Zwei Pausen](screenshots/13c-zeit-dialog-bearbeiten.png)
 Nach dem Speichern zeigt ein Toast ggf. „Hinweis: Pause zu kurz: 20 statt mindestens 30 Minuten …“ (aus `warnings`).
 
-### 3.4 Abwesenheiten  (`14-abwesenheiten.png`, `15-abwesenheit-krank.png`, `41-ma-abwesenheiten.png`, mobil `ios/14-abwesenheiten.png`)
+### 3.4 Abwesenheiten  (`14-abwesenheiten.png`, `14b-abwesenheit-details.png`, `14c-abwesenheit-neu.png`, `15-abwesenheit-krank.png`, `41-ma-abwesenheiten.png`, mobil `ios/14-abwesenheiten.png`)
 ![Abwesenheiten](screenshots/14-abwesenheiten.png)
-- **Urlaubskonto <Jahr>:** große Zahl „30 von 30 Tagen verbleibend“, Balken (genommen dunkelrot, beantragt hellrot), Legende; Jahres-Pfeile; (Chef) Auswahl der Person. Hinweis, wenn kein Anspruch hinterlegt ist.
-- **Neue Abwesenheit** (Chef: oben rechts **„Eintragen für“** – Nachträge für andere, auch rückwirkend):
+Die Seite zeigt zuerst, **was schon da ist** – das Beantragen ist ein Dialog.
+- **Kopfzeile:** „Meine Abwesenheiten <Jahr>“, (Chef) Auswahl der Person, Jahres-Pfeile und der Knopf **„Neue Abwesenheit“**.
+- **Kompaktes Urlaubskonto** (vier kleine Kacheln): **Resturlaub** („27 von 30 Tagen“ mit schlankem Balken, Übertrag, ggf. „anteilig bis Vertragsende“), **Genommen**, **Beantragt (offen)**, **Krank <Jahr>** (Tage). Hinweis, wenn kein Anspruch hinterlegt ist; roter Hinweis, wenn eine **AU** aussteht.
+- **Tabelle aller Abwesenheiten** (Urlaub, Krank, Sonstiges gemeinsam; neueste zuerst): Spalten **Art** (Symbol), **Zeitraum**, **Tage**, **Status** (Offen/Genehmigt/Abgelehnt/Storniert, „Krank gemeldet“, „AU ausstehend“/„AU bestätigt“), **Notiz**; Filter **Alle | Urlaub | Krank | Sonstiges** mit Anzahl. **Zeile antippen = aufklappen** (Notiz, Antwort der Teamleitung, AU-Hinweis; Chef: AU bestätigen, Stornieren/Zurücknehmen). Mobil bleibt es eine kompakte Tabelle (Art, Zeitraum, Tage, Status).
+- **„Neue Abwesenheit“** (großer Dialog, mobil Vollbild; Chef: **„Eintragen für“** – Nachträge für andere, auch rückwirkend):
   - **Art:** drei große Chips **Urlaub | Krank | Sonstiges**.
   - **Bereichs-Kalender** (1 oder 2 Monate): erster Tipp = Beginn, zweiter = Ende; Feiertage gelb, bereits Eingetragenes grün; **beim Öffnen ist kein Tag vorausgewählt**.
   - **Von/Bis** (Texteingabe `TT.MM.JJJJ` + Kalenderpopup), Schalter **Nur ein halber Tag** (nur eintägig), **Notiz** (bei Sonstiges **Pflicht „Begründung“**).
   - **Zusammenfassung:** „4 Arbeitstage“ + Zeitraum; Hinweise: Wochenenden/Feiertage zählen nicht (mit Namen), „Resturlaub danach“, zu wenig Kontingent (rot, sperrt – für Chef bei Einträgen für andere nur Warnung), Jahreswechsel (rot), bei Krank: Info „Du bist damit krank gemeldet …“, AU-Hinweis ab Schwelle, Hinweis „Du hast in diesem Zeitraum Urlaub – wird gutgeschrieben“; Chef rückwirkend: „Nachtrag für die Vergangenheit“.
-  - **Button:** „Urlaub beantragen“ / „Krankmeldung eintragen“ / „Beantragen“ / „Eintragen“.
-- **Meine Abwesenheiten <Jahr>:** Zeilen mit Symbol, Art, Zeitraum, Notiz, Tage (große Zahl), **Status-Badge** (siehe 5.3) und Aktionen: Chef: **Stornieren** (bei Krank „Krankmeldung zurücknehmen“), **AU bestätigen** / „Bestätigung zurücknehmen“. Mitarbeiter haben **keine** Storno-Schaltfläche.
+  - **Button:** „Urlaub beantragen“ / „Krankmeldung eintragen“ / „Beantragen“ / „Eintragen“; danach schließt der Dialog und die Liste zeigt den neuen Eintrag.
 - Nach Krankmeldung während Urlaub erscheint ein Toast, wie der Urlaub angepasst wurde.
 ![Krank gewählt](screenshots/15-abwesenheit-krank.png)
 **API:** `GET /absences/balance`, `GET /absences?year=`, `GET /absences/preview` (live bei jeder Änderung von Von/Bis/halb), `GET /holidays`, `GET /absences?year=&userId=` (grüne Markierung), `POST /absences`, Chef: `POST /absences/{id}/cancel`, `POST /absences/{id}/sick-note`, `GET /users`, `GET /settings` (`sickNoteAfterDays`).

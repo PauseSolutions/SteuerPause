@@ -66,3 +66,59 @@ table.cal td.today, table.cal th.today { box-shadow: inset 0 0 0 1.5px var(--pri
 .approval-actions { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 .reject-box { grid-column: 1 / -1; display: flex; gap: 0.6rem; }
 .reject-box input { flex: 1; }
+
+/* ===== Abwesenheiten: Liste im Fokus, kompaktes Urlaubskonto, „Neue Abwesenheit“ im Dialog ===== */
+.abs-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem 1rem; flex-wrap: wrap; }
+.abs-title h2 { margin: 0; font-size: 1.3rem; } .abs-title { display: grid; gap: 0.1rem; }
+.abs-kpis { display: grid; grid-template-columns: minmax(260px, 1.6fr) repeat(3, minmax(130px, 1fr)); gap: 0.8rem; }
+.abs-kpis .kpi { background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow); display: grid; gap: 0.25rem; align-content: start; }
+.abs-kpis .kpi .big { font-size: 1.6rem; } .abs-kpis .kpi .big small { font-size: 0.85rem; font-weight: 500; }
+.abs-kpis .kpi-main .big { font-size: 2rem; }
+.bar.slim { height: 8px; margin: 0.25rem 0; }
+.abs-kpis .dot { margin-right: 0.15rem; } .dot.taken { background: var(--primary); } .dot.pending { background: #d9a2a1; }
+.abs-filter { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 0.9rem; }
+.abs-filter button { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 99px; padding: 0.3rem 0.85rem; font: inherit; font-size: 0.86rem; font-weight: 600; cursor: pointer; display: inline-flex; gap: 0.4rem; align-items: center; }
+.abs-filter button:hover { border-color: var(--primary); }
+.abs-filter button.on { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
+.abs-filter .n { font-size: 0.75rem; opacity: 0.75; }
+.abs-table td, .abs-table th { vertical-align: middle; }
+.abs-table th.num, .abs-table td.num { text-align: right; font-variant-numeric: tabular-nums; width: 4.5rem; }
+.abs-table .c-more { width: 2.6rem; text-align: right; padding-left: 0; }
+.abs-row { cursor: default; }
+.abs-row.dim { opacity: 0.55; }
+.abs-row.open td { border-bottom-color: transparent; background: var(--surface-2); }
+.row-toggle { display: inline-flex; align-items: center; gap: 0.6rem; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; padding: 0; text-align: left; }
+.abs-table .t-ico { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: var(--surface-2); flex: none; }
+.abs-row.vacation .t-ico { background: var(--primary-soft); color: var(--primary-ink); } .abs-row.sick .t-ico { background: var(--danger-soft); color: var(--danger); }
+.abs-row.open .t-ico { background: var(--surface); }
+.abs-table .c-note { max-width: 22rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.abs-detail td { background: var(--surface-2); padding: 0.2rem 1rem 1rem 3.4rem; }
+.detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.7rem 1.2rem; }
+.detail-grid .wide { grid-column: 1 / -1; }
+.detail-grid .ok { color: var(--success); } .detail-grid .neg { color: var(--danger); }
+.detail-actions { margin-top: 0.8rem; gap: 1rem; }
+dialog.abs-modal { width: min(1060px, 96vw); max-height: 94vh; overflow-y: auto; }
+.abs-modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.9rem; }
+.abs-modal-head h2 { margin: 0; }
+
+.abs-table .d-short { display: none; }
+@media (max-width: 900px) {
+  .abs-kpis { grid-template-columns: 1fr 1fr 1fr; } .abs-kpis .kpi-main { grid-column: 1 / -1; }
+  .abs-toolbar .row { width: 100%; flex-wrap: wrap; } .abs-toolbar .row .btn { flex: 1 0 100%; justify-content: center; white-space: nowrap; }
+}
+@media (max-width: 720px) {
+  .abs-kpis .kpi { padding: 0.7rem 0.75rem; } .abs-kpis .kpi .big { font-size: 1.3rem; } .abs-kpis .kpi-main .big { font-size: 1.7rem; }
+  .abs-table th.c-note, .abs-table td.c-note, .abs-table th:last-child, .abs-table td.c-more { width: 0; max-width: 0; padding: 0; border-left: 0; overflow: hidden; visibility: hidden; font-size: 0; }
+  .abs-table td, .abs-table th { padding: 0.65rem 0.35rem; }
+  .abs-table .d-long { display: none; } .abs-table .d-short { display: inline; white-space: nowrap; }
+  .abs-table .c-range { font-size: 0.88rem; }
+  .row-toggle strong { font-size: 0.92rem; }
+  .abs-table .abs-detail td { padding: 0.2rem 0.6rem 0.9rem; width: auto; max-width: none; visibility: visible; font-size: inherit; }
+  dialog.abs-modal { padding: 1rem; width: 100vw; max-width: 100vw; max-height: 100dvh; height: 100dvh; border-radius: 0; }
+}
+@media (max-width: 460px) {
+  /* schmale Handys: nur das Art-Symbol (Text bleibt für Screenreader), damit Zeitraum und Status Platz haben */
+  .abs-table .row-toggle strong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .abs-table .c-range { font-size: 0.84rem; }
+  .abs-table .badge { font-size: 0.7rem; padding: 0.1rem 0.5rem; }
+}
