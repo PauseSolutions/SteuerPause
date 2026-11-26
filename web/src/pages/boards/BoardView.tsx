@@ -221,6 +221,7 @@ export function BoardPage({ me }: { me: Me }) {
                 onDragOver={(e) => columnOver(e, col)}
                 onDrop={columnDrop}
               >
+                <div className="col-box">
                 {virtual ? (
                   <header className="col-head static"><h3>Ohne Zuordnung</h3><span className="col-count">{filterOn ? `${shown.length}/${cards.length}` : String(cards.length)}</span></header>
                 ) : (
@@ -243,6 +244,7 @@ export function BoardPage({ me }: { me: Me }) {
                   {shown.length === 0 && dropHere === null && <p className="col-empty">{cards.length ? 'Keine Treffer' : virtual ? 'Neue Aufgaben ohne Spalte landen hier' : 'Keine Karten'}</p>}
                 </div>
                 <Composer onAdd={(t) => addCard(col.id, t)} />
+                </div>
               </section>
             );
           })}
