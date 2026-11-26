@@ -31,9 +31,9 @@
 .filter-quick button.on { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
 .filter-quick .clear { border-style: dashed; color: var(--muted); }
 .filter-panel { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.8rem; margin-top: 0.7rem; padding: 0.9rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
-.board-scroll { overflow-x: auto; padding-bottom: 0.8rem; min-height: 0; max-width: 100%; }
-.board-cols { display: flex; gap: 0.8rem; align-items: flex-start; min-height: 60vh; }
-.board-col { flex: 0 0 292px; width: 292px; display: flex; flex-direction: column; background: var(--surface-2); border: 1px solid var(--border); border-radius: 16px; padding: 0.55rem; max-height: calc(100vh - 14rem); min-height: 120px; }
+.board-scroll { overflow-x: auto; overflow-y: hidden; padding-bottom: 0.2rem; min-height: 0; max-width: 100%; flex: 1; }
+.board-cols { display: flex; gap: 0.8rem; align-items: stretch; height: 100%; width: max-content; min-width: 100%; }
+.board-col { flex: 0 0 292px; width: 292px; display: flex; flex-direction: column; background: var(--surface-2); border: 1px solid var(--border); border-radius: 16px; padding: 0.55rem;  min-height: 0; }
 .board-col.dragging { opacity: 0.45; }
 .board-col.col-drop { outline: 2px dashed var(--primary); outline-offset: 2px; }
 .col-head { display: flex; align-items: center; gap: 0.3rem; padding: 0.25rem 0.2rem 0.5rem; cursor: grab; }
@@ -47,7 +47,7 @@
 .menu-pop button:hover:not(:disabled) { background: var(--surface-2); }
 .menu-pop button:disabled { color: var(--muted); cursor: default; opacity: 0.6; }
 .menu-pop .danger { color: var(--danger); }
-.col-cards { display: grid; gap: 0.5rem; overflow-y: auto; padding: 0.15rem; min-height: 28px; align-content: start; }
+.col-cards { display: grid; gap: 0.5rem; overflow-y: auto; padding: 0.15rem; min-height: 28px; align-content: start; flex: 1 1 auto; }
 .col-empty { margin: 0.3rem 0; text-align: center; color: var(--muted); font-size: 0.82rem; }
 .drop-line { height: 4px; border-radius: 4px; background: var(--primary); margin: 0.1rem 0 0.35rem; }
 .b-card { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 1px 2px rgb(27 20 21 / 0.06); overflow: hidden; cursor: grab; transition: box-shadow 0.12s, border-color 0.12s; }
@@ -110,9 +110,8 @@ dialog.card-modal { width: min(640px, 96vw); max-height: 92vh; overflow-y: auto;
 .table-wrap { overflow-x: auto; }
 
 @media (max-width: 720px) {
-  .board-col, .add-col { flex-basis: 82vw; width: 82vw; max-height: none; }
+  .board-col, .add-col { flex-basis: 82vw; width: 82vw; }
   .vis-pick { grid-template-columns: 1fr; }
-  .board-cols { min-height: 50vh; }
 }
 
 /* Formatierter Text (Beschreibung) */
@@ -169,3 +168,13 @@ dialog.card-modal { width: min(780px, 96vw); }
   .cards-table .row-title { white-space: normal; }
   .list-view { padding: 0.7rem 0.8rem; }
 }
+
+/* Board-Seite: volle Fensterhöhe, nur die Spalten scrollen; der waagerechte Scrollbalken liegt ganz unten */
+.content.fill { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0.6rem; }
+.content.fill .topbar { flex: none; }
+.content.fill .main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.content.fill .main > div { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.board-page { flex: 1; min-height: 0; }
+.board-page > .list-view { flex: 1; min-height: 0; overflow: auto; }
+.board-head { flex: none; }
+.add-col { align-self: flex-start; }

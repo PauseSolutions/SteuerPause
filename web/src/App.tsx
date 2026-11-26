@@ -111,7 +111,8 @@ export function App() {
       {!!n.badge && <span className="nav-badge">{n.badge}</span>}
     </NavLink>
   );
-  const fullBleed = loc.pathname === '/zeit';
+  const fullBleed = loc.pathname === '/zeit' || /^\/aufgaben\/[^/]+/.test(loc.pathname);
+  const fillScreen = /^\/aufgaben\/[^/]+/.test(loc.pathname); // Board: nutzt immer die volle Fensterhöhe, nur die Spalten scrollen
 
   return (
     <div className="shell">
@@ -137,7 +138,7 @@ export function App() {
       <LegalLinks className="side-legal" />
         </aside>
       {menuOpen && <div className="scrim" onClick={() => setMenuOpen(false)} />}
-      <div className={`content ${fullBleed ? 'bleed' : ''}`}>
+      <div className={`content ${fullBleed ? 'bleed' : ''} ${fillScreen ? 'fill' : ''}`}>
         <header className="topbar">
           <NavLink to="/start" className="top-mark" aria-label="Zur Übersicht" title="Zur Übersicht"><Logo variant="mark" /></NavLink>
           <h1>{title}</h1>
