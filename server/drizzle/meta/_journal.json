@@ -148,6 +148,13 @@
       "when": 1795632937536,
       "tag": "0020_permissions_boards",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1795707538799,
+      "tag": "0021_board_cards_unassigned",
+      "breakpoints": true
     }
   ]
 }

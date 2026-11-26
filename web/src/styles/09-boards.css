@@ -151,3 +151,21 @@ dialog.card-modal { width: min(780px, 96vw); }
 .card-head { display: flex; gap: 0.6rem; align-items: center; }
 .card-head .card-title-input { flex: 1; min-width: 0; }
 .card-head .btn { flex: none; white-space: nowrap; }
+
+/* „Ohne Zuordnung“ (gestrichelt) */
+.board-col.unassigned { background: transparent; border: 2px dashed var(--border); }
+.board-col.unassigned .col-count { background: var(--surface-2); }
+.col-head.static { cursor: default; padding-left: 0.5rem; }
+.col-head.static h3 { color: var(--muted); }
+
+/* Liste: neue Aufgabe anlegen; mobil bleibt es eine kompakte Liste (nur Haken, Titel, Frist – der Rest steht im Detail) */
+.list-add { display: flex; align-items: center; gap: 0.6rem; padding: 0.2rem 0 0.8rem; margin-bottom: 0.3rem; border-bottom: 1px solid var(--border); }
+.list-add input { flex: 1; min-width: 0; border: 0; background: transparent; box-shadow: none; padding: 0.4rem 0.2rem; font-size: 1rem; outline: none; }
+@media (max-width: 720px) {
+  .cards-table th.chk, .cards-table td.chk { width: 36px; padding-left: 0; }
+  .cards-table th:nth-child(3), .cards-table td.c-col, .cards-table th:nth-child(4), .cards-table td.c-who, .cards-table th:nth-child(6), .cards-table td.c-state { display: none; }
+  .cards-table td.c-due { white-space: nowrap; width: 1%; }
+  .cards-table td, .cards-table th { padding: 0.6rem 0.35rem; }
+  .cards-table .row-title { white-space: normal; }
+  .list-view { padding: 0.7rem 0.8rem; }
+}

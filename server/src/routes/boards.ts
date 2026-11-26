@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Db } from '../db/index.js';
@@ -65,9 +65,10 @@ export function boardRoutes(db: Db) {
     if (ids.length) await db.insert(cardAssignees).values([...new Set(ids)].map((userId) => ({ cardId, userId })));
   }
 
-  const renumber = async (columnId: string, ordered: string[]) => {
+  /** Karten einer Spalte; null = „Ohne Zuordnung“ */
+  const inColumn = (boardId: string, columnId: string | null) => and(eq(boardCards.boardId, boardId), columnId ? eq(boardCards.columnId, columnId) : isNull(boardCards.columnId));
+  const renumber = async (ordered: string[]) => {
     for (const [i, id] of ordered.entries()) await db.update(boardCards).set({ position: i }).where(eq(boardCards.id, id));
-    void columnId;
   };
 
   return async (app: FastifyInstance) => {
@@ -109,7 +110,7 @@ export function boardRoutes(db: Db) {
         .from(cardAssignees)
         .innerJoin(boardCards, eq(boardCards.id, cardAssignees.cardId))
         .innerJoin(boards, eq(boards.id, boardCards.boardId))
-        .innerJoin(boardColumns, eq(boardColumns.id, boardCards.columnId))
+        .leftJoin(boardColumns, eq(boardColumns.id, boardCards.columnId))
         .where(eq(cardAssignees.userId, me.id));
       const memberOf = new Set((await db.select({ b: boardMembers.boardId }).from(boardMembers).where(eq(boardMembers.userId, me.id))).map((m) => m.b));
       return rows
@@ -232,14 +233,17 @@ export function boardRoutes(db: Db) {
     app.post('/boards/:id/cards', async (req, reply) => {
       const { id } = z.object({ id: uuid }).parse(req.params);
       const a = await access(req.user!, id);
-      const body = cardBody.extend({ columnId: uuid }).parse(req.body);
-      const [col] = await db.select({ id: boardColumns.id }).from(boardColumns).where(and(eq(boardColumns.id, body.columnId), eq(boardColumns.boardId, id)));
-      if (!col) throw new HttpError(404, 'Spalte nicht gefunden');
+      const body = cardBody.extend({ columnId: uuid.nullish() }).parse(req.body); // ohne columnId: „Ohne Zuordnung“
+      const columnId = body.columnId ?? null;
+      if (columnId) {
+        const [col] = await db.select({ id: boardColumns.id }).from(boardColumns).where(and(eq(boardColumns.id, columnId), eq(boardColumns.boardId, id)));
+        if (!col) throw new HttpError(404, 'Spalte nicht gefunden');
+      }
       await checkAssignees(body.assigneeIds, a.board);
-      const [last] = await db.select({ p: sql<number>`coalesce(max(${boardCards.position}), -1)` }).from(boardCards).where(eq(boardCards.columnId, body.columnId));
+      const [last] = await db.select({ p: sql<number>`coalesce(max(${boardCards.position}), -1)` }).from(boardCards).where(inColumn(id, columnId));
       const [c] = await db
         .insert(boardCards)
-        .values({ boardId: id, columnId: body.columnId, title: body.title, description: body.description, dueDate: body.dueDate ?? null, color: body.color ?? null, position: (last?.p ?? -1) + 1, createdBy: req.user!.id })
+        .values({ boardId: id, columnId, title: body.title, description: body.description, dueDate: body.dueDate ?? null, color: body.color ?? null, position: (last?.p ?? -1) + 1, createdBy: req.user!.id })
         .returning();
       await setAssignees(c!.id, body.assigneeIds);
       await touch(id);
@@ -268,18 +272,20 @@ export function boardRoutes(db: Db) {
     app.post('/boards/:id/cards/:cardId/move', async (req) => {
       const { id, cardId } = z.object({ id: uuid, cardId: uuid }).parse(req.params);
       await access(req.user!, id);
-      const { columnId, index } = z.object({ columnId: uuid, index: z.number().int().min(0) }).parse(req.body);
+      const { columnId, index } = z.object({ columnId: uuid.nullable(), index: z.number().int().min(0) }).parse(req.body); // columnId null = „Ohne Zuordnung“
       const [card] = await db.select().from(boardCards).where(and(eq(boardCards.id, cardId), eq(boardCards.boardId, id)));
       if (!card) throw new HttpError(404, 'Karte nicht gefunden');
-      const [col] = await db.select({ id: boardColumns.id }).from(boardColumns).where(and(eq(boardColumns.id, columnId), eq(boardColumns.boardId, id)));
-      if (!col) throw new HttpError(404, 'Spalte nicht gefunden');
-      const target = (await db.select({ id: boardCards.id }).from(boardCards).where(and(eq(boardCards.columnId, columnId), ne(boardCards.id, cardId))).orderBy(asc(boardCards.position))).map((x) => x.id);
+      if (columnId) {
+        const [col] = await db.select({ id: boardColumns.id }).from(boardColumns).where(and(eq(boardColumns.id, columnId), eq(boardColumns.boardId, id)));
+        if (!col) throw new HttpError(404, 'Spalte nicht gefunden');
+      }
+      const target = (await db.select({ id: boardCards.id }).from(boardCards).where(and(inColumn(id, columnId), ne(boardCards.id, cardId))).orderBy(asc(boardCards.position))).map((x) => x.id);
       target.splice(Math.min(index, target.length), 0, cardId);
       await db.update(boardCards).set({ columnId, updatedAt: new Date() }).where(eq(boardCards.id, cardId));
-      await renumber(columnId, target);
+      await renumber(target);
       if (card.columnId !== columnId) {
-        const source = (await db.select({ id: boardCards.id }).from(boardCards).where(eq(boardCards.columnId, card.columnId)).orderBy(asc(boardCards.position))).map((x) => x.id);
-        await renumber(card.columnId, source);
+        const source = (await db.select({ id: boardCards.id }).from(boardCards).where(inColumn(id, card.columnId)).orderBy(asc(boardCards.position))).map((x) => x.id);
+        await renumber(source);
       }
       await touch(id);
       return { ok: true };

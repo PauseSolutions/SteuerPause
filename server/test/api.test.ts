@@ -1538,9 +1538,17 @@ describe('Rechte und Aufgaben-Boards', () => {
     expect((await board(dan_)).statusCode).toBe(403);
     expect((await app.inject({ method: 'DELETE', url: `/api/boards/${id}`, headers: cem_ })).statusCode).toBe(403); // löschen nur der Besitzer
 
-    // Spalte löschen nimmt die Karten mit, Karte löschen
-    expect((await app.inject({ method: 'DELETE', url: `/api/boards/${id}/cards/${c3.id}`, headers: bea_ })).statusCode).toBe(200);
+    // „Ohne Zuordnung“: Karte ohne Spalte anlegen, in eine Spalte und zurück verschieben; beim Löschen einer Spalte bleiben die Karten erhalten
+    const free = (await app.inject({ method: 'POST', url: `/api/boards/${id}/cards`, headers: bea_, payload: { title: 'Ohne Spalte' } })).json();
+    expect(free.columnId).toBeNull();
+    expect((await app.inject({ method: 'POST', url: `/api/boards/${id}/cards/${free.id}/move`, headers: bea_, payload: { columnId: doing, index: 0 } })).statusCode).toBe(200);
+    expect((await board(bea_)).json().cards.find((c: { id: string }) => c.id === free.id).columnId).toBe(doing);
     expect((await app.inject({ method: 'DELETE', url: `/api/boards/${id}/columns/${doing}`, headers: bea_ })).statusCode).toBe(200);
+    expect((await board(bea_)).json().cards.find((c: { id: string }) => c.id === free.id).columnId).toBeNull(); // Karte bleibt, jetzt ohne Zuordnung
+    expect((await app.inject({ method: 'POST', url: `/api/boards/${id}/cards/${free.id}/move`, headers: bea_, payload: { columnId: null, index: 0 } })).statusCode).toBe(200);
+
+    // Karte löschen, Board löschen
+    expect((await app.inject({ method: 'DELETE', url: `/api/boards/${id}/cards/${c3.id}`, headers: bea_ })).statusCode).toBe(200);
     expect((await app.inject({ method: 'DELETE', url: `/api/boards/${id}`, headers: bea_ })).statusCode).toBe(200);
     expect((await board(bea_)).statusCode).toBe(404);
   });

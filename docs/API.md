@@ -2601,9 +2601,9 @@ Body: `{ permissions: ["boards"] }` (vollständige Liste). Unbekannte Schlüssel
 | `DELETE /boards/{id}` | Besitzer: Board samt Karten löschen |
 | `POST /boards/{id}/columns` | Spalte `{ name }` |
 | `PUT /boards/{id}/columns/order` | Reihenfolge `{ ids }` |
-| `PATCH` / `DELETE /boards/{id}/columns/{columnId}` | Umbenennen / löschen (inkl. Karten) |
-| `POST /boards/{id}/cards` | Karte `{ columnId, title, description?, dueDate?, color?, assigneeIds? }` |
+| `PATCH` / `DELETE /boards/{id}/columns/{columnId}` | Umbenennen / löschen – die Karten der Spalte werden **nicht** gelöscht, sondern haben danach `columnId: null` („Ohne Zuordnung“) |
+| `POST /boards/{id}/cards` | Karte `{ columnId?, title, description?, dueDate?, color?, assigneeIds? }` – ohne `columnId` (oder `null`) landet sie **„Ohne Zuordnung“** |
 | `PATCH` / `DELETE /boards/{id}/cards/{cardId}` | Ändern (auch `done`) / löschen |
-| `POST /boards/{id}/cards/{cardId}/move` | Verschieben `{ columnId, index }` |
+| `POST /boards/{id}/cards/{cardId}/move` | Verschieben `{ columnId, index }` – `columnId: null` = „Ohne Zuordnung“ |
 
 Karten-Farben: `red`, `amber`, `green`, `blue`, `violet` (oder `null`).

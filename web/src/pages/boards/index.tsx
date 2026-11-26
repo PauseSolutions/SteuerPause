@@ -71,7 +71,7 @@ function BoardList() {
                 <Link to={`/aufgaben/${t.boardId}`}>
                   {t.color && <span className="b-dot" style={{ background: CARD_COLORS[t.color] }} />}
                   <strong>{t.title}</strong>
-                  <span className="muted small">{t.boardName} · {t.columnName}</span>
+                  <span className="muted small">{t.boardName} · {t.columnName ?? 'Ohne Zuordnung'}</span>
                   {due && <span className={`due ${due.tone}`}>{due.label}</span>}
                 </Link>
               </li>

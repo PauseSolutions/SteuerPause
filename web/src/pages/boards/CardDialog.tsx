@@ -4,7 +4,7 @@ import { DateField, useToast } from '../../ui';
 import { RichEditor } from './RichEditor';
 import { CARD_COLORS, COLOR_LABEL, UserDot, type CardT, type Column, type Person } from './shared';
 
-export interface CardPatch { title: string; description: string; dueDate: string | null; color: string | null; done: boolean; assigneeIds: string[]; columnId: string }
+export interface CardPatch { title: string; description: string; dueDate: string | null; color: string | null; done: boolean; assigneeIds: string[]; columnId: string | null }
 
 /** Karte bearbeiten: Titel, Beschreibung, Frist, Farbe, Spalte, Verantwortliche (beliebig viele), erledigt */
 export function CardDialog({ card, link, columns, people, onClose, onSave, onDelete }: {
@@ -21,11 +21,11 @@ export function CardDialog({ card, link, columns, people, onClose, onSave, onDel
   const [due, setDue] = useState(card.dueDate ?? '');
   const [color, setColor] = useState<string | null>(card.color);
   const [done, setDone] = useState(card.done);
-  const [columnId, setColumnId] = useState(card.columnId);
+  const [columnId, setColumnId] = useState(card.columnId ?? '');
   const [who, setWho] = useState(new Set(card.assigneeIds));
   const [confirmDel, setConfirmDel] = useState(false);
   const toggle = (id: string) => setWho((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const save = () => onSave({ title: title.trim() || card.title, description, dueDate: due || null, color, done, assigneeIds: [...who], columnId });
+  const save = () => onSave({ title: title.trim() || card.title, description, dueDate: due || null, color, done, assigneeIds: [...who], columnId: columnId || null });
 
   return (
     <dialog ref={ref} className="modal card-modal" onClose={onClose} onClick={(e) => e.target === ref.current && ref.current?.close()}>
@@ -33,7 +33,7 @@ export function CardDialog({ card, link, columns, people, onClose, onSave, onDel
         <div className="card-head"><input className="card-title-input" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Titel" required maxLength={120} /><button type="button" className="btn sm" onClick={copy} title="Link zu dieser Karte kopieren"><Link2 size={15} /> Link kopieren</button></div>
         <div className="card-fields">
           <label className="field"><span>Spalte</span>
-            <select value={columnId} onChange={(e) => setColumnId(e.target.value)}>{columns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+            <select value={columnId} onChange={(e) => setColumnId(e.target.value)}><option value="">Ohne Zuordnung</option>{columns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
           </label>
           <div className="field"><span>Frist</span><DateField value={due} onChange={setDue} label="Frist" /></div>
         </div>

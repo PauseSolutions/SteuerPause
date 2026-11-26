@@ -7,14 +7,14 @@ export interface BoardSummary {
 }
 export interface Column { id: string; name: string; position: number }
 export interface CardT {
-  id: string; columnId: string; title: string; description: string; dueDate: string | null; done: boolean; color: string | null;
+  id: string; columnId: string | null; title: string; description: string; dueDate: string | null; done: boolean; color: string | null;
   position: number; assigneeIds: string[];
 }
 export interface BoardData {
   board: { id: string; name: string; description: string; visibility: 'private' | 'public'; ownerId: string; ownerName: string; canManage: boolean };
   members: Person[]; people: Person[]; columns: Column[]; cards: CardT[];
 }
-export interface MyTask { id: string; title: string; dueDate: string | null; color: string | null; boardId: string; boardName: string; columnName: string }
+export interface MyTask { id: string; title: string; dueDate: string | null; color: string | null; boardId: string; boardName: string; columnName: string | null }
 
 export const CARD_COLORS: Record<string, string> = { red: '#d64545', amber: '#e0a100', green: '#2e9e6a', blue: '#3b82d6', violet: '#8b5cd6' };
 export const COLOR_LABEL: Record<string, string> = { red: 'Rot', amber: 'Gelb', green: 'Grün', blue: 'Blau', violet: 'Violett' };

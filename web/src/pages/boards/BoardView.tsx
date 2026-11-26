@@ -11,6 +11,8 @@ import { AvatarStack, CARD_COLORS, dueInfo, daysUntil, type BoardData, type Card
 type Who = 'all' | 'me' | 'none' | string;
 interface FilterState { q: string; who: Who; due: 'all' | 'overdue' | 'week' | 'none'; hideDone: boolean }
 const NO_FILTER: FilterState = { q: '', who: 'all', due: 'all', hideDone: false };
+const NONE = '__none'; // „Ohne Zuordnung“ (Karten ohne Spalte)
+const keyOf = (c: CardT) => c.columnId ?? NONE;
 const byPos = (a: { position: number }, b: { position: number }) => a.position - b.position;
 
 /** Eine Board-Seite: Spalten und Karten, Drag & Drop, Filter, Teilen */
@@ -69,16 +71,17 @@ export function BoardPage({ me }: { me: Me }) {
   const shownCount = allCards.filter(matches).length;
 
   /* ---- Änderungen (sofort anzeigen, dann speichern) ---- */
-  const moveCard = (cardId: string, columnId: string, index: number) => {
+  const moveCard = (cardId: string, columnKey: string, index: number) => {
+    const columnId = columnKey === NONE ? null : columnKey;
     update((d) => {
       const card = d.cards.find((c) => c.id === cardId);
       if (!card) return d;
       const others = d.cards.filter((c) => c.id !== cardId);
-      const target = others.filter((c) => c.columnId === columnId).sort(byPos);
+      const target = others.filter((c) => keyOf(c) === columnKey).sort(byPos);
       target.splice(Math.min(index, target.length), 0, { ...card, columnId });
-      const source = card.columnId !== columnId ? others.filter((c) => c.columnId === card.columnId).sort(byPos) : [];
+      const source = keyOf(card) !== columnKey ? others.filter((c) => keyOf(c) === keyOf(card)).sort(byPos) : [];
       const renum = (l: CardT[]) => l.map((c, i) => ({ ...c, position: i }));
-      const rest = others.filter((c) => c.columnId !== columnId && c.columnId !== card.columnId);
+      const rest = others.filter((c) => keyOf(c) !== columnKey && keyOf(c) !== keyOf(card));
       return { ...d, cards: [...rest, ...renum(target), ...renum(source)] };
     });
     void run(api(`/boards/${id}/cards/${cardId}/move`, { method: 'POST', body: { columnId, index } }));
@@ -91,7 +94,7 @@ export function BoardPage({ me }: { me: Me }) {
     update((d) => ({ ...d, columns: d.columns.map((c) => ({ ...c, position: ids.indexOf(c.id) })) }));
     void run(api(`/boards/${id}/columns/order`, { method: 'PUT', body: { ids } }));
   };
-  const addCard = (columnId: string, title: string) => run(api(`/boards/${id}/cards`, { method: 'POST', body: { columnId, title } }));
+  const addCard = (columnKey: string | null, title: string) => run(api(`/boards/${id}/cards`, { method: 'POST', body: { columnId: columnKey === NONE ? null : columnKey, title } }));
   const addColumn = (name: string) => run(api(`/boards/${id}/columns`, { method: 'POST', body: { name } }));
   const renameColumn = (colId: string, name: string) => { update((d) => ({ ...d, columns: d.columns.map((c) => (c.id === colId ? { ...c, name } : c)) })); void run(api(`/boards/${id}/columns/${colId}`, { method: 'PATCH', body: { name } })); };
   const toggleDone = (c: CardT) => { update((d) => ({ ...d, cards: d.cards.map((x) => (x.id === c.id ? { ...x, done: !c.done } : x)) })); void run(api(`/boards/${id}/cards/${c.id}`, { method: 'PATCH', body: { done: !c.done } })); };
@@ -101,7 +104,7 @@ export function BoardPage({ me }: { me: Me }) {
     const { columnId, ...fields } = p;
     await run((async () => {
       await api(`/boards/${id}/cards/${cardId}`, { method: 'PATCH', body: fields });
-      if (card && card.columnId !== columnId) await api(`/boards/${id}/cards/${cardId}/move`, { method: 'POST', body: { columnId, index: 9999 } });
+      if (card && (card.columnId ?? null) !== (columnId ?? null)) await api(`/boards/${id}/cards/${cardId}/move`, { method: 'POST', body: { columnId, index: 9999 } });
     })());
   };
 
@@ -109,12 +112,12 @@ export function BoardPage({ me }: { me: Me }) {
   const columnOver = (e: React.DragEvent<HTMLElement>, col: Column) => {
     if (drag?.kind !== 'card') return;
     e.preventDefault();
-    const shown = allCards.filter((c) => c.columnId === col.id && c.id !== drag.id && matches(c)).sort(byPos);
+    const shown = allCards.filter((c) => keyOf(c) === col.id && c.id !== drag.id && matches(c)).sort(byPos);
     const els = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-card-id]')].filter((el) => el.dataset.cardId !== drag.id);
     let idx = 0;
     for (const el of els) { const r = el.getBoundingClientRect(); if (e.clientY > r.top + r.height / 2) idx += 1; }
     // Index in der sichtbaren (gefilterten) Liste → Index in der vollen Spalte
-    const full = allCards.filter((c) => c.columnId === col.id && c.id !== drag.id).sort(byPos);
+    const full = allCards.filter((c) => keyOf(c) === col.id && c.id !== drag.id).sort(byPos);
     const targetCard = shown[idx];
     const fullIndex = targetCard ? full.findIndex((c) => c.id === targetCard.id) : full.length;
     setDrop({ columnId: col.id, index: fullIndex < 0 ? full.length : fullIndex });
@@ -199,26 +202,32 @@ export function BoardPage({ me }: { me: Me }) {
       </div>
 
       {view === 'list' ? (
-        <ListView cards={allCards.filter(matches)} columns={columns} people={allPeople} onOpen={setOpenCard} onToggle={toggleDone} />
+        <ListView cards={allCards.filter(matches)} columns={columns} people={allPeople} onOpen={setOpenCard} onToggle={toggleDone} onAdd={(t) => addCard(null, t)} />
       ) : (
       <div className="board-scroll" onDragOver={boardOver} onDrop={boardDrop} onDragEnd={() => { setDrag(null); setDrop(null); setColDrop(null); }}>
         <div className="board-cols">
-          {columns.map((col, ci) => {
-            const cards = allCards.filter((c) => c.columnId === col.id).sort(byPos);
+          {[{ id: NONE, name: 'Ohne Zuordnung', position: -1 } as Column, ...columns].map((col) => {
+            const virtual = col.id === NONE;
+            const ci = columns.findIndex((c) => c.id === col.id);
+            const cards = allCards.filter((c) => keyOf(c) === col.id).sort(byPos);
             const shown = cards.filter(matches);
             const dropHere = drag?.kind === 'card' && drop?.columnId === col.id ? drop.index : null;
             return (
               <section
                 key={col.id}
-                data-col-id={col.id}
-                className={`board-col ${drag?.kind === 'col' && drag.id === col.id ? 'dragging' : ''} ${colDrop === ci && drag?.kind === 'col' ? 'col-drop' : ''}`}
+                data-col-id={virtual ? undefined : col.id}
+                className={`board-col ${virtual ? 'unassigned' : ''} ${drag?.kind === 'col' && drag.id === col.id ? 'dragging' : ''} ${colDrop === ci && drag?.kind === 'col' ? 'col-drop' : ''}`}
                 aria-label={col.name}
                 onDragOver={(e) => columnOver(e, col)}
                 onDrop={columnDrop}
               >
-                <ColumnHeader col={col} count={filterOn ? `${shown.length}/${cards.length}` : String(cards.length)} index={ci} total={columns.length}
-                  onRename={(n) => renameColumn(col.id, n)} onMove={(to) => moveColumn(col.id, to)} onDelete={() => setDelColumn(col)}
-                  onDragStart={(e) => { e.dataTransfer.setData('text/plain', col.id); e.dataTransfer.effectAllowed = 'move'; setDrag({ kind: 'col', id: col.id }); }} />
+                {virtual ? (
+                  <header className="col-head static"><h3>Ohne Zuordnung</h3><span className="col-count">{filterOn ? `${shown.length}/${cards.length}` : String(cards.length)}</span></header>
+                ) : (
+                  <ColumnHeader col={col} count={filterOn ? `${shown.length}/${cards.length}` : String(cards.length)} index={ci} total={columns.length}
+                    onRename={(n) => renameColumn(col.id, n)} onMove={(to) => moveColumn(col.id, to)} onDelete={() => setDelColumn(col)}
+                    onDragStart={(e) => { e.dataTransfer.setData('text/plain', col.id); e.dataTransfer.effectAllowed = 'move'; setDrag({ kind: 'col', id: col.id }); }} />
+                )}
                 <div className="col-cards">
                   {shown.map((c) => {
                     const fullIdx = cards.filter((x) => x.id !== drag?.id).findIndex((x) => x.id === c.id);
@@ -231,7 +240,7 @@ export function BoardPage({ me }: { me: Me }) {
                     );
                   })}
                   {dropHere !== null && dropHere >= cards.filter((x) => x.id !== drag?.id).length && <div className="drop-line" />}
-                  {shown.length === 0 && dropHere === null && <p className="col-empty">{cards.length ? 'Keine Treffer' : 'Keine Karten'}</p>}
+                  {shown.length === 0 && dropHere === null && <p className="col-empty">{cards.length ? 'Keine Treffer' : virtual ? 'Neue Aufgaben ohne Spalte landen hier' : 'Keine Karten'}</p>}
                 </div>
                 <Composer onAdd={(t) => addCard(col.id, t)} />
               </section>
@@ -248,7 +257,7 @@ export function BoardPage({ me }: { me: Me }) {
       {delColumn && (
         <ConfirmDialog title={`Spalte „${delColumn.name}“ löschen?`} confirmLabel="Spalte löschen" onCancel={() => setDelColumn(null)}
           onConfirm={() => { const c = delColumn; setDelColumn(null); void run(api(`/boards/${id}/columns/${c.id}`, { method: 'DELETE' })); }}>
-          <p>Die <strong>{allCards.filter((c) => c.columnId === delColumn.id).length} Karten</strong> in dieser Spalte werden mit gelöscht. Verschiebe sie vorher in eine andere Spalte, wenn du sie behalten willst.</p>
+          <p>Die <strong>{allCards.filter((c) => keyOf(c) === delColumn.id).length} Karten</strong> in dieser Spalte werden nicht gelöscht, sondern wandern nach <strong>„Ohne Zuordnung“</strong>.</p>
         </ConfirmDialog>
       )}
     </div>
@@ -343,16 +352,21 @@ function AddColumn({ onAdd }: { onAdd: (name: string) => void }) {
 
 
 type SortKey = 'title' | 'column' | 'assignee' | 'due' | 'status';
-function ListView({ cards, columns, people, onOpen, onToggle }: { cards: CardT[]; columns: Column[]; people: Person[]; onOpen: (id: string) => void; onToggle: (c: CardT) => void }) {
+const SORT_LABEL: Record<SortKey, string> = { title: 'Karte', column: 'Spalte', assignee: 'Verantwortlich', due: 'Frist', status: 'Status' };
+
+/** Listenansicht: neue Aufgaben anlegen (ohne Spalte), öffnen (dort Spalte, Verantwortliche …), erledigen, sortieren */
+function ListView({ cards, columns, people, onOpen, onToggle, onAdd }: {
+  cards: CardT[]; columns: Column[]; people: Person[]; onOpen: (id: string) => void; onToggle: (c: CardT) => void; onAdd: (title: string) => void;
+}) {
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'due', dir: 1 });
+  const [text, setText] = useState('');
   const colIdx = new Map(columns.map((c, i) => [c.id, i]));
-  const colName = (id: string) => columns.find((c) => c.id === id)?.name ?? '';
   const names = (c: CardT) => c.assigneeIds.map((i) => people.find((p) => p.id === i)?.name ?? '').filter(Boolean).sort((a, b) => a.localeCompare(b, 'de'));
   const rows = [...cards].sort((a, b) => {
     const cmp = (() => {
       switch (sort.key) {
         case 'title': return a.title.localeCompare(b.title, 'de');
-        case 'column': return (colIdx.get(a.columnId) ?? 0) - (colIdx.get(b.columnId) ?? 0) || a.position - b.position;
+        case 'column': return (a.columnId ? (colIdx.get(a.columnId) ?? 0) : -1) - (b.columnId ? (colIdx.get(b.columnId) ?? 0) : -1) || a.position - b.position;
         case 'assignee': return (names(a)[0] ?? '\uffff').localeCompare(names(b)[0] ?? '\uffff', 'de');
         case 'status': return Number(a.done) - Number(b.done);
         case 'due': if (!a.dueDate && !b.dueDate) return 0; if (!a.dueDate) return 1 * sort.dir; if (!b.dueDate) return -1 * sort.dir; return a.dueDate.localeCompare(b.dueDate);
@@ -360,40 +374,48 @@ function ListView({ cards, columns, people, onOpen, onToggle }: { cards: CardT[]
     })();
     return cmp * sort.dir || a.title.localeCompare(b.title, 'de');
   });
-  const th = (key: SortKey, label: string) => {
+  const toggleSort = (key: SortKey) => setSort((s) => (s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: 1 }));
+  const th = (key: SortKey) => {
     const on = sort.key === key;
     return (
       <th aria-sort={on ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
-        <button type="button" className="sort-btn" onClick={() => setSort((s) => (s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: 1 }))}>
-          {label} {on ? (sort.dir === 1 ? <ArrowUp size={13} /> : <ArrowDown size={13} />) : <ArrowUpDown size={13} className="muted" />}
+        <button type="button" className="sort-btn" onClick={() => toggleSort(key)}>
+          {SORT_LABEL[key]} {on ? (sort.dir === 1 ? <ArrowUp size={13} /> : <ArrowDown size={13} />) : <ArrowUpDown size={13} className="muted" />}
         </button>
       </th>
     );
   };
-  if (cards.length === 0) return <div className="card"><p className="muted" style={{ margin: 0 }}>Keine Karten.</p></div>;
+  const submit = () => { const t = text.trim(); if (t) onAdd(t); setText(''); };
   return (
     <div className="card list-view">
-      <div className="table-wrap">
-        <table className="cards-table">
-          <thead><tr><th className="chk" aria-label="Erledigt" />{th('title', 'Karte')}{th('column', 'Spalte')}{th('assignee', 'Verantwortlich')}{th('due', 'Frist')}{th('status', 'Status')}</tr></thead>
-          <tbody>
-            {rows.map((c) => {
-              const due = dueInfo(c.dueDate, c.done);
-              const who = c.assigneeIds.map((i) => people.find((p) => p.id === i)).filter((p): p is Person => !!p);
-              return (
-                <tr key={c.id} className={c.done ? 'done' : ''}>
-                  <td className="chk"><button type="button" className={`b-check ${c.done ? 'on' : ''}`} onClick={() => onToggle(c)} aria-pressed={c.done} aria-label={c.done ? 'Als offen markieren' : 'Als erledigt markieren'}><CircleCheck size={18} /></button></td>
-                  <td><button type="button" className="row-title" onClick={() => onOpen(c.id)} aria-label={`Karte öffnen: ${c.title}`}>{c.color && <span className="b-dot" style={{ background: CARD_COLORS[c.color] }} />}<span>{c.title}</span></button></td>
-                  <td>{colName(c.columnId)}</td>
-                  <td>{who.length ? <span className="who-cell"><AvatarStack users={who} max={4} size={24} /><span className="muted small">{who.map((p) => p.name).join(', ')}</span></span> : <span className="muted">–</span>}</td>
-                  <td>{due ? <span className={`due ${due.tone}`}>{due.label}</span> : <span className="muted">–</span>}</td>
-                  <td>{c.done ? <span className="badge approved">Erledigt</span> : <span className="badge">Offen</span>}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <form className="list-add" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <Plus size={18} className="muted" aria-hidden="true" />
+        <input value={text} maxLength={120} placeholder="Neue Aufgabe …" title="Neue Aufgaben landen unter „Ohne Zuordnung“" aria-label="Titel der neuen Aufgabe" onChange={(e) => setText(e.target.value)} />
+        <button className="btn primary sm" disabled={!text.trim()}>Hinzufügen</button>
+      </form>
+      {cards.length === 0 ? <p className="muted" style={{ margin: '0.6rem 0 0' }}>Keine Karten.</p> : (
+        <div className="table-wrap">
+          <table className="cards-table">
+            <thead><tr><th className="chk" aria-label="Erledigt" />{th('title')}{th('column')}{th('assignee')}{th('due')}{th('status')}</tr></thead>
+            <tbody>
+              {rows.map((c) => {
+                const due = dueInfo(c.dueDate, c.done);
+                const who = c.assigneeIds.map((i) => people.find((p) => p.id === i)).filter((p): p is Person => !!p);
+                return (
+                  <tr key={c.id} className={c.done ? 'done' : ''}>
+                    <td className="chk"><button type="button" className={`b-check ${c.done ? 'on' : ''}`} onClick={() => onToggle(c)} aria-pressed={c.done} aria-label={c.done ? 'Als offen markieren' : 'Als erledigt markieren'}><CircleCheck size={20} /></button></td>
+                    <td className="c-title"><button type="button" className="row-title" onClick={() => onOpen(c.id)} aria-label={`Karte öffnen: ${c.title}`}>{c.color && <span className="b-dot" style={{ background: CARD_COLORS[c.color] }} />}<span>{c.title}</span></button></td>
+                    <td className="c-col">{c.columnId ? (columns.find((col) => col.id === c.columnId)?.name ?? '') : <span className="muted">Ohne Zuordnung</span>}</td>
+                    <td className="c-who">{who.length ? <span className="who-cell"><AvatarStack users={who} max={4} size={24} /><span className="muted small">{who.map((p) => p.name).join(', ')}</span></span> : <span className="muted">–</span>}</td>
+                    <td className="c-due">{due ? <span className={`due ${due.tone}`}>{due.label}</span> : <span className="muted">–</span>}</td>
+                    <td className="c-state">{c.done ? <span className="badge approved">Erledigt</span> : <span className="badge">Offen</span>}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

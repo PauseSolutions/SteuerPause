@@ -82,7 +82,16 @@ test('Aufgaben-Boards: Rechte vergeben, Board anlegen, Spalten, Karten, Verantwo
   await expect(page.getByRole('row', { name: /Bilanz prüfen/ })).toBeVisible();
   await page.getByRole('button', { name: 'Karte', exact: true }).click();
   await expect(page.getByRole('columnheader', { name: /Karte/ })).toHaveAttribute('aria-sort', 'ascending');
+  // Neue Aufgabe in der Liste: landet „Ohne Zuordnung“ und kann einer Spalte zugewiesen werden
+  await page.getByLabel('Titel der neuen Aufgabe').fill('Aus der Liste');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('row', { name: /Aus der Liste/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Karte öffnen: Aus der Liste' }).click();
+  await page.getByRole('combobox', { name: 'Spalte' }).selectOption({ label: 'Doing' });
+  await page.getByRole('button', { name: 'Speichern' }).click();
   await page.getByRole('button', { name: 'Board', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Doing' }).getByText('Aus der Liste')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Ohne Zuordnung' })).toBeVisible();
   await expect(todo.getByText('Bilanz prüfen')).toBeVisible();
 
   // „Meine Aufgaben“ der Kollegin zeigt die Karte

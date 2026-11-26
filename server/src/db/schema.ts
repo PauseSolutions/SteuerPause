@@ -282,7 +282,8 @@ export const boardCards = pgTable(
   {
     id: uuid('id').primaryKey().defaultRandom(),
     boardId: uuid('board_id').notNull().references(() => boards.id, { onDelete: 'cascade' }),
-    columnId: uuid('column_id').notNull().references(() => boardColumns.id, { onDelete: 'cascade' }),
+    /** null = „Ohne Zuordnung“ (noch keiner Spalte zugewiesen); wird eine Spalte gelöscht, landen ihre Karten dort */
+    columnId: uuid('column_id').references(() => boardColumns.id, { onDelete: 'set null' }),
     title: text('title').notNull(),
     description: text('description').notNull().default(''),
     dueDate: date('due_date', { mode: 'string' }),

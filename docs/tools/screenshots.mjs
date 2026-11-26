@@ -101,11 +101,13 @@ const board = await api(chef, 'POST', '/boards', { name: 'Jahresabschluss 2026',
 let bd = await api(chef, 'GET', `/boards/${board.id}`);
 const col = Object.fromEntries(bd.columns.map((c) => [c.name, c.id]));
 const review = (await api(chef, 'POST', `/boards/${board.id}/columns`, { name: 'Prüfung' })).id;
-const card = (c, title, extra = {}) => api(chef, 'POST', `/boards/${board.id}/cards`, { columnId: c, title, ...extra });
+const card = (c, title, extra = {}) => api(chef, 'POST', `/boards/${board.id}/cards`, { columnId: c, title, ...extra }); // c = null: „Ohne Zuordnung“
 const dueIn = (n) => iso(addDays(today, n));
 const first = await card(col['To do'], 'Bilanz 2025 Müller GmbH prüfen', { dueDate: dueIn(-2), color: 'red', assigneeIds: [anna.id, me.id], description: '<h2>Vorgehen</h2><p>Saldenliste mit <strong>Vorjahr</strong> abgleichen und Auffälligkeiten markieren.</p><ul><li>Kontenabstimmung Bank</li><li>Rückstellungen prüfen</li><li>Anlagenspiegel</li></ul>' });
 await card(col['To do'], 'Mandanten über Fristen informieren', { dueDate: dueIn(3), color: 'amber', assigneeIds: [ben.id] });
 await card(col['To do'], 'Belegordner Schmitt sortieren', { assigneeIds: [clara.id] });
+await card(null, 'Rückruf Mandant Schulz', { dueDate: dueIn(2), assigneeIds: [ben.id] });
+await card(null, 'Kanzlei-Newsletter planen');
 await card(col['In Arbeit'], 'Steuererklärung Familie Weber', { dueDate: dueIn(10), color: 'blue', assigneeIds: [anna.id], description: '<p>Unterlagen sind vollständig, <em>Belege für Handwerkerleistungen</em> fehlen noch.</p>' });
 await card(col['In Arbeit'], 'Lohnabrechnung Dezember vorbereiten', { dueDate: dueIn(6), assigneeIds: [me.id, ben.id, clara.id] });
 await card(review, 'Umsatzsteuer-Voranmeldung Q4', { dueDate: dueIn(1), color: 'violet', assigneeIds: [me.id] });
