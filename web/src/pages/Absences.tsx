@@ -16,63 +16,18 @@ export function AbsencesPage({ me }: { me: Me }) {
   const [year, setYear] = useState(new Date().getFullYear());
   const [params] = useSearchParams();
   const [forUser, setForUser] = useState(me.role === 'chef' ? (params.get('for') ?? me.id) : me.id); // Deep-Link aus der Mitarbeiterseite
-  const [type, setType] = useState<AbsenceType>('vacation');
   const [open, setOpen] = useState(false); // Dialog „Neue Abwesenheit“
   const [filter, setFilter] = useState<'all' | AbsenceType>('all');
   const [expanded, setExpanded] = useState<string | null>(null);
-  // Beim Öffnen ist bewusst kein Tag vorausgewählt
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
-  const [half, setHalf] = useState(false);
-  const [note, setNote] = useState('');
   const own = forUser === me.id;
-  // Teilzeit: freie Wochentage (Mo–Fr, an denen die Person laut Sollzeit nicht arbeitet)
-  const wdQ = useQuery({ queryKey: ['workdays'], queryFn: () => api<UserWorkdays[]>('/users/workdays'), staleTime: 60_000 });
-  const wdEntry = (wdQ.data ?? []).find((w) => w.userId === forUser);
-  const offDow = [1, 2, 3, 4, 5].filter((d) => !(type === 'vacation' ? vacationWeekdaysOn : workdaysOn)(wdEntry, from || localISODate(new Date())).has(d)); // Urlaub: Urlaubs-Wochentage, sonst Arbeitstage
-
   const users = useQuery({ queryKey: ['users'], queryFn: () => api<Pick<User, 'id' | 'name' | 'archived' | 'effectiveState'>[]>('/users') });
-  const settings = useQuery({ queryKey: ['settings'], queryFn: () => api<Settings>('/settings') });
-  const sickAfter = settings.data?.sickNoteAfterDays ?? null;
   const target = users.data?.find((u) => u.id === forUser);
-  const state = (own ? me.state : target?.effectiveState) ?? me.state;
 
-  const reqYear = Number(from.slice(0, 4)) || year;
   const balance = useQuery({ queryKey: ['balance', year, forUser], queryFn: () => api<Balance>(`/absences/balance?year=${year}${own ? '' : `&userId=${forUser}`}`) });
-  const balanceReq = useQuery({ queryKey: ['balance', reqYear, forUser], queryFn: () => api<Balance>(`/absences/balance?year=${reqYear}${own ? '' : `&userId=${forUser}`}`) });
   const mine = useQuery({ queryKey: ['absences', 'mine', year, forUser], queryFn: () => api<Absence[]>(`/absences?year=${year}${own ? '' : `&userId=${forUser}`}`) });
-  const preview = useQuery({
-    queryKey: ['preview', from, to, half, forUser, type],
-    queryFn: () => api<{ days: number; calendarDays: number; overlapDays: number; workdays: string; workdaysLabel: string; holidays: { date: string; name: string }[]; halfDays?: { date: string; name: string }[] }>(`/absences/preview?from=${from}&to=${to}&halfDay=${half}&type=${type}${own ? '' : `&userId=${forUser}`}`),
-    enabled: !!from && !!to && to >= from,
-  });
-
   const keys = [['absences'], ['balance'], ['team'], ['pending'], ['preview'], ['sicknotes']];
-  const toast = useToast();
-  /** Meldet nach einer Krankmeldung, was mit geplantem Urlaub passiert ist */
-  const announce = (r: unknown) => {
-    const adj = (r as { adjusted?: { type: AbsenceType; from: string; to: string; action: string; freedDays: number }[] })?.adjusted ?? [];
-    for (const x of adj) {
-      const what = x.type === 'vacation' ? 'Urlaub' : 'Abwesenheit';
-      const how = x.action === 'cancelled' ? 'wurde zurückgenommen' : x.action === 'split' ? 'wurde um die Krankheitstage gekürzt (in zwei Teile geteilt)' : 'wurde um die Krankheitstage gekürzt';
-      toast(`${what} ${dateDE(x.from)} – ${dateDE(x.to)} ${how}. ${x.freedDays.toLocaleString('de-DE')} ${x.freedDays === 1 ? 'Tag wird' : 'Tage werden'} gutgeschrieben.`);
-    }
-    return r;
-  };
-  const create = useApiMutation((v: object) => post('/absences', v).then(announce), keys, () => { setNote(''); setOpen(false); setFrom(''); setTo(''); const y = Number(from.slice(0, 4)); if (y) setYear(y); }); // Liste und Konto springen zum Jahr des neuen Eintrags
   const cancel = useApiMutation((id: string) => post(`/absences/${id}/cancel`), keys);
   const sickNote = useApiMutation((v: { id: string; received: boolean }) => post(`/absences/${v.id}/sick-note`, { received: v.received }), keys);
-
-  const days = preview.data?.days ?? 0;
-  const remainingAfter = (balanceReq.data?.remaining ?? 0) - (type === 'vacation' ? days : 0);
-  const crossYear = from.slice(0, 4) !== to.slice(0, 4);
-  const byChef = isChef && !own; // Chef trägt für einen Mitarbeiter ein (auch rückwirkend)
-  const tooMany = type === 'vacation' && remainingAfter < 0;
-  const blockedByBalance = tooMany && !byChef; // Chef-Einträge dürfen das Kontingent überschreiten (Hinweis statt Sperre)
-  const inPast = !!to && to < localISODate(new Date());
-  const invalidRange = !from || !to || to < from;
-  const needReason = type === 'other'; // „Sonstiges“: Begründung ist Pflicht
-  const canSubmit = !invalidRange && !crossYear && days > 0 && !blockedByBalance && !create.isPending && (!needReason || note.trim().length >= 3);
 
   const b = balance.data;
   const total = b ? b.entitlement + b.carryover : 0;
@@ -193,8 +148,69 @@ export function AbsencesPage({ me }: { me: Me }) {
       </Card>
 
       {/* ---- Neue Abwesenheit (Dialog) ---- */}
-      {open && (
-        <NewDialog title={isChef && !own ? `Abwesenheit eintragen für ${target?.name ?? ''}` : 'Neue Abwesenheit'} onClose={() => setOpen(false)}>
+      {open && <NewAbsenceDialog me={me} initialUser={forUser} onUserChange={setForUser} onClose={() => setOpen(false)} onCreated={(y) => { if (y) setYear(y); }} />}
+    </>
+  );
+}
+
+/** Dialog „Neue Abwesenheit“ – wird auf der Abwesenheiten-Seite und auf der Mitarbeiterseite (Chef) verwendet */
+export function NewAbsenceDialog({ me, initialUser, onUserChange, onClose, onCreated }: { me: Me; initialUser?: string; onUserChange?: (id: string) => void; onClose: () => void; onCreated?: (year: number) => void }) {
+  const isChef = me.role === 'chef';
+  const [forUser, setForUserState] = useState(isChef ? (initialUser ?? me.id) : me.id);
+  const setForUser = (id: string) => { setForUserState(id); onUserChange?.(id); };
+  const [type, setType] = useState<AbsenceType>('vacation');
+  // Beim Öffnen ist bewusst kein Tag vorausgewählt
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [half, setHalf] = useState(false);
+  const [note, setNote] = useState('');
+  const own = forUser === me.id;
+  const toast = useToast();
+  // Teilzeit: freie Wochentage (Mo–Fr, an denen die Person laut Sollzeit nicht arbeitet)
+  const wdQ = useQuery({ queryKey: ['workdays'], queryFn: () => api<UserWorkdays[]>('/users/workdays'), staleTime: 60_000 });
+  const wdEntry = (wdQ.data ?? []).find((w) => w.userId === forUser);
+  const offDow = [1, 2, 3, 4, 5].filter((d) => !(type === 'vacation' ? vacationWeekdaysOn : workdaysOn)(wdEntry, from || localISODate(new Date())).has(d)); // Urlaub: Urlaubs-Wochentage, sonst Arbeitstage
+
+  const users = useQuery({ queryKey: ['users'], queryFn: () => api<Pick<User, 'id' | 'name' | 'archived' | 'effectiveState'>[]>('/users') });
+  const settings = useQuery({ queryKey: ['settings'], queryFn: () => api<Settings>('/settings') });
+  const sickAfter = settings.data?.sickNoteAfterDays ?? null;
+  const target = users.data?.find((u) => u.id === forUser);
+  const state = (own ? me.state : target?.effectiveState) ?? me.state;
+
+  const reqYear = Number(from.slice(0, 4)) || new Date().getFullYear();
+  const balanceReq = useQuery({ queryKey: ['balance', reqYear, forUser], queryFn: () => api<Balance>(`/absences/balance?year=${reqYear}${own ? '' : `&userId=${forUser}`}`) });
+  const preview = useQuery({
+    queryKey: ['preview', from, to, half, forUser, type],
+    queryFn: () => api<{ days: number; calendarDays: number; overlapDays: number; workdays: string; workdaysLabel: string; holidays: { date: string; name: string }[]; halfDays?: { date: string; name: string }[] }>(`/absences/preview?from=${from}&to=${to}&halfDay=${half}&type=${type}${own ? '' : `&userId=${forUser}`}`),
+    enabled: !!from && !!to && to >= from,
+  });
+
+  const keys = [['absences'], ['balance'], ['team'], ['pending'], ['preview'], ['sicknotes'], ['overview'], ['overtime']];
+  /** Meldet nach einer Krankmeldung, was mit geplantem Urlaub passiert ist */
+  const announce = (r: unknown) => {
+    const adj = (r as { adjusted?: { type: AbsenceType; from: string; to: string; action: string; freedDays: number }[] })?.adjusted ?? [];
+    for (const x of adj) {
+      const what = x.type === 'vacation' ? 'Urlaub' : 'Abwesenheit';
+      const how = x.action === 'cancelled' ? 'wurde zurückgenommen' : x.action === 'split' ? 'wurde um die Krankheitstage gekürzt (in zwei Teile geteilt)' : 'wurde um die Krankheitstage gekürzt';
+      toast(`${what} ${dateDE(x.from)} – ${dateDE(x.to)} ${how}. ${x.freedDays.toLocaleString('de-DE')} ${x.freedDays === 1 ? 'Tag wird' : 'Tage werden'} gutgeschrieben.`);
+    }
+    return r;
+  };
+  const create = useApiMutation((v: object) => post('/absences', v).then(announce), keys, () => { onClose(); const y = Number(from.slice(0, 4)); if (y) onCreated?.(y); }); // Liste und Konto springen zum Jahr des neuen Eintrags
+
+  const days = preview.data?.days ?? 0;
+  const remainingAfter = (balanceReq.data?.remaining ?? 0) - (type === 'vacation' ? days : 0);
+  const crossYear = from.slice(0, 4) !== to.slice(0, 4);
+  const byChef = isChef && !own; // Chef trägt für einen Mitarbeiter ein (auch rückwirkend)
+  const tooMany = type === 'vacation' && remainingAfter < 0;
+  const blockedByBalance = tooMany && !byChef; // Chef-Einträge dürfen das Kontingent überschreiten (Hinweis statt Sperre)
+  const inPast = !!to && to < localISODate(new Date());
+  const invalidRange = !from || !to || to < from;
+  const needReason = type === 'other'; // „Sonstiges“: Begründung ist Pflicht
+  const canSubmit = !invalidRange && !crossYear && days > 0 && !blockedByBalance && !create.isPending && (!needReason || note.trim().length >= 3);
+
+  return (
+    <NewDialog title={isChef && !own ? `Abwesenheit eintragen für ${target?.name ?? ''}` : 'Neue Abwesenheit'} onClose={onClose}>
           {isChef && users.data && (
             <label className="row" style={{ gap: '0.5rem', fontWeight: 600, marginBottom: '0.9rem' }}>Eintragen für
               <select value={forUser} onChange={(e) => setForUser(e.target.value)} aria-label="Eintragen für Mitarbeiter">
@@ -278,9 +294,7 @@ export function AbsencesPage({ me }: { me: Me }) {
             <ErrorMsg error={create.error} />
           </form>
         </div>
-        </NewDialog>
-      )}
-    </>
+    </NewDialog>
   );
 }
 

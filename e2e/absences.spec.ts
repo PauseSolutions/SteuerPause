@@ -59,3 +59,23 @@ test('Krank während Urlaub: aus den Urlaubstagen wird Krankheit, Urlaub wird ge
   expect(bal.json.taken).toBe(3); // 5 Urlaubstage − 2 Krankheitstage
   await ma.ctx.close();
 });
+
+test('Mitarbeiterseite (Chef): „Eintragen“ öffnet denselben Dialog und trägt für die Person ein', async ({ page }) => {
+  await login(page, ADMIN.email, ADMIN.password);
+  const nina = await createUser(page.request, 'Nina Dialog');
+  const monday = mondayNextYear(8);
+  await page.getByRole('link', { name: 'Team', exact: true }).click();
+  await page.getByRole('link', { name: /Nina Dialog/ }).first().click();
+  await page.getByRole('tab', { name: 'Abwesenheiten' }).click();
+  await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
+  const dlg = page.getByRole('dialog');
+  await expect(dlg.getByRole('heading', { name: /Abwesenheit eintragen für Nina Dialog/ })).toBeVisible();
+  await dlg.getByLabel('Von', { exact: true }).fill(de(iso(monday)));
+  await expect(dlg.getByLabel('Bis', { exact: true })).not.toHaveValue('');
+  await dlg.getByLabel('Bis', { exact: true }).fill(de(iso(monday, 1)));
+  await expect(dlg.locator('.sum-days')).toContainText('2');
+  await dlg.getByRole('button', { name: 'Eintragen' }).last().click();
+  await expect(dlg).toHaveCount(0);
+  const list = await api(page.request, 'GET', `/absences?year=${monday.getFullYear()}&userId=${nina.id}`);
+  expect(list.json.some((a: { startDate: string; status: string }) => a.startDate === iso(monday) && a.status === 'approved')).toBe(true); // vom Chef eingetragen = sofort genehmigt
+});

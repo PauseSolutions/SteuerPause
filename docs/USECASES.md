@@ -65,7 +65,7 @@ Jeder Anwendungsfall nennt **wer** ihn nutzt, **was** passiert, den **Ablauf**, 
 ## D. Abwesenheiten
 
 ### UC-30 Urlaub beantragen
-- **Wer:** MA (Chef kann für andere eintragen). **Ablauf:** Seite „Abwesenheiten“ → Knopf **„Neue Abwesenheit“** (Dialog) → Zeitraum im Kalender wählen (Feiertage/bereits Eingetragenes sichtbar), Live-Zusammenfassung mit **Arbeitstagen** (nach persönlichem Arbeitszeitmodell, ohne Feiertage), Resturlaub-Prüfung, optional halber Tag und Notiz → „Urlaub beantragen“. Status **Offen** bis zur Entscheidung; die Teamleitung bekommt (wenn aktiv) eine E-Mail.
+- **Wer:** MA (Chef kann für andere eintragen). **Ablauf:** Seite „Abwesenheiten“ → Knopf **„Neue Abwesenheit“** (Dialog; derselbe Dialog öffnet für den Chef auf der Mitarbeiterseite, Reiter Abwesenheiten, über **„Eintragen“** – direkt für diese Person) → Zeitraum im Kalender wählen (Feiertage/bereits Eingetragenes sichtbar), Live-Zusammenfassung mit **Arbeitstagen** (nach persönlichem Arbeitszeitmodell, ohne Feiertage), Resturlaub-Prüfung, optional halber Tag und Notiz → „Urlaub beantragen“. Status **Offen** bis zur Entscheidung; die Teamleitung bekommt (wenn aktiv) eine E-Mail.
 - **API:** `GET /absences/preview`, `GET /absences/balance`, `POST /absences`, `GET /absences`.
 - **Seite:** oben kompaktes Urlaubskonto (Resturlaub, Genommen, Beantragt, Krank), darunter die **Tabelle aller Abwesenheiten** (Filter Alle/Urlaub/Krank/Sonstiges, Zeile aufklappen für Details). **Bilder:** `ios/14-abwesenheiten.png`, `ios/14b-abwesenheit-details.png`, `ios/14c-abwesenheit-neu.png`, `ios/41-ma-abwesenheiten.png`, `14-abwesenheiten.png`, `41-ma-abwesenheiten.png`, Teilzeit: `61-teilzeit-urlaub-vorschau.png`.
 

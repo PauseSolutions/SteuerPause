@@ -9,7 +9,7 @@ import {
 import { ComplianceList } from '../components/ComplianceList';
 import { Card, ConfirmDialog, ErrorMsg, post, useApiMutation } from '../ui';
 import { UserEditor, UserForm } from './admin/Users';
-import { YearPicker } from './Absences';
+import { NewAbsenceDialog, YearPicker } from './Absences';
 
 const initials = (n: string) => n.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
 const num = (n: number) => n.toLocaleString('de-DE', { maximumFractionDigits: 1 });
@@ -229,7 +229,7 @@ export function EmployeePage({ me }: { me: Me }) {
       )}
 
       {tab === 'time' && <TimeTab userId={id} issues={issues.data?.issues ?? []} />}
-      {tab === 'absences' && <AbsencesTab userId={id} year={year} list={absences.data ?? []} />}
+      {tab === 'absences' && <AbsencesTab me={me} userId={id} year={year} list={absences.data ?? []} />}
       {tab === 'overtime' && <OvertimeTab data={overtime.data} />}
       {tab === 'master' && (
         <>
@@ -326,11 +326,12 @@ function TimeTab({ userId, issues }: { userId: string; issues: ComplianceIssue[]
 }
 
 /* ---- Abwesenheiten (Jahr) ---- */
-function AbsencesTab({ userId, year, list }: { userId: string; year: number; list: Absence[] }) {
+function AbsencesTab({ me, userId, year, list }: { me: Me; userId: string; year: number; list: Absence[] }) {
+  const [adding, setAdding] = useState(false);
   const cancel = useApiMutation((id: string) => post(`/absences/${id}/cancel`), [['absences'], ['balance'], ['team'], ['upcoming-approved'], ['overview']]);
   const sorted = [...list].sort((a, b) => b.startDate.localeCompare(a.startDate));
   return (
-    <Card title={`Abwesenheiten ${year}`} actions={<Link className="btn sm" to={`/abwesenheiten?for=${userId}`}><CalendarPlus size={14} /> Eintragen</Link>}>
+    <Card title={`Abwesenheiten ${year}`} actions={<button type="button" className="btn sm" onClick={() => setAdding(true)}><CalendarPlus size={14} /> Eintragen</button>}>
       {sorted.length === 0 && <p className="muted" style={{ margin: 0 }}>Keine Abwesenheiten in {year}.</p>}
       <ul className="list">
         {sorted.map((a) => {
@@ -350,6 +351,7 @@ function AbsencesTab({ userId, year, list }: { userId: string; year: number; lis
         })}
       </ul>
       <ErrorMsg error={cancel.error} />
+      {adding && <NewAbsenceDialog me={me} initialUser={userId} onClose={() => setAdding(false)} />}
     </Card>
   );
 }
