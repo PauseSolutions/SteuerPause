@@ -1424,6 +1424,32 @@ describe('Rechte und Aufgaben-Boards', () => {
   const as = (email: string) => login(email).then((r) => r.headers);
   const mk = async (chef: Record<string, string>, email: string) => (await app.inject({ method: 'POST', url: '/api/users', headers: chef, payload: { email, name: email.split('@')[0], role: 'ma', state: null, employmentStart: '2026-01-05', weeklyHours: 40, password: 'passwort-12345' } })).json() as { id: string };
 
+  it('API-Schlüssel: Chefs legen an und sehen alle, Schlüssel handelt als Ersteller, Verwaltung nur mit Anmeldung', async () => {
+    const chef = await as('admin@t.de');
+    const chef2 = await as('chef@t.de');
+    const ma = await as('emp@t.de');
+    expect((await app.inject({ url: '/api/api-keys', headers: ma })).statusCode).toBe(403);
+    const made = await app.inject({ method: 'POST', url: '/api/api-keys', headers: chef, payload: { name: 'n8n Import' } });
+    expect(made.statusCode).toBe(201);
+    const { key, id } = made.json();
+    expect(key).toMatch(/^spk_/);
+    // zweiter Chef sieht den Schlüssel (ohne den Klartext), Liste enthält nie den Schlüssel selbst
+    const list = (await app.inject({ url: '/api/api-keys', headers: chef2 })).json();
+    expect(list.find((k: { id: string }) => k.id === id)).toMatchObject({ name: 'n8n Import', createdByName: 'Admin' });
+    expect(JSON.stringify(list)).not.toContain(key);
+    // Schlüssel als Bearer: handelt als Chef, setzt lastUsedAt, darf aber keine Schlüssel verwalten
+    const bearer = { authorization: `Bearer ${key}` };
+    expect((await app.inject({ url: '/api/auth/me', headers: bearer })).json().role).toBe('chef');
+    expect((await app.inject({ url: '/api/users', headers: bearer })).statusCode).toBe(200);
+    expect((await app.inject({ url: '/api/api-keys', headers: bearer })).statusCode).toBe(403);
+    expect((await app.inject({ url: '/api/api-keys', headers: chef })).json().find((k: { id: string; lastUsedAt: string | null }) => k.id === id).lastUsedAt).not.toBeNull();
+    // falscher Schlüssel, widerrufen durch den anderen Chef
+    expect((await app.inject({ url: '/api/auth/me', headers: { authorization: 'Bearer spk_falsch' } })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'DELETE', url: `/api/api-keys/${id}`, headers: chef2 })).statusCode).toBe(200);
+    expect((await app.inject({ url: '/api/auth/me', headers: bearer })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'POST', url: '/api/api-keys', headers: chef, payload: { name: ' ' } })).statusCode).toBe(400);
+  });
+
   it('App-Anbindung: Server-Erkennung ohne Anmeldung, Rechte im Token-Login', async () => {
     const info = await app.inject({ url: '/api/app-info' });
     expect(info.statusCode).toBe(200);

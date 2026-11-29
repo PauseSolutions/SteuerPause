@@ -4541,3 +4541,29 @@ paths:
       responses:
         '200':
           description: '{ app: steuer-pause, apiVersion: 1, serverVersion, companyName }'
+  /api-keys:
+    get:
+      summary: API-Schlüssel auflisten (Chef; nur mit Anmeldung)
+      responses:
+        '200': {description: '[{ id, name, prefix, createdAt, lastUsedAt, createdBy, createdByName }]'}
+    post:
+      summary: API-Schlüssel anlegen (Klartext nur in dieser Antwort)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: {type: string}
+      responses:
+        '201': {description: 'Schlüssel inkl. key (spk_…)'}
+  /api-keys/{id}:
+    delete:
+      summary: API-Schlüssel widerrufen
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: '{ ok: true }'}
+        '404': {description: Nicht gefunden}

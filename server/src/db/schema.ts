@@ -120,6 +120,23 @@ export const settings = pgTable('settings', {
   mailLastAt: timestamp('mail_last_at', { withTimezone: true }),
 });
 
+/**
+ * API-Schlüssel für Automatisierungen (z. B. n8n, Skripte). Ein Schlüssel handelt als die Person, die ihn erstellt hat (Teamleitung).
+ * Gespeichert wird nur der SHA-256-Hash; das Präfix dient zur Wiedererkennung in der Liste.
+ */
+export const apiKeys = pgTable(
+  'api_keys',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull(),
+    keyHash: text('key_hash').notNull().unique(),
+    prefix: text('prefix').notNull(),
+    createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+  },
+);
+
 /** Einmal-Links zum Zurücksetzen des Passworts (nur der SHA-256-Hash des Tokens wird gespeichert) */
 export const passwordResets = pgTable(
   'password_resets',

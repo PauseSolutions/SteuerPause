@@ -99,3 +99,22 @@ test('Aufgaben-Boards: Rechte vergeben, Board anlegen, Spalten, Karten, Verantwo
   await expect(ma.page.getByRole('region', { name: 'Meine Aufgaben' }).getByText('Bilanz prüfen')).toBeVisible();
   await ma.ctx.close();
 });
+
+test('API-Schlüssel: anlegen (Klartext nur einmal), in der Liste, widerrufen', async ({ page }) => {
+  await login(page, ADMIN.email, ADMIN.password);
+  await page.goto('/einstellungen/api');
+  await page.getByLabel('Name des neuen Schlüssels').fill('n8n Test');
+  await page.getByRole('button', { name: 'Schlüssel erstellen' }).click();
+  const key = (await page.locator('.key-box code').innerText()).trim();
+  expect(key).toMatch(/^spk_/);
+  // der Schlüssel funktioniert als Bearer
+  const res = await page.request.fetch('/api/auth/me', { headers: { authorization: `Bearer ${key}` } });
+  expect(res.status()).toBe(200);
+  await page.reload();
+  await expect(page.locator('.key-box')).toHaveCount(0); // Klartext ist weg
+  await expect(page.getByRole('row', { name: /n8n Test/ })).toContainText(key.slice(0, 12));
+  await page.getByRole('row', { name: /n8n Test/ }).getByRole('button', { name: 'Widerrufen' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Widerrufen' }).click();
+  await expect(page.getByRole('row', { name: /n8n Test/ })).toHaveCount(0);
+  expect((await page.request.fetch('/api/auth/me', { headers: { authorization: `Bearer ${key}`, cookie: '' } })).status()).toBe(401);
+});

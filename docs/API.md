@@ -2607,3 +2607,16 @@ Body: `{ permissions: ["boards"] }` (vollständige Liste). Unbekannte Schlüssel
 | `POST /boards/{id}/cards/{cardId}/move` | Verschieben `{ columnId, index }` – `columnId: null` = „Ohne Zuordnung“ |
 
 Karten-Farben: `red`, `amber`, `green`, `blue`, `violet` (oder `null`).
+
+
+## API-Schlüssel (Teamleitung)
+
+Für Automatisierungen (n8n, Skripte) gibt es **API-Schlüssel** statt Passwort. Ein Schlüssel beginnt mit `spk_` und wird wie ein Token gesendet: `Authorization: Bearer spk_…`. Er handelt **als die Person, die ihn erstellt hat** (Teamleitung, voller Zugriff); ist diese Person nicht mehr aktiv oder keine Teamleitung, funktioniert er nicht mehr. Der Schlüssel wird nur als SHA-256-Hash gespeichert und **nur beim Anlegen im Klartext** gezeigt.
+
+| Endpunkt | Zweck |
+|---|---|
+| `GET /api-keys` | Alle Schlüssel (jede Teamleitung sieht alle): `[{ id, name, prefix, createdAt, lastUsedAt, createdBy, createdByName }]` – nie der Schlüssel selbst |
+| `POST /api-keys` | `{ name }` → `201 { …, key }` (Klartext **einmalig**) |
+| `DELETE /api-keys/{id}` | Widerrufen (jede Teamleitung); wirkt sofort |
+
+Die Verwaltung der Schlüssel ist **nur mit einer Anmeldung** möglich, nicht mit einem Schlüssel (`403`). Web: *Einstellungen → API-Schlüssel*.

@@ -33,6 +33,7 @@ const titles: Record<string, [string, string]> = {
   '/einstellungen/projekte': ['Einstellungen', 'Projekte für die Zeiterfassung'],
   '/einstellungen/feiertage': ['Einstellungen', 'Gesetzliche Feiertage je Bundesland und betriebliche freie Tage'],
   '/einstellungen/benachrichtigungen': ['Einstellungen', 'E-Mail-Benachrichtigungen an/aus, Absender und Testversand'],
+  '/einstellungen/api': ['Einstellungen', 'API-Schlüssel für Automatisierungen (z. B. n8n)'],
   '/einstellungen/office365': ['Einstellungen', 'Abwesenheiten in den Office-365-Kalender schreiben'],
   '/einstellungen/allgemein': ['Einstellungen', 'Firma, Sperren und Krankmeldung (AU)'],
   '/konto': ['Mein Konto', 'Passwort ändern'],

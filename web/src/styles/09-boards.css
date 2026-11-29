@@ -180,3 +180,10 @@ dialog.card-modal { width: min(780px, 96vw); }
 .board-page > .list-view { flex: 1; min-height: 0; overflow: auto; }
 .board-head { flex: none; }
 .add-col { align-self: flex-start; }
+
+/* API-Schlüssel */
+.key-new { margin-top: 1rem; padding: 0.9rem 1rem; border: 1px solid var(--success); background: var(--success-soft); border-radius: 12px; display: grid; gap: 0.6rem; }
+.key-box { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
+.key-box code { flex: 1; min-width: 0; overflow-wrap: anywhere; padding: 0.5rem 0.7rem; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; font-size: 0.85rem; }
+.keys-table td, .keys-table th { vertical-align: middle; }
+.keys-table td.num { text-align: right; white-space: nowrap; }

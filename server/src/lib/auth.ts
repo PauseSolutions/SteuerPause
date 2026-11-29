@@ -5,7 +5,7 @@ import { and, eq, gt, lt, ne } from 'drizzle-orm';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { config } from '../config.js';
 import type { Db } from '../db/index.js';
-import { sessions, users } from '../db/schema.js';
+import { apiKeys, sessions, users } from '../db/schema.js';
 import { effectiveState, getSettings } from './settings.js';
 
 export type Role = 'chef' | 'ma';
@@ -19,6 +19,8 @@ export interface AuthUser {
   theme: 'system' | 'light' | 'dark';
   /** wirksame Rechte (Teamleitung: alle) */
   permissions: string[];
+  /** true, wenn die Anfrage mit einem API-Schlüssel (nicht mit einer Anmeldung) gestellt wurde */
+  viaApiKey?: boolean;
 }
 
 export const COOKIE = 'sid';
@@ -48,6 +50,11 @@ export function tokenFromRequest(req: FastifyRequest): string | undefined {
 /** Id der Sitzung (Hash) zu einem Token */
 export const sessionId = sha;
 
+/** API-Schlüssel beginnen mit „spk_“ (Steuer-Pause-Key) */
+export const API_KEY_PREFIX = 'spk_';
+export const hashApiKey = sha;
+export const newApiKey = () => `${API_KEY_PREFIX}${randomBytes(32).toString('base64url')}`;
+
 /** Alle Sitzungen einer Person beenden (außer der übergebenen, z. B. der aktuellen); räumt nebenbei abgelaufene auf */
 export async function revokeSessions(db: Db, userId: string, keepToken?: string) {
   await db.delete(sessions).where(and(eq(sessions.userId, userId), keepToken ? ne(sessions.id, sha(keepToken)) : undefined));
@@ -60,6 +67,7 @@ export const destroySession = (db: Db, token: string) => db.delete(sessions).whe
 
 export async function userFromToken(db: Db, token: string | undefined): Promise<AuthUser | null> {
   if (!token) return null;
+  if (token.startsWith(API_KEY_PREFIX)) return userFromApiKey(db, token);
   const sid = sha(token);
   const [row] = await db
     .select({
@@ -82,6 +90,20 @@ export async function userFromToken(db: Db, token: string | undefined): Promise<
   if (row.expiresAt.getTime() - Date.now() < full - 86_400_000) await db.update(sessions).set({ expiresAt: new Date(Date.now() + full) }).where(eq(sessions.id, sid));
   const { kind: _k, expiresAt: _e, granted, ...u } = row;
   return { ...u, state: effectiveState(u.state, await getSettings(db)), theme: u.theme as AuthUser['theme'], permissions: effectivePermissions(u.role, granted) };
+}
+
+/** API-Schlüssel: handelt als die Person, die ihn erstellt hat – solange sie aktiv und Teamleitung ist */
+async function userFromApiKey(db: Db, token: string): Promise<AuthUser | null> {
+  const kid = sha(token);
+  const [row] = await db
+    .select({ keyId: apiKeys.id, lastUsedAt: apiKeys.lastUsedAt, id: users.id, email: users.email, name: users.name, role: users.role, state: users.state, theme: users.theme, granted: users.permissions })
+    .from(apiKeys)
+    .innerJoin(users, eq(users.id, apiKeys.createdBy))
+    .where(and(eq(apiKeys.keyHash, kid), eq(users.active, true), eq(users.role, 'chef')));
+  if (!row) return null;
+  if (!row.lastUsedAt || Date.now() - row.lastUsedAt.getTime() > 60_000) await db.update(apiKeys).set({ lastUsedAt: new Date() }).where(eq(apiKeys.id, row.keyId)); // höchstens einmal pro Minute schreiben
+  const { keyId: _k, lastUsedAt: _l, granted, ...u } = row;
+  return { ...u, state: effectiveState(u.state, await getSettings(db)), theme: u.theme as AuthUser['theme'], permissions: effectivePermissions(u.role, granted), viaApiKey: true };
 }
 
 declare module 'fastify' {

@@ -34,7 +34,7 @@ Mobil (< ca. 900 px): Seitenleiste wird zum **Hamburger-Menü von rechts** (Schu
 | Teamleitung | Anträge | `/genehmigungen` | Chef | offene Anträge, AU ausstehend, Zurücknehmen genehmigter Abwesenheiten (Zähler-Badge im Menü) |
 | | Team | `/team`, `/team/:id` | Chef | alle Mitarbeiter, **Neuer Mitarbeiter** anlegen; persönliche Mitarbeiterseite mit Reitern Überblick, Zeiten, Abwesenheiten, Überstunden, **Stammdaten** (alles bearbeiten, Mitarbeiter löschen) |
 | | Kontrolle | `/kontrolle` | Chef | Überstunden, Resturlaub, Hinweise, Verstöße |
-| Administration | Einstellungen | `/einstellungen/…` | Chef | genau ein Menüpunkt mit sechs Reitern (neu: *Rechte* `/rechte` – Rolle und Zusatzrechte je Benutzer): *Allgemein & Sperren* (`/allgemein`: Firma, Bundesland, Sperren, AU-Schwelle), *Office 365* (`/office365`), *Benachrichtigungen* (`/benachrichtigungen`: E-Mail an/aus), *Feiertage* (`/feiertage`), *Projekte* (`/projekte`) |
+| Administration | Einstellungen | `/einstellungen/…` | Chef | genau ein Menüpunkt mit sieben Reitern (zusätzlich *API-Schlüssel* `/api`) (neu: *Rechte* `/rechte` – Rolle und Zusatzrechte je Benutzer): *Allgemein & Sperren* (`/allgemein`: Firma, Bundesland, Sperren, AU-Schwelle), *Office 365* (`/office365`), *Benachrichtigungen* (`/benachrichtigungen`: E-Mail an/aus), *Feiertage* (`/feiertage`), *Projekte* (`/projekte`) |
 | Benutzer | Mein Konto | `/konto` | alle | Passwort ändern |
 | Rechtliches | Impressum, Datenschutz | `/impressum`, `/datenschutz` | öffentlich (ohne Login) | – |
 

@@ -129,7 +129,7 @@ Jeder Anwendungsfall nennt **wer** ihn nutzt, **was** passiert, den **Ablauf**, 
 
 ## G. Einstellungen (Chef)
 
-Ein Menüpunkt, sechs Reiter (`/einstellungen/…`).
+Ein Menüpunkt, sieben Reiter (neu: API-Schlüssel) (`/einstellungen/…`).
 
 ### UC-50 Allgemein und Sperren
 - Firmenname, Bundesland der Firma (Standard für Feiertage), Sperren (Datum / N Tage rückwirkend, Chef ausgenommen?), AU-Schwelle in Tagen. **API:** `GET/PUT /settings`. **Bilder:** `ios/24-einstellungen-allgemein.png`.
@@ -149,6 +149,10 @@ Ein Menüpunkt, sechs Reiter (`/einstellungen/…`).
 
 ### UC-54 Projekte
 - Projekte für die Zeiterfassung anlegen, umbenennen, archivieren, löschen (Zeiten behalten den Namen als „(gelöscht)“). **API:** `GET/POST /projects`, `PATCH|DELETE /projects/{id}`, `PUT /projects`. **Bild:** `ios/29-einstellungen-projekte.png`.
+
+### UC-55 API-Schlüssel (Chef)
+- **Wer:** Teamleitung. **Ziel:** Automatisierungen (n8n, Skripte) bedienen das Portal, ohne dass jemand sein Passwort weitergibt. **Ablauf:** *Einstellungen → API-Schlüssel* → Name eingeben → „Schlüssel erstellen“ → der vollständige Schlüssel (`spk_…`) erscheint **einmalig** zum Kopieren. In der Liste sieht **jede Teamleitung alle Schlüssel** (Name, Anfang des Schlüssels, Ersteller, Erstellt am, Zuletzt benutzt) und kann sie **widerrufen**. Verwendung: `Authorization: Bearer spk_…`. Der Schlüssel handelt als sein Ersteller; Schlüssel verwalten geht nur mit Anmeldung.
+- **API:** `GET/POST /api-keys`, `DELETE /api-keys/{id}`.
 
 ## H. Sonstiges
 
