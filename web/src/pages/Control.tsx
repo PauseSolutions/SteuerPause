@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { ShieldAlert, TriangleAlert } from 'lucide-react';
-import { useState } from 'react';
+import { useUrlNumber } from '../urlState';
 import { Link } from 'react-router';
 import { api, issueLabel, monthDE, type IssueCode, type TeamOverview } from '../api';
 import { ComplianceList } from '../components/ComplianceList';
@@ -13,7 +13,7 @@ const shortMonth = (ym: string) => monthDE(ym).split(' ')[0]!.slice(0, 3);
 /** Chef-Kontrolle: Überstunden, Resturlaub, ausstehende AUs und Zeitverstöße aller Mitarbeiter */
 export function ControlPage() {
   const q = useQuery({ queryKey: ['overview'], queryFn: () => api<TeamOverview>('/overview/team?months=6') });
-  const [days, setDays] = useState(90);
+  const [days, setDays] = useUrlNumber('tage', 90);
   const users = q.data?.users ?? [];
   const withIssues = users.filter((u) => u.issueCount > 0).length;
   const missing = users.reduce((s, u) => s + u.sickNotesMissing, 0);

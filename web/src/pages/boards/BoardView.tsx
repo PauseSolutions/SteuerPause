@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, Columns3, LayoutList, ChevronLeft, ChevronRight, CircleCheck, Filter, Globe, GripVertical, Lock, MessageSquareText, MoreHorizontal, Plus, Settings2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { useUrlParam } from '../../urlState';
 import { api, ApiError, type Me } from '../../api';
 import { ConfirmDialog, useToast } from '../../ui';
 import { CardDialog, type CardPatch } from './CardDialog';
@@ -35,12 +36,14 @@ export function BoardPage({ me }: { me: Me }) {
   useEffect(() => { try { localStorage.setItem(storeKey, JSON.stringify(filter)); } catch { /* ohne Speicher weiter */ } }, [filter, storeKey]);
   const filterOn = filter.q !== '' || filter.who !== 'all' || filter.due !== 'all' || filter.hideDone;
 
-  const viewKey = `board-view-${id}`;
-  const [view, setView] = useState<'board' | 'list'>(() => { try { return localStorage.getItem(viewKey) === 'list' ? 'list' : 'board'; } catch { return 'board'; } });
-  useEffect(() => { try { localStorage.setItem(viewKey, view); } catch { /* ohne Speicher weiter */ } }, [view, viewKey]);
+  // Ansicht (Board/Liste) steht in der Adresse: …/aufgaben/<Board>?ansicht=liste
+  const [viewSlug, setViewSlug] = useUrlParam('ansicht', 'board');
+  const view: 'board' | 'list' = viewSlug === 'liste' ? 'list' : 'board';
+  const setView = (v: 'board' | 'list') => setViewSlug(v === 'list' ? 'liste' : 'board');
   // Die geöffnete Karte steckt in der Adresse (…/aufgaben/<Board>/<Karte>) und lässt sich so verschicken
   const openCard = cardId ?? null;
-  const setOpenCard = (c: string | null) => navigate(c ? `/aufgaben/${id}/${c}` : `/aufgaben/${id}`);
+  const loc = useLocation();
+  const setOpenCard = (c: string | null) => navigate({ pathname: c ? `/aufgaben/${id}/${c}` : `/aufgaben/${id}`, search: loc.search });
   const [showShare, setShowShare] = useState(false);
   const [showFilter, setShowFilter] = useState(false);
   const [delColumn, setDelColumn] = useState<Column | null>(null);

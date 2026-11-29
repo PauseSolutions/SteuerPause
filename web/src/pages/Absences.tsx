@@ -2,9 +2,9 @@ import { useQuery } from '@tanstack/react-query';
 import { CalendarOff, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Info, Palmtree, Plus, Send, ShieldAlert, ShieldCheck, Thermometer, TriangleAlert, X } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { DayPicker } from 'react-day-picker';
-import { useSearchParams } from 'react-router';
 import { de } from 'react-day-picker/locale';
 import { absenceBadge, api, WEEKDAY_LONG, workdaysOn, vacationWeekdaysOn, type UserWorkdays, dateDE, dateTimeDE, localISODate, typeLabel, type Absence, type AbsenceType, type Balance, type Holiday, type Me, type Settings, type User } from '../api';
+import { useUrlNumber, useUrlParam } from '../urlState';
 import { Card, DateField, ErrorMsg, isoToDE, post, useApiMutation, useToast } from '../ui';
 
 const typeIcon = { vacation: Palmtree, sick: Thermometer, other: CalendarOff } as const;
@@ -13,11 +13,16 @@ const iso = (y: number, m: number, d: number) => `${y}-${pad(m + 1)}-${pad(d)}`;
 
 export function AbsencesPage({ me }: { me: Me }) {
   const isChef = me.role === 'chef';
-  const [year, setYear] = useState(new Date().getFullYear());
-  const [params] = useSearchParams();
-  const [forUser, setForUser] = useState(me.role === 'chef' ? (params.get('for') ?? me.id) : me.id); // Deep-Link aus der Mitarbeiterseite
+  // Jahr, Person und Filter stehen in der Adresse (…/abwesenheiten?jahr=2025&for=<Person>&art=krank) – Neuladen und Verschicken funktionieren
+  const [year, setYear] = useUrlNumber('jahr', new Date().getFullYear());
+  const [forParam, setForParam] = useUrlParam('for', me.id);
+  const forUser = isChef ? forParam : me.id;
+  const setForUser = (id: string) => setForParam(id);
   const [open, setOpen] = useState(false); // Dialog „Neue Abwesenheit“
-  const [filter, setFilter] = useState<'all' | AbsenceType>('all');
+  const [artParam, setArtParam] = useUrlParam('art', 'alle');
+  const artMap: Record<string, 'all' | AbsenceType> = { alle: 'all', urlaub: 'vacation', krank: 'sick', sonstiges: 'other' };
+  const filter = artMap[artParam] ?? 'all';
+  const setFilter = (k: 'all' | AbsenceType) => setArtParam(({ all: 'alle', vacation: 'urlaub', sick: 'krank', other: 'sonstiges' } as const)[k]);
   const [expanded, setExpanded] = useState<string | null>(null);
   const own = forUser === me.id;
   const users = useQuery({ queryKey: ['users'], queryFn: () => api<Pick<User, 'id' | 'name' | 'archived' | 'effectiveState'>[]>('/users') });

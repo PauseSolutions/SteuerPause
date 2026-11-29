@@ -9,6 +9,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, Coffee, Lock, Plus, Timer } fr
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api, dateTimeDE, hm, isoWeekday, localISODate, netHours, typeLabel, workdaysOn, type Absence, type Entry, type Holiday, type Me, type Project, type Schedule, type Settings, type User } from '../../api';
 import { post, useApiMutation, useToast } from '../../ui';
+import { useUrlParam } from '../../urlState';
 
 import { EntryDialog, type DialogState } from './EntryDialog';
 import { auditText, hue, isoWeek, nextDay } from './helpers';
@@ -17,12 +18,21 @@ export function TimePage({ me }: { me: Me }) {
   const toast = useToast();
   const calRef = useRef<FullCalendar>(null);
   const isNarrow = typeof window !== 'undefined' && window.innerWidth < 760;
-  const [view, setView] = useState<'timeGridWeek' | 'timeGridDay' | 'listWeek'>(isNarrow ? 'timeGridDay' : 'timeGridWeek');
+  // Ansicht, Datum und Person stehen in der Adresse (…/zeit?ansicht=tag&datum=2026-09-14&person=<id>) – Neuladen und Verschicken funktionieren
+  const defView = isNarrow ? 'tag' : 'woche';
+  const [viewSlug, setViewSlug] = useUrlParam('ansicht', defView);
+  const viewOf = { woche: 'timeGridWeek', tag: 'timeGridDay', liste: 'listWeek' } as const;
+  const slugOf = { timeGridWeek: 'woche', timeGridDay: 'tag', listWeek: 'liste' } as const;
+  const [view, setViewState] = useState<'timeGridWeek' | 'timeGridDay' | 'listWeek'>(viewOf[viewSlug as keyof typeof viewOf] ?? viewOf[defView]);
+  const setView = (v: typeof view) => { setViewState(v); setViewSlug(slugOf[v]); };
+  const [dateParam, setDateParam] = useUrlParam('datum', '');
   const [anchor, setAnchor] = useState(new Date());
   const [range, setRange] = useState<{ from: Date; to: Date } | null>(null);
   const [dialog, setDialog] = useState<DialogState | null>(null);
-  const [viewUser, setViewUser] = useState(me.id);
+  const [userParam, setUserParam] = useUrlParam('person', me.id);
   const isChef = me.role === 'chef';
+  const viewUser = isChef ? userParam : me.id;
+  const setViewUser = (id: string) => setUserParam(id);
   const own = viewUser === me.id;
 
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => api<Project[]>('/projects') });
@@ -163,6 +173,8 @@ export function TimePage({ me }: { me: Me }) {
   /* Handler */
   const onDatesSet = (a: DatesSetArg) => {
     setAnchor(new Date(a.start.getTime() + 3 * 86_400_000)); // Donnerstag der Woche → Monat/KW wie Clockodo
+    const now = new Date();
+    setDateParam(now >= a.start && now < a.end ? '' : localISODate(a.start)); // zeigt der Kalender die heutige Woche/den heutigen Tag, bleibt die Adresse sauber
     setRange((r) => (r && r.from.getTime() === a.start.getTime() && r.to.getTime() === a.end.getTime() ? r : { from: a.start, to: a.end }));
   };
   const onSelect = (s: DateSelectArg) => {
@@ -252,6 +264,7 @@ export function TimePage({ me }: { me: Me }) {
           plugins={[timeGridPlugin, listPlugin, interactionPlugin]}
           locale={deLocale}
           initialView={view}
+          initialDate={/^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : undefined}
           headerToolbar={false}
           viewDidMount={(a) => { a.el.querySelectorAll('.fc-scroller').forEach((e) => e.setAttribute('tabindex', '0')); /* Tastatur: scrollbare Fläche erreichbar (WCAG) */ a.el.querySelectorAll('table.fc-scrollgrid').forEach((e) => e.setAttribute('role', 'presentation')); /* reine Layout-Tabelle, sonst fehlen ARIA-Kindelemente */ }}
           height="max(440px, calc(100vh - 300px))"

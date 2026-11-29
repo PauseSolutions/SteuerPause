@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronLeft, ChevronRight, GripVertical, RotateCcw, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useUrlParam } from '../urlState';
 import { absenceBadge, api, isoWeekday, localISODate, typeLabel, workdaysOn, type Absence, type Holiday, type Me, type User, type UserWorkdays } from '../api';
 import { Card } from '../ui';
 
@@ -12,7 +13,10 @@ const iso = (y: number, m: number, d: number) => `${y}-${pad(m + 1)}-${pad(d)}`;
 
 /** Monatsübersicht aller Kollegen mit Feiertagen des eigenen Bundeslandes */
 export function TeamCalendar({ me }: { me: Me }) {
-  const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
+  const nowYm = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; })();
+  const [ym, setYm] = useUrlParam('monat', nowYm); // …/start?monat=2026-09
+  const month = /^\d{4}-\d{2}$/.test(ym) ? new Date(Number(ym.slice(0, 4)), Number(ym.slice(5)) - 1, 1) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  const setMonth = (d: Date) => setYm(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
   const y = month.getFullYear();
   const m = month.getMonth();
   const last = new Date(y, m + 1, 0).getDate();

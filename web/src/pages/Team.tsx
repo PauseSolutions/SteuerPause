@@ -9,6 +9,7 @@ import {
 import { ComplianceList } from '../components/ComplianceList';
 import { Card, ConfirmDialog, ErrorMsg, post, useApiMutation } from '../ui';
 import { UserEditor, UserForm } from './admin/Users';
+import { useUrlNumber, useUrlParam } from '../urlState';
 import { NewAbsenceDialog, YearPicker } from './Absences';
 
 const initials = (n: string) => n.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
@@ -100,6 +101,7 @@ export function ArchivePage() {
 
 /* ====================== Persönliche Seite eines Mitarbeiters ====================== */
 type Tab = 'overview' | 'time' | 'absences' | 'overtime' | 'master';
+const tabSlugs: Record<Tab, string> = { overview: 'ueberblick', time: 'zeiten', absences: 'abwesenheiten', overtime: 'ueberstunden', master: 'stammdaten' };
 const tabLabel: Record<Tab, string> = { overview: 'Überblick', time: 'Zeiten', absences: 'Abwesenheiten', overtime: 'Überstunden', master: 'Stammdaten' };
 
 export function EmployeePage({ me }: { me: Me }) {
@@ -107,8 +109,11 @@ export function EmployeePage({ me }: { me: Me }) {
   const navigate = useNavigate();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const thisYear = new Date().getFullYear();
-  const [tab, setTab] = useState<Tab>('overview');
-  const [year, setYear] = useState(thisYear);
+  // Reiter und Jahr stehen in der Adresse (…/team/<id>?reiter=zeiten&jahr=2025) – Neuladen und Verschicken funktionieren
+  const [tabSlug, setTabSlug] = useUrlParam('reiter', 'ueberblick', { replace: false });
+  const tab: Tab = (Object.keys(tabSlugs) as Tab[]).find((t) => tabSlugs[t] === tabSlug) ?? 'overview';
+  const setTab = (t: Tab) => setTabSlug(tabSlugs[t]);
+  const [year, setYear] = useUrlNumber('jahr', thisYear);
 
   const users = useQuery({ queryKey: ['users'], queryFn: () => api<User[]>('/users') });
   const states = useQuery({ queryKey: ['states'], queryFn: () => api<{ code: string; name: string }[]>('/states'), staleTime: Infinity });
@@ -272,7 +277,10 @@ function SickList({ absences }: { absences: Absence[] }) {
 
 /* ---- Zeiten (Monat) ---- */
 function TimeTab({ userId, issues }: { userId: string; issues: ComplianceIssue[] }) {
-  const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
+  const nowYm = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; })();
+  const [ym, setYm] = useUrlParam('monat', nowYm); // …?reiter=zeiten&monat=2026-09
+  const month = /^\d{4}-\d{2}$/.test(ym) ? new Date(Number(ym.slice(0, 4)), Number(ym.slice(5)) - 1, 1) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  const setMonth = (d: Date) => setYm(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
   const from = month.toISOString();
   const to = new Date(month.getFullYear(), month.getMonth() + 1, 1).toISOString();
   const q = useQuery({ queryKey: ['entries', 'emp', userId, from], queryFn: () => api<Entry[]>(`/time/entries?from=${from}&to=${to}&userId=${userId}`) });

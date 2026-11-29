@@ -154,6 +154,9 @@ Ein Menüpunkt, sieben Reiter (neu: API-Schlüssel) (`/einstellungen/…`).
 - **Wer:** Teamleitung. **Ziel:** Automatisierungen (n8n, Skripte) bedienen das Portal, ohne dass jemand sein Passwort weitergibt. **Ablauf:** *Einstellungen → API-Schlüssel* → Name eingeben → „Schlüssel erstellen“ → der vollständige Schlüssel (`spk_…`) erscheint **einmalig** zum Kopieren. In der Liste sieht **jede Teamleitung alle Schlüssel** (Name, Anfang des Schlüssels, Ersteller, Erstellt am, Zuletzt benutzt) und kann sie **widerrufen**. Verwendung: `Authorization: Bearer spk_…`. Der Schlüssel handelt als sein Ersteller; Schlüssel verwalten geht nur mit Anmeldung.
 - **API:** `GET/POST /api-keys`, `DELETE /api-keys/{id}`.
 
+### UC-62 Adressen merken sich die Ansicht
+- Wo man ist, steht in der **Adresse** – Neuladen landet an derselben Stelle, und Links lassen sich verschicken. Beispiele: `/team/<id>?reiter=zeiten&monat=2026-09` (Reiter `ueberblick`, `zeiten`, `abwesenheiten`, `ueberstunden`, `stammdaten`; Monat; Jahr `jahr=2025`), `/zeit?ansicht=tag&datum=2026-09-14&person=<id>` (Ansicht `woche`, `tag`, `liste`; ohne `datum` = heute), `/abwesenheiten?jahr=2025&for=<id>&art=krank`, `/start?monat=2026-09`, `/kontrolle?tage=30`, `/aufgaben/<Board>?ansicht=liste` sowie `/aufgaben/<Board>/<Karte>`. Standardwerte werden weggelassen. In der App sind das die Navigationsziele (Deep Links).
+
 ## H. Sonstiges
 
 ### UC-60 Rechtliches
