@@ -10,5 +10,6 @@
 | [`screenshots/ios/`](screenshots/ios) | Jeder Bildschirm in **iPhone-Größe** (390 × 844 pt, 2×) – Vorlage für die App |
 | [`screenshots/`](screenshots) | Dieselben Seiten am Desktop (1440 px), Dunkelmodus |
 | [`tools/screenshots.mjs`](tools/screenshots.mjs) | Erzeugt alle Screenshots aus einer Demo-Instanz |
+| [`tools/import-zeiten.mjs`](tools/import-zeiten.mjs) | Importiert Zeiten/Urlaub einer Person aus einer JSON-Datei über einen **API-Schlüssel** (Probelauf mit `--apply` zum Schreiben) |
 
 Die Beispiele stammen aus einem Lauf gegen eine echte Test-Instanz mit Demo-Daten. Zugangsdaten und Tokens sind nicht enthalten.
