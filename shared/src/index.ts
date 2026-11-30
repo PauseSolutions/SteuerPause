@@ -62,7 +62,7 @@ export const stateInfoSchema = z.object({ code: z.string(), name: z.string() });
 
 export const complianceIssueSchema = z.object({ userId: z.string(), userName: z.string(), date: z.string(), code: issueCodeSchema, message: z.string(), workHours: z.number() });
 export const teamOverviewUserSchema = z.object({
-  id: z.string(), name: z.string(), role: roleSchema, employmentEnd: z.string().nullable().optional(), timeBinding: z.boolean(),
+  id: z.string(), name: z.string(), role: roleSchema, employmentEnd: z.string().nullable().optional(), timeBinding: z.boolean(), monthHours: z.number(),
   overtime: z.object({ balanceHours: z.number(), months: z.array(z.object({ month: z.string(), balanceHours: z.number(), cumulativeHours: z.number() })) }),
   vacation: balanceSchema, sickNotesMissing: z.number(), issueCount: z.number(), issuesByCode: z.record(z.string(), z.number()),
 });

@@ -16,7 +16,8 @@ test('Ohne Zeitbindung (Provision): Stammdaten-Schalter, Info-Symbol in Team und
   await page.goto('/team');
   const card = page.locator('.team-card', { hasText: 'Pia Provision' });
   await expect(card.getByText('ohne Zeitbindung')).toBeVisible();
-  await expect(card.locator('.nb-val .nb-icon')).toBeVisible();
+  await expect(card.getByText('Zeit diesen Monat')).toBeVisible(); // statt Überstunden: die Zeit im laufenden Monat
+  await expect(card.getByText(/\d+:\d{2} h/)).toBeVisible();
 
   // Kontrolle: ausgegraut, nicht als „im Minus“ gezählt
   await page.goto('/kontrolle');

@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ShieldAlert, TriangleAlert } from 'lucide-react';
 import { useUrlNumber } from '../urlState';
 import { Link, Route, Routes } from 'react-router';
-import { api, issueLabel, monthDE, type IssueCode, type TeamOverview } from '../api';
+import { api, hm, issueLabel, monthDE, type IssueCode, type TeamOverview } from '../api';
 import { ComplianceList } from '../components/ComplianceList';
 import { GreyedValue, NoBindingTag } from '../components/NoBinding';
 import { Card, SubNav } from '../ui';
@@ -63,7 +63,7 @@ function ControlPage() {
                 return (
                   <tr key={u.id}>
                     <td><Link to={`/team/${u.id}`} className="link"><strong>{u.name}</strong></Link>{u.timeBinding === false && <div><NoBindingTag /></div>}</td>
-                    {u.timeBinding === false ? <td className="num nb-greyed"><strong><GreyedValue /></strong></td> : <td className={`num ${u.overtime.balanceHours < 0 ? 'neg' : 'pos'}`}><strong>{signed(u.overtime.balanceHours)} h</strong></td>}
+                    {u.timeBinding === false ? <td className="num"><span className="nb-greyed"><strong><GreyedValue /></strong></span><div className="muted small">Monat: {hm(u.monthHours)} h</div></td> : <td className={`num ${u.overtime.balanceHours < 0 ? 'neg' : 'pos'}`}><strong>{signed(u.overtime.balanceHours)} h</strong></td>}
                     <td className={u.timeBinding === false ? 'nb-greyed' : undefined}>
                       {u.timeBinding === false ? <GreyedValue /> : <>
                       <div className="row wrap" style={{ gap: '0.3rem' }}>

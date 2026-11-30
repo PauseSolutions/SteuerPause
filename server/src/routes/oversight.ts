@@ -61,6 +61,7 @@ export function oversightRoutes(db: Db) {
           role: u.role,
           employmentEnd: u.employmentEnd,
           timeBinding: u.timeBinding,
+          monthHours: ot.months.find((m) => m.month === t.slice(0, 7))?.actualHours ?? 0, // gearbeitete Zeit im laufenden Monat (für Personen ohne Zeitbindung statt Überstunden)
           overtime: { balanceHours: ot.balanceHours, months: ot.months.slice(-q.months).map((m) => ({ month: m.month, balanceHours: m.balanceHours, cumulativeHours: m.cumulativeHours })) },
           vacation: vac, // remaining = Resturlaub zum Jahresende (inkl. beantragter/genehmigter Tage)
           sickNotesMissing: missing.get(u.id) ?? 0,

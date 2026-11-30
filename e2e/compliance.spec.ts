@@ -21,7 +21,7 @@ test('Auffälligkeiten: Kurzliste (5), Link zur Detailseite, nach Monaten geglie
 
   await expect(page).toHaveURL(/\/kontrolle\/auffaelligkeiten\?person=/);
   const heads = page.locator('.month-head');
-  expect(await heads.count()).toBeGreaterThanOrEqual(2); // nach Monaten gegliedert
+  await expect.poll(() => heads.count()).toBeGreaterThanOrEqual(2); // nach Monaten gegliedert
   await expect(heads.first()).toHaveAttribute('aria-expanded', 'true');
   // Filter nach Art
   const chip = page.locator('.abs-filter button').nth(1); // erste Art nach „Alle“

@@ -26,8 +26,6 @@ table.cal th.who .avatar { width: 28px; height: 28px; font-size: 0.7rem; flex: n
 /* Zellen: nur die Markierung selbst ist sichtbar */
 table.cal td { position: relative; }
 table.cal td.we { background: color-mix(in srgb, var(--we) 70%, transparent); }
-table.cal td.today { background: color-mix(in srgb, var(--text) 5%, transparent); }
-table.cal td.we.today { background: color-mix(in srgb, var(--text) 7%, var(--we)); }
 table.cal td.hol, table.cal td.half { background: color-mix(in srgb, var(--hol) 40%, transparent) !important; }
 table.cal td.off { background: transparent !important; }
 table.cal td .c { display: inline-grid; place-items: center; min-width: 1.75rem; height: 1.75rem; padding: 0 0.2rem; border-radius: 9px; font-size: 0.74rem; font-weight: 750; letter-spacing: 0.01em; background: var(--surface-2); color: var(--muted); }
@@ -47,7 +45,7 @@ table.cal td.need { background: transparent; color: inherit; font-size: inherit;
 table.cal tfoot th, table.cal tfoot td { height: 2.6rem; background: var(--surface-2); border-top: 1px solid var(--border) !important; color: var(--muted); font-size: 0.78rem; }
 table.cal tfoot th.who { background: var(--surface-2); font-size: 0.82rem; font-weight: 650; color: var(--muted); }
 table.cal tfoot td.we { background: color-mix(in srgb, var(--we) 90%, var(--surface-2)); }
-table.cal tfoot td.today { background: color-mix(in srgb, var(--text) 8%, var(--surface-2)); color: var(--text); font-weight: 800; }
+table.cal tfoot td.today { color: var(--text); font-weight: 800; }
 table.cal tfoot td.cnt.low { color: var(--danger); font-weight: 800; }
 table.cal tr.muted-row { opacity: 0.45; }
 
@@ -79,3 +77,12 @@ table.cal td.today.abs { background: color-mix(in srgb, var(--primary) 6%, trans
 table.cal td.off .c { background: color-mix(in srgb, var(--muted) 30%, var(--surface)); color: #fff; font-weight: 800; }
 .cal-legend .legend.off { background: color-mix(in srgb, var(--muted) 30%, var(--surface)); box-shadow: none; }
 .cal-legend .legend.off::after { content: none; }
+
+/* Heutiger Tag: Zellen sehen aus wie an jedem anderen Tag – nur ein dunkler Rahmen um die ganze Spalte (Kopf bis Fuß) */
+table.cal td.today { background: transparent !important; }
+table.cal td.we.today, table.cal td.today.we { background: color-mix(in srgb, var(--we) 70%, transparent) !important; }
+table.cal td.today.hol, table.cal td.today.half { background: color-mix(in srgb, var(--hol) 40%, transparent) !important; }
+table.cal tbody td.today { box-shadow: inset 2px 0 0 var(--text), inset -2px 0 0 var(--text) !important; }
+table.cal thead th.today { box-shadow: inset 2px 2px 0 var(--text), inset -2px 0 0 var(--text) !important; border-radius: 12px 12px 0 0; background: var(--surface) !important; }
+table.cal tfoot td.today { box-shadow: inset 2px 0 0 var(--text), inset -2px 0 0 var(--text), inset 0 -2px 0 var(--text) !important; border-radius: 0 0 12px 12px; background: var(--surface-2) !important; }
+table.cal tfoot td.today.we { background: color-mix(in srgb, var(--we) 90%, var(--surface-2)) !important; }
