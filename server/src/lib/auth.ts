@@ -17,6 +17,8 @@ export interface AuthUser {
   /** wirksames Bundesland (eigenes oder das der Firma) */
   state: string;
   theme: 'system' | 'light' | 'dark';
+  /** false = Arbeitsvertrag ohne Zeitbindung (Provision): keine Überstunden */
+  timeBinding: boolean;
   /** wirksame Rechte (Teamleitung: alle) */
   permissions: string[];
   /** true, wenn die Anfrage mit einem API-Schlüssel (nicht mit einer Anmeldung) gestellt wurde */
@@ -78,6 +80,7 @@ export async function userFromToken(db: Db, token: string | undefined): Promise<
       state: users.state,
       theme: users.theme,
       granted: users.permissions,
+      timeBinding: users.timeBinding,
       kind: sessions.kind,
       expiresAt: sessions.expiresAt,
     })
@@ -96,7 +99,7 @@ export async function userFromToken(db: Db, token: string | undefined): Promise<
 async function userFromApiKey(db: Db, token: string): Promise<AuthUser | null> {
   const kid = sha(token);
   const [row] = await db
-    .select({ keyId: apiKeys.id, lastUsedAt: apiKeys.lastUsedAt, id: users.id, email: users.email, name: users.name, role: users.role, state: users.state, theme: users.theme, granted: users.permissions })
+    .select({ keyId: apiKeys.id, lastUsedAt: apiKeys.lastUsedAt, id: users.id, email: users.email, name: users.name, role: users.role, state: users.state, theme: users.theme, granted: users.permissions, timeBinding: users.timeBinding })
     .from(apiKeys)
     .innerJoin(users, eq(users.id, apiKeys.createdBy))
     .where(and(eq(apiKeys.keyHash, kid), eq(users.active, true), eq(users.role, 'chef')));

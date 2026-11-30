@@ -38,7 +38,7 @@ export async function computeOvertime(db: Db, userId: string, throughRequested: 
   const through = u.employmentEnd && u.employmentEnd < throughRequested ? u.employmentEnd : throughRequested; // nach Vertragsende: kein Soll mehr, Konto bleibt stehen
   const schedules = await db.select().from(workSchedules).where(eq(workSchedules.userId, userId));
   const start = u.employmentStart;
-  const empty = { userId: u.id, userName: u.name, openingHours: u.openingOvertimeHours, through, months: [] as OvertimeMonth[], balanceHours: u.openingOvertimeHours };
+  const empty = { userId: u.id, userName: u.name, timeBinding: u.timeBinding, openingHours: u.openingOvertimeHours, through, months: [] as OvertimeMonth[], balanceHours: u.openingOvertimeHours };
   if (start > through) return empty;
 
   const [ty, tm] = through.split('-').map(Number) as [number, number];

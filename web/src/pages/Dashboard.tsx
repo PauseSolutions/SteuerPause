@@ -3,6 +3,7 @@ import { CalendarDays, Clock, Palmtree, TrendingUp, UserCheck } from 'lucide-rea
 import { Link } from 'react-router';
 import { api, hasNoSchedule, dateDE, hm, isPriv, localISODate, netHours, signed, typeLabel, type Absence, type Balance, type Entry, type Me, type Overtime, type User } from '../api';
 import { TeamCalendar } from '../components/TeamCalendar';
+import { GreyedValue } from '../components/NoBinding';
 import { Logo } from '../Logo';
 import { ComplianceList } from '../components/ComplianceList';
 import { Card } from '../ui';
@@ -41,7 +42,8 @@ export function DashboardPage({ me }: { me: Me }) {
   const weekH = perDay.reduce((s, d) => s + d.hours, 0);
   const todayH = perDay.find((d) => d.id === today)?.hours ?? 0;
   const noSoll = hasNoSchedule(myHours ?? {}); // arbeitet nie / keine Anstellung: kein Soll, kein Überstundenkonto, kein Urlaub
-  const monthlyQuota = myHours?.monthlyHours ?? null; // Monatskontingent statt Wochenstunden
+  const noBind = me.timeBinding === false; // ohne Zeitbindung (Provision): kein Soll, keine Überstunden
+  const monthlyQuota = noBind ? null : (myHours?.monthlyHours ?? null); // Monatskontingent statt Wochenstunden
   const target = myHours?.weeklyHours ?? 40;
   const monthH = (month.data ?? []).reduce((s, e) => s + netHours(e), 0);
   const pct = monthlyQuota != null ? Math.min(100, Math.round((monthH / (monthlyQuota || 1)) * 100)) : Math.min(100, Math.round((weekH / (target || 1)) * 100));
@@ -52,7 +54,7 @@ export function DashboardPage({ me }: { me: Me }) {
           <Logo variant="mark" className="watermark" />
           <div className="grow">
             <h2 style={{ fontSize: '1.4rem' }}>{greeting()}, {me.name.split(' ')[0]}!</h2>
-            <p className="muted" style={{ margin: '0.2rem 0 0' }}>{noSoll ? <>Heute {hm(todayH)} h erfasst · diese Woche {hm(weekH)} h.</> : monthlyQuota != null ? <>Heute {hm(todayH)} h erfasst · diesen Monat {hm(monthH)} von {monthlyQuota.toLocaleString('de-DE')} h.</> : <>Heute {hm(todayH)} h erfasst · diese Woche {hm(weekH)} von {target} h.</>}</p>
+            <p className="muted" style={{ margin: '0.2rem 0 0' }}>{noSoll || noBind ? <>Heute {hm(todayH)} h erfasst · diese Woche {hm(weekH)} h.</> : monthlyQuota != null ? <>Heute {hm(todayH)} h erfasst · diesen Monat {hm(monthH)} von {monthlyQuota.toLocaleString('de-DE')} h.</> : <>Heute {hm(todayH)} h erfasst · diese Woche {hm(weekH)} von {target} h.</>}</p>
           </div>
           <Link className="btn primary" to="/zeit"><Clock size={17} /> Zeit erfassen</Link>
         </div>
@@ -66,15 +68,15 @@ export function DashboardPage({ me }: { me: Me }) {
         </div>
         <div className="card stat">
           <span className="ico green"><CalendarDays size={19} /></span>
-          <span className="muted">{monthlyQuota != null ? `Dieser Monat · Kontingent ${monthlyQuota.toLocaleString('de-DE')} h` : `Diese Woche · Soll ${target} h`}</span>
+          <span className="muted">{noBind ? 'Diese Woche' : monthlyQuota != null ? `Dieser Monat · Kontingent ${monthlyQuota.toLocaleString('de-DE')} h` : `Diese Woche · Soll ${target} h`}</span>
           <span className="big">{hm(monthlyQuota != null ? monthH : weekH)} h</span>
-          <div className="progress"><i style={{ width: `${pct}%` }} /></div>
+          {!noBind && <div className="progress"><i style={{ width: `${pct}%` }} /></div>}
         </div>
         {!noSoll && <>
-        <div className="card stat">
+        <div className={`card stat ${noBind ? 'nb-greyed' : ''}`}>
           <span className="ico amber"><TrendingUp size={19} /></span>
           <span className="muted">Überstundenkonto</span>
-          <span className={`big ${overtime.data && overtime.data.balanceHours < 0 ? 'neg' : 'pos'}`}>{overtime.data ? `${signed(overtime.data.balanceHours)} h` : '–'}</span>
+          {noBind ? <span className="big"><GreyedValue /></span> : <span className={`big ${overtime.data && overtime.data.balanceHours < 0 ? 'neg' : 'pos'}`}>{overtime.data ? `${signed(overtime.data.balanceHours)} h` : '–'}</span>}
         </div>
         <div className="card stat">
           <span className="ico dark"><Palmtree size={19} /></span>

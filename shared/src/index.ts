@@ -15,12 +15,12 @@ export const issueCodeSchema = z.enum(['no_break', 'break_short', 'long_stretch'
 /** Antwort jeder Fehlerantwort */
 export const apiErrorSchema = z.object({ error: z.string(), code: z.string() });
 
-export const meSchema = z.object({ id: z.string(), name: z.string(), email: z.string(), role: roleSchema, state: z.string(), theme: themeSchema, permissions: z.array(z.string()).optional() });
+export const meSchema = z.object({ id: z.string(), name: z.string(), email: z.string(), role: roleSchema, state: z.string(), theme: themeSchema, timeBinding: z.boolean().optional(), permissions: z.array(z.string()).optional() });
 
 /** state = eigenes Bundesland (null = wie die Firma), effectiveState = das tatsächlich geltende */
 export const userSchema = z.object({
   id: z.string(), name: z.string(), email: z.string(), role: roleSchema, theme: themeSchema.optional(),
-  state: z.string().nullable(), effectiveState: z.string(), employmentStart: z.string(), employmentEnd: z.string().nullable().optional(), openingOvertimeHours: z.number(),
+  state: z.string().nullable(), effectiveState: z.string(), employmentStart: z.string(), employmentEnd: z.string().nullable().optional(), openingOvertimeHours: z.number(), timeBinding: z.boolean(),
   weeklyHours: z.number().nullable(), monthlyHours: z.number().nullable(), workdays: z.string(), workdaysLabel: z.string(), vacationWeekdays: z.string().nullable().optional(), vacationWeekdaysLabel: z.string().nullable().optional(), active: z.boolean(), archived: z.boolean().optional(),
 });
 
@@ -35,7 +35,7 @@ export const settingsSchema = z.object({
 });
 
 export const overtimeMonthSchema = z.object({ month: z.string(), workingDays: z.number(), absenceDays: z.number(), targetHours: z.number(), actualHours: z.number(), balanceHours: z.number(), cumulativeHours: z.number() });
-export const overtimeSchema = z.object({ userName: z.string(), openingHours: z.number(), months: z.array(overtimeMonthSchema), balanceHours: z.number(), through: z.string() });
+export const overtimeSchema = z.object({ userName: z.string(), timeBinding: z.boolean(), openingHours: z.number(), months: z.array(overtimeMonthSchema), balanceHours: z.number(), through: z.string() });
 
 export const projectSchema = z.object({ id: z.string(), name: z.string(), active: z.boolean(), entryCount: z.number().optional() });
 
@@ -62,7 +62,7 @@ export const stateInfoSchema = z.object({ code: z.string(), name: z.string() });
 
 export const complianceIssueSchema = z.object({ userId: z.string(), userName: z.string(), date: z.string(), code: issueCodeSchema, message: z.string(), workHours: z.number() });
 export const teamOverviewUserSchema = z.object({
-  id: z.string(), name: z.string(), role: roleSchema, employmentEnd: z.string().nullable().optional(),
+  id: z.string(), name: z.string(), role: roleSchema, employmentEnd: z.string().nullable().optional(), timeBinding: z.boolean(),
   overtime: z.object({ balanceHours: z.number(), months: z.array(z.object({ month: z.string(), balanceHours: z.number(), cumulativeHours: z.number() })) }),
   vacation: balanceSchema, sickNotesMissing: z.number(), issueCount: z.number(), issuesByCode: z.record(z.string(), z.number()),
 });

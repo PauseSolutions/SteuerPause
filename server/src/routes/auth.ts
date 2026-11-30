@@ -49,7 +49,7 @@ export function authRoutes(db: Db) {
     await purgeExpiredSessions(db);
     return u;
   }
-  const publicUser = async (u: typeof users.$inferSelect) => ({ id: u.id, name: u.name, email: u.email, role: u.role, state: effectiveState(u.state, await getSettings(db)), theme: u.theme, permissions: effectivePermissions(u.role, u.permissions) });
+  const publicUser = async (u: typeof users.$inferSelect) => ({ id: u.id, name: u.name, email: u.email, role: u.role, state: effectiveState(u.state, await getSettings(db)), theme: u.theme, timeBinding: u.timeBinding, permissions: effectivePermissions(u.role, u.permissions) });
 
   return async (app: FastifyInstance) => {
     /**

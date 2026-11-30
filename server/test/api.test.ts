@@ -1424,6 +1424,22 @@ describe('Rechte und Aufgaben-Boards', () => {
   const as = (email: string) => login(email).then((r) => r.headers);
   const mk = async (chef: Record<string, string>, email: string) => (await app.inject({ method: 'POST', url: '/api/users', headers: chef, payload: { email, name: email.split('@')[0], role: 'ma', state: null, employmentStart: '2026-01-05', weeklyHours: 40, password: 'passwort-12345' } })).json() as { id: string };
 
+  it('Ohne Zeitbindung (Provision): Merkmal an Benutzer, Übersicht, Überstunden und /auth/me; umschaltbar', async () => {
+    const chef = await as('admin@t.de');
+    const made = await app.inject({ method: 'POST', url: '/api/users', headers: chef, payload: { email: 'prov@t.de', name: 'Pia Provision', role: 'ma', state: null, employmentStart: '2026-01-05', weeklyHours: 0, timeBinding: false, password: 'passwort-12345' } });
+    expect(made.statusCode).toBe(201);
+    const u = made.json();
+    expect(u.timeBinding).toBe(false);
+    expect((await app.inject({ url: '/api/overview/team', headers: chef })).json().users.find((x: { id: string }) => x.id === u.id).timeBinding).toBe(false);
+    expect((await app.inject({ url: `/api/reports/overtime?userId=${u.id}`, headers: chef })).json().timeBinding).toBe(false);
+    const pia = await as('prov@t.de');
+    expect((await app.inject({ url: '/api/auth/me', headers: pia })).json().timeBinding).toBe(false);
+    // Standard ist „mit Zeitbindung“, umschaltbar
+    expect((await app.inject({ url: '/api/auth/me', headers: chef })).json().timeBinding).toBe(true);
+    const back = await app.inject({ method: 'PATCH', url: `/api/users/${u.id}`, headers: chef, payload: { timeBinding: true } });
+    expect(back.json().timeBinding).toBe(true);
+  });
+
   it('API-Schlüssel: Chefs legen an und sehen alle, Schlüssel handelt als Ersteller, Verwaltung nur mit Anmeldung', async () => {
     const chef = await as('admin@t.de');
     const chef2 = await as('chef@t.de');

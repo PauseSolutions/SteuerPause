@@ -1,24 +1,39 @@
 import { useQuery } from '@tanstack/react-query';
 import { ShieldAlert, TriangleAlert } from 'lucide-react';
 import { useUrlNumber } from '../urlState';
-import { Link } from 'react-router';
+import { Link, Route, Routes } from 'react-router';
 import { api, issueLabel, monthDE, type IssueCode, type TeamOverview } from '../api';
 import { ComplianceList } from '../components/ComplianceList';
-import { Card } from '../ui';
+import { GreyedValue, NoBindingTag } from '../components/NoBinding';
+import { Card, SubNav } from '../ui';
+import { ControlIssuesPage } from './ControlIssues';
 
 const signed = (n: number) => `${n > 0 ? '+' : ''}${n.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`;
 const num = (n: number) => n.toLocaleString('de-DE', { maximumFractionDigits: 1 });
 const shortMonth = (ym: string) => monthDE(ym).split(' ')[0]!.slice(0, 3);
 
 /** Chef-Kontrolle: Überstunden, Resturlaub, ausstehende AUs und Zeitverstöße aller Mitarbeiter */
-export function ControlPage() {
+/** Kontrolle: Reiter „Überblick“ und „Auffälligkeiten“ (alle Zeitverstöße nach Monaten) */
+export function ControlRoutes() {
+  return (
+    <>
+      <SubNav label="Kontrolle" items={[{ to: '/kontrolle', label: 'Überblick', icon: ShieldAlert, end: true }, { to: '/kontrolle/auffaelligkeiten', label: 'Auffälligkeiten', icon: TriangleAlert }]} />
+      <Routes>
+        <Route index element={<ControlPage />} />
+        <Route path="auffaelligkeiten" element={<ControlIssuesPage />} />
+      </Routes>
+    </>
+  );
+}
+
+function ControlPage() {
   const q = useQuery({ queryKey: ['overview'], queryFn: () => api<TeamOverview>('/overview/team?months=6') });
   const [days, setDays] = useUrlNumber('tage', 90);
   const users = q.data?.users ?? [];
   const withIssues = users.filter((u) => u.issueCount > 0).length;
   const missing = users.reduce((s, u) => s + u.sickNotesMissing, 0);
   const total = users.reduce((s, u) => s + u.issueCount, 0);
-  const minus = users.filter((u) => u.overtime.balanceHours < 0).length;
+  const minus = users.filter((u) => u.timeBinding !== false && u.overtime.balanceHours < 0).length;
 
   return (
     <>
@@ -47,9 +62,10 @@ export function ControlPage() {
                 const total = v.entitlement + v.carryover;
                 return (
                   <tr key={u.id}>
-                    <td><Link to={`/team/${u.id}`} className="link"><strong>{u.name}</strong></Link></td>
-                    <td className={`num ${u.overtime.balanceHours < 0 ? 'neg' : 'pos'}`}><strong>{signed(u.overtime.balanceHours)} h</strong></td>
-                    <td>
+                    <td><Link to={`/team/${u.id}`} className="link"><strong>{u.name}</strong></Link>{u.timeBinding === false && <div><NoBindingTag /></div>}</td>
+                    {u.timeBinding === false ? <td className="num nb-greyed"><strong><GreyedValue /></strong></td> : <td className={`num ${u.overtime.balanceHours < 0 ? 'neg' : 'pos'}`}><strong>{signed(u.overtime.balanceHours)} h</strong></td>}
+                    <td className={u.timeBinding === false ? 'nb-greyed' : undefined}>
+                      {u.timeBinding === false ? <GreyedValue /> : <>
                       <div className="row wrap" style={{ gap: '0.3rem' }}>
                         {u.overtime.months.map((m) => (
                           <span key={m.month} className={`badge ${m.balanceHours < 0 ? 'rejected' : m.balanceHours > 0 ? 'approved' : ''}`} title={`${monthDE(m.month)}: ${signed(m.balanceHours)} h (Konto ${signed(m.cumulativeHours)} h)`}>
@@ -58,6 +74,7 @@ export function ControlPage() {
                         ))}
                         {u.overtime.months.length === 0 && <span className="muted small">–</span>}
                       </div>
+                      </>}
                     </td>
                     <td className="num">
                       <strong>{num(v.remaining)}</strong> <span className="muted small">von {num(total)} Tagen</span>
@@ -89,7 +106,7 @@ export function ControlPage() {
         }
       >
         <p className="muted small">Geprüft werden: Pause (mehr als 6 h → 30 Min., mehr als 9 h → 45 Min., Pausen ab 15 Min.), höchstens 10 h Arbeit pro Tag und 11 h Ruhezeit zwischen zwei Arbeitstagen. Pausen ergeben sich aus den Lücken zwischen den Zeiteinträgen eines Tages.</p>
-        <ComplianceList days={days} showUser />
+        <ComplianceList days={days} showUser moreTo={`/kontrolle/auffaelligkeiten?tage=${days}`} />
       </Card>
     </>
   );

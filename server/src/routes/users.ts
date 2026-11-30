@@ -22,6 +22,7 @@ const publicCols = {
   employmentStart: users.employmentStart,
   employmentEnd: users.employmentEnd,
   openingOvertimeHours: users.openingOvertimeHours,
+  timeBinding: users.timeBinding,
   active: users.active,
   archived: users.archived,
 };
@@ -36,6 +37,8 @@ const userBody = z.object({
   /** Vertragsende; null = unbefristet */
   employmentEnd: dateStr.nullable(),
   openingOvertimeHours: z.number().min(-10000).max(10000),
+  /** false = ohne Zeitbindung (z. B. Provision): keine Überstunden, Zeiten werden trotzdem erfasst */
+  timeBinding: z.boolean(),
   active: z.boolean(),
   archived: z.boolean(),
 });
@@ -91,7 +94,7 @@ export function userRoutes(db: Db) {
 
     app.post('/users', { preHandler: requireRole('chef') }, async (req, reply) => {
       const { password, weeklyHours, monthlyHours, vacationDays, workdays, vacationWeekdays, ...rest } = userBody
-        .partial({ active: true, archived: true, openingOvertimeHours: true, employmentEnd: true })
+        .partial({ active: true, archived: true, openingOvertimeHours: true, employmentEnd: true, timeBinding: true })
         .extend({ password: z.string().min(10, 'Mindestens 10 Zeichen'), weeklyHours: weekly.nullish(), monthlyHours: monthly.nullish(), workdays: workdaysField.optional(), vacationWeekdays: vacationWeekdaysField, vacationDays: z.number().min(0).max(366).default(30) })
         .refine((b) => !(b.weeklyHours != null && b.monthlyHours != null), basisMsg)
         .parse(req.body);

@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "time_binding" boolean DEFAULT true NOT NULL;

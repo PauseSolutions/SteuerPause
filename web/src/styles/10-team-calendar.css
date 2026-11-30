@@ -11,8 +11,8 @@ table.cal thead th { height: 3.4rem; vertical-align: middle; background: var(--s
 table.cal thead th .dn { display: grid; place-items: center; width: 1.85rem; height: 1.85rem; margin: 0 auto; border-radius: 50%; font-size: 0.92rem; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
 table.cal thead th small { display: block; margin-top: 0.1rem; font-size: 0.64rem; font-weight: 650; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
 table.cal thead th.we .dn { color: var(--muted); font-weight: 600; }
-table.cal thead th.today .dn { background: var(--primary); color: var(--primary-fg); }
-table.cal thead th.today small { color: var(--primary-ink); }
+table.cal thead th.today .dn { background: var(--text); color: var(--bg); }
+table.cal thead th.today small { color: var(--text); font-weight: 800; }
 table.cal thead th.hol .dn::after, table.cal thead th.half .dn::after { content: ''; position: absolute; }
 table.cal thead th.hol, table.cal thead th.half { background: color-mix(in srgb, var(--hol) 55%, var(--surface)) !important; }
 
@@ -26,11 +26,10 @@ table.cal th.who .avatar { width: 28px; height: 28px; font-size: 0.7rem; flex: n
 /* Zellen: nur die Markierung selbst ist sichtbar */
 table.cal td { position: relative; }
 table.cal td.we { background: color-mix(in srgb, var(--we) 70%, transparent); }
-table.cal td.today { background: color-mix(in srgb, var(--primary) 6%, transparent); }
-table.cal td.we.today { background: color-mix(in srgb, var(--primary) 8%, var(--we)); }
+table.cal td.today { background: color-mix(in srgb, var(--text) 5%, transparent); }
+table.cal td.we.today { background: color-mix(in srgb, var(--text) 7%, var(--we)); }
 table.cal td.hol, table.cal td.half { background: color-mix(in srgb, var(--hol) 40%, transparent) !important; }
-table.cal td.off { background: transparent !important; }
-table.cal td.off::after { content: ''; position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: color-mix(in srgb, var(--muted) 35%, transparent); }
+table.cal td.off { background: color-mix(in srgb, var(--muted) 13%, transparent) !important; }
 table.cal td .c { display: inline-grid; place-items: center; min-width: 1.75rem; height: 1.75rem; padding: 0 0.2rem; border-radius: 9px; font-size: 0.74rem; font-weight: 750; letter-spacing: 0.01em; background: var(--surface-2); color: var(--muted); }
 table.cal td.hol .c { background: var(--hol); color: #7a5a00; }
 table.cal td.half .c { background: linear-gradient(135deg, var(--hol) 50%, transparent 50%); color: #7a5a00; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hol) 80%, var(--border)); }
@@ -40,14 +39,15 @@ table.cal td.abs.vacation.pending .c { background: color-mix(in srgb, var(--succ
 table.cal td.abs.sick .c { background: var(--danger); }
 table.cal td.abs.other .c { background: #8a8486; }
 table.cal td.abs.other.pending .c { background: color-mix(in srgb, #8a8486 14%, var(--surface)); color: #6a6466; box-shadow: inset 0 0 0 1.5px #8a8486; }
-table.cal td.need .c { background: var(--danger); color: #fff; animation: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 22%, transparent); }
+table.cal td.need .c::after { content: '!'; position: absolute; top: -5px; right: -5px; width: 14px; height: 14px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: var(--danger); border: 1.5px solid var(--danger); font-size: 0.62rem; font-weight: 800; line-height: 1; }
+table.cal td .c { position: relative; }
 table.cal td.need { background: transparent; color: inherit; font-size: inherit; font-weight: inherit; }
 
 /* Fußzeile „Anwesend“ */
 table.cal tfoot th, table.cal tfoot td { height: 2.6rem; background: var(--surface-2); border-top: 1px solid var(--border) !important; color: var(--muted); font-size: 0.78rem; }
 table.cal tfoot th.who { background: var(--surface-2); font-size: 0.82rem; font-weight: 650; color: var(--muted); }
 table.cal tfoot td.we { background: color-mix(in srgb, var(--we) 90%, var(--surface-2)); }
-table.cal tfoot td.today { background: color-mix(in srgb, var(--primary) 9%, var(--surface-2)); color: var(--primary-ink); font-weight: 700; }
+table.cal tfoot td.today { background: color-mix(in srgb, var(--text) 8%, var(--surface-2)); color: var(--text); font-weight: 800; }
 table.cal tfoot td.cnt.low { color: var(--danger); font-weight: 800; }
 table.cal tr.muted-row { opacity: 0.45; }
 
@@ -74,3 +74,8 @@ table.cal td.abs, table.cal td.abs.sick, table.cal td.abs.vacation, table.cal td
 table.cal td.abs.we, table.cal td.we.abs { background: color-mix(in srgb, var(--we) 70%, transparent) !important; }
 table.cal td.today.abs { background: color-mix(in srgb, var(--primary) 6%, transparent) !important; }
 .cal-legend .legend:first-child { margin-left: 0; }
+
+/* nicht verfügbar / arbeitet nicht: klar erkennbare graue Markierung */
+table.cal td.off .c { background: color-mix(in srgb, var(--muted) 42%, var(--surface)); color: #fff; font-weight: 800; }
+.cal-legend .legend.off { background: color-mix(in srgb, var(--muted) 42%, var(--surface)); box-shadow: none; }
+.cal-legend .legend.off::after { content: none; }

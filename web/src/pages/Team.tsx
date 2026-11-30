@@ -7,6 +7,7 @@ import {
   type Absence, type Balance, type Me, type ComplianceIssue, type Entitlement, type Entry, type IssueCode, type Overtime, type Schedule, type SickTodo, type TeamOverview, type User,
 } from '../api';
 import { ComplianceList } from '../components/ComplianceList';
+import { GreyedValue, NoBindingTag } from '../components/NoBinding';
 import { Card, ConfirmDialog, ErrorMsg, post, useApiMutation } from '../ui';
 import { UserEditor, UserForm } from './admin/Users';
 import { useUrlNumber, useUrlParam } from '../urlState';
@@ -51,11 +52,12 @@ export function TeamPage({ me }: { me: Me }) {
               </div>
               <div className="team-card-tags">
                 <span className={`badge ${u.role === 'chef' ? 'brand' : ''}`}>{roleLabel[u.role]}</span>
+                {u.timeBinding === false && <NoBindingTag />}
                 {full && !full.active && <span className="badge cancelled">inaktiv</span>}
                 {u.employmentEnd && <span className={`badge ${u.employmentEnd < localISODate(new Date()) ? 'cancelled' : 'pending'}`} title={`Vertragsende ${dateDE(u.employmentEnd)}`}>{u.employmentEnd < localISODate(new Date()) ? 'Vertrag beendet' : `Vertrag endet ${u.employmentEnd.split('-').reverse().join('.')}`}</span>}
               </div>
               {full && hasNoSchedule(full) ? <div className="team-card-stats"><div><span className="muted small">Sollzeit</span><strong>keine</strong></div></div> : <div className="team-card-stats">
-                <div><span className="muted small">Überstunden</span><strong className={u.overtime.balanceHours < 0 ? 'neg' : 'pos'}>{signed(u.overtime.balanceHours)} h</strong></div>
+                <div><span className="muted small">Überstunden</span>{u.timeBinding === false ? <strong><GreyedValue /></strong> : <strong className={u.overtime.balanceHours < 0 ? 'neg' : 'pos'}>{signed(u.overtime.balanceHours)} h</strong>}</div>
                 <div><span className="muted small">Resturlaub {u.vacation.year}</span><strong>{num(u.vacation.remaining)} Tage</strong></div>
               </div>}
               <div className="team-card-tags">
@@ -156,14 +158,14 @@ export function EmployeePage({ me }: { me: Me }) {
               <span>{user.email}</span>
               <span><MapPin size={13} /> {stateName(user.effectiveState)}{user.state ? '' : ' (wie Firma)'}</span>
               <span>seit {dateDE(user.employmentStart)}{user.employmentEnd && <> · <strong className={user.employmentEnd < localISODate(new Date()) ? 'neg' : ''}>{user.employmentEnd < localISODate(new Date()) ? 'Vertrag beendet am' : 'Vertrag endet am'} {dateDE(user.employmentEnd)}</strong></>}</span>
-              <span>{hoursLabel(user)}{isPartTime(user.workdays) ? ` · ${workdaysLabel(user.workdays)}` : ''}</span>
+              <span>{user.timeBinding === false ? <NoBindingTag /> : <>{hoursLabel(user)}{isPartTime(user.workdays) ? ` · ${workdaysLabel(user.workdays)}` : ''}</>}</span>
             </div>
           </div>
         </div>
       </div>
 
       <div className="kpis">
-        {!hasNoSchedule(user) && <div className="kpi"><div className="muted small">Überstundenkonto</div><div className={`big ${(overtime.data?.balanceHours ?? 0) < 0 ? 'neg' : 'pos'}`}>{overtime.data ? `${signed(overtime.data.balanceHours)} h` : '–'}</div></div>}
+        {user.timeBinding === false ? <div className="kpi nb-greyed"><div className="muted small">Überstundenkonto</div><div className="big"><GreyedValue /></div></div> : !hasNoSchedule(user) && <div className="kpi"><div className="muted small">Überstundenkonto</div><div className={`big ${(overtime.data?.balanceHours ?? 0) < 0 ? 'neg' : 'pos'}`}>{overtime.data ? `${signed(overtime.data.balanceHours)} h` : '–'}</div></div>}
         {!hasNoSchedule(user) && <div className="kpi"><div className="muted small">Resturlaub {year}</div><div className="big">{b ? num(b.remaining) : '–'} <small className="muted">von {b ? num(b.entitlement + b.carryover) : '–'}</small></div>{b?.proratedFrom != null && <div><span className="badge pending" title={`Jahresanspruch ${num(b.proratedFrom)} Tage, anteilig bis Vertragsende`}>anteilig bis Vertragsende</span></div>}</div>}
         <div className="kpi"><div className="muted small">Krank {year}</div><div className="big">{num(sickDays)} <small className="muted">Tage</small></div></div>
         <div className="kpi"><div className="muted small">AU ausstehend</div><div className={`big ${missing ? 'neg' : 'pos'}`}>{missing}</div></div>
@@ -225,7 +227,7 @@ export function EmployeePage({ me }: { me: Me }) {
             )}
           </Card>
 
-          <Card title="Auffälligkeiten – Arbeitszeitgesetz (90 Tage)"><ComplianceList days={90} userId={id} /></Card>
+          <Card title="Auffälligkeiten – Arbeitszeitgesetz (90 Tage)"><ComplianceList days={90} userId={id} moreTo={`/kontrolle/auffaelligkeiten?person=${id}&tage=90`} /></Card>
 
           <Card title={`Krank ${year}`}>
             <SickList absences={(absences.data ?? []).filter((a) => a.type === 'sick')} />
@@ -235,7 +237,7 @@ export function EmployeePage({ me }: { me: Me }) {
 
       {tab === 'time' && <TimeTab userId={id} issues={issues.data?.issues ?? []} />}
       {tab === 'absences' && <AbsencesTab me={me} userId={id} year={year} list={absences.data ?? []} />}
-      {tab === 'overtime' && <OvertimeTab data={overtime.data} />}
+      {tab === 'overtime' && (user.timeBinding === false ? <Card title="Überstundenkonto"><div className="empty"><NoBindingTag /><span>Für {user.name} gibt es kein Überstundenkonto: Arbeitsvertrag ohne Zeitbindung (z. B. Provision). Die Zeiten werden trotzdem erfasst und auf Pausen und Höchstarbeitszeit geprüft.</span></div></Card> : <OvertimeTab data={overtime.data} />)}
       {tab === 'master' && (
         <>
           <UserEditor key={user.id} me={me} user={user} onClose={() => setTab('overview')} />

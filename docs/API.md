@@ -2620,3 +2620,8 @@ Für Automatisierungen (n8n, Skripte) gibt es **API-Schlüssel** statt Passwort.
 | `DELETE /api-keys/{id}` | Widerrufen (jede Teamleitung); wirkt sofort |
 
 Die Verwaltung der Schlüssel ist **nur mit einer Anmeldung** möglich, nicht mit einem Schlüssel (`403`). Web: *Einstellungen → API-Schlüssel*.
+
+
+## Arbeitsvertrag ohne Zeitbindung (Provision)
+
+Personen mit Provisions-Vertrag haben **`timeBinding: false`** (Standard `true`). Sie erfassen weiterhin Zeiten (gesetzliche bzw. interne Pflicht; Pausen- und Höchstarbeitszeit-Prüfung gilt weiter), es gibt aber **kein Soll und keine Überstunden**. Das Merkmal steht in `GET /users`, `POST/PATCH /users/{id}` (`timeBinding`), `GET /auth/me` und Token-Login (`timeBinding`), `GET /overview/team` (je Benutzer) und `GET /reports/overtime` (`timeBinding`). Clients zeigen Überstunden bei `timeBinding: false` **ausgegraut mit Info-Symbol** statt Zahlen (Text: „Arbeitsvertrag ohne Zeitbindung (z. B. Provision) …“); die Zahlen im Bericht sind dann nicht aussagekräftig.

@@ -37,6 +37,8 @@ export const users = pgTable('users', {
   employmentStart: date('employment_start', { mode: 'string' }).notNull(),
   /** Anfangssaldo des Überstundenkontos (z. B. Übernahme aus dem Altsystem) */
   openingOvertimeHours: doublePrecision('opening_overtime_hours').notNull().default(0),
+  /** false = Arbeitsvertrag ohne Zeitbindung (z. B. Provision): Zeiten werden erfasst, aber es gibt kein Soll und kein Überstundenkonto */
+  timeBinding: boolean('time_binding').notNull().default(true),
   /** Vertragsende (letzter Arbeitstag der Anstellung); null = unbefristet. Danach kein Soll, im Austrittsjahr anteiliger Urlaub. */
   employmentEnd: date('employment_end', { mode: 'string' }),
   active: boolean('active').notNull().default(true),

@@ -9,7 +9,7 @@ import { ApprovalsPage } from './pages/Approvals';
 import { DashboardPage } from './pages/Dashboard';
 import { LoginPage } from './pages/Login';
 import { ForgotPage, ResetPage } from './pages/PasswordReset';
-import { ControlPage } from './pages/Control';
+import { ControlRoutes } from './pages/Control';
 import { DatenschutzPage, ImpressumPage, LegalLinks } from './pages/Legal';
 import { ArchivePage, EmployeePage, TeamPage } from './pages/Team';
 import { Card, ErrorMsg, Field, formData, post, useApiMutation, useToast } from './ui';
@@ -26,6 +26,7 @@ const titles: Record<string, [string, string]> = {
   '/genehmigungen': ['Anträge', 'Teamleitung: offene Anträge und ausstehende AUs'],
   '/team': ['Team', 'Teamleitung: alle Mitarbeiter auf einen Blick, neue Mitarbeiter anlegen – Klick öffnet die persönliche Seite'],
   '/kontrolle': ['Kontrolle', 'Teamleitung: Überstunden, Resturlaub, ausstehende AUs und Zeitverstöße'],
+  '/kontrolle/auffaelligkeiten': ['Kontrolle', 'Alle Zeitverstöße nach Arbeitszeitgesetz, nach Monaten gegliedert'],
   '/team/archiv': ['Archivierte Mitarbeiter', 'Teamleitung: nicht mehr aktive Mitarbeiter, jederzeit wiederherstellbar'],
   '/aufgaben': ['Aufgaben', 'Boards mit Spalten und Karten – privat oder für alle'],
   '/einstellungen': ['Einstellungen', ''],
@@ -160,7 +161,7 @@ export function App() {
             <Route path="/team/verwaltung" element={<Navigate to="/team" replace />} />
             {isPriv(user) && <Route path="/team/archiv" element={<ArchivePage />} />}
             {isPriv(user) && <Route path="/team/:id" element={<EmployeePage me={user} />} />}
-            {isPriv(user) && <Route path="/kontrolle" element={<ControlPage />} />}
+            {isPriv(user) && <Route path="/kontrolle/*" element={<ControlRoutes />} />}
             {isPriv(user) && <Route path="/einstellungen/*" element={<AdminPage />} />}
             <Route path="/einstellungen/mitarbeiter" element={<Navigate to="/team" replace />} />
             <Route path="/admin" element={<Navigate to="/einstellungen" replace />} />

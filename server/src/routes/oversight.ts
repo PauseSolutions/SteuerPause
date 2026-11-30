@@ -44,7 +44,7 @@ export function oversightRoutes(db: Db) {
       const t = today();
       const q = z.object({ months: z.coerce.number().int().min(1).max(12).default(6) }).parse(req.query);
       const year = Number(t.slice(0, 4));
-      const list = await db.select({ id: users.id, name: users.name, role: users.role, active: users.active, employmentEnd: users.employmentEnd }).from(users).where(eq(users.archived, false)).orderBy(users.name);
+      const list = await db.select({ id: users.id, name: users.name, role: users.role, active: users.active, employmentEnd: users.employmentEnd, timeBinding: users.timeBinding }).from(users).where(eq(users.archived, false)).orderBy(users.name);
       const settings = await getSettings(db);
       const missing = new Map<string, number>();
       for (const p of (await sickPeriods(db)).filter((p) => sickNoteRequired(settings, p) && !p.confirmed)) missing.set(p.userId, (missing.get(p.userId) ?? 0) + 1);
@@ -60,6 +60,7 @@ export function oversightRoutes(db: Db) {
           name: u.name,
           role: u.role,
           employmentEnd: u.employmentEnd,
+          timeBinding: u.timeBinding,
           overtime: { balanceHours: ot.balanceHours, months: ot.months.slice(-q.months).map((m) => ({ month: m.month, balanceHours: m.balanceHours, cumulativeHours: m.cumulativeHours })) },
           vacation: vac, // remaining = Resturlaub zum Jahresende (inkl. beantragter/genehmigter Tage)
           sickNotesMissing: missing.get(u.id) ?? 0,

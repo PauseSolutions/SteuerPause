@@ -52,6 +52,7 @@ export function UserForm({ me, user, schedules, entitlements, onClose }: { me: M
           const f = formData(e);
           save.mutate({
             name: f.name, email: f.email, role: f.role ?? user?.role ?? 'ma', state: f.state || null,
+            timeBinding: f.noBinding !== 'on', // Haken = ohne Zeitbindung (z. B. Provision)
             employmentStart: f.employmentStart,
             employmentEnd: f.employmentEnd || null,
             openingOvertimeHours: Number((f.openingOvertimeHours || '0').replace(',', '.')),
@@ -78,6 +79,10 @@ export function UserForm({ me, user, schedules, entitlements, onClose }: { me: M
           <Field label="Eintrittsdatum (Start Überstundenkonto)"><DateField name="employmentStart" required value={user?.employmentStart ?? localISODate(new Date())} /></Field>
           <Field label="Vertragsende (leer = unbefristet)"><DateField name="employmentEnd" label="Vertragsende" value={user?.employmentEnd ?? ''} /></Field>
           <Field label="Anfangssaldo Überstunden (h)"><input name="openingOvertimeHours" type="text" inputMode="decimal" defaultValue={String(user?.openingOvertimeHours ?? 0).replace('.', ',')} /></Field>
+          <label className="switch" style={{ gridColumn: '1 / -1' }}>
+            <input type="checkbox" name="noBinding" defaultChecked={user ? user.timeBinding === false : false} />
+            <span>Arbeitsvertrag ohne Zeitbindung (z. B. Provision)<small>Die Zeiten werden trotzdem erfasst (gesetzliche bzw. interne Pflicht), es gibt aber kein Soll und keine Überstunden. Die Teamleitung sieht das als Info-Symbol in der Teamübersicht.</small></span>
+          </label>
           {!user && (
             <Field label="Sollzeit">
               <div className="row" style={{ margin: 0 }}>

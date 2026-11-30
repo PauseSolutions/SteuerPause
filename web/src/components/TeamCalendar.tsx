@@ -126,7 +126,7 @@ export function TeamCalendar({ me }: { me: Me }) {
                   const needAU = !off && !!a?.sickNote?.required && !a.sickNote.confirmed;
                   const never = workdaysOn(wdBy.get(u.id), d).size === 0; // arbeitet nie (Freelancer)
                   const title = off ? (ended ? 'Vertrag beendet' : never ? 'nicht verfügbar' : 'arbeitet nicht (Teilzeit)') : a ? `${a.type === 'other' && a.userId !== me.id && me.role !== 'chef' ? 'Abwesend' : typeLabel[a.type]} (${absenceBadge(a).label})` : hol.get(d) ?? (halfDay.has(d) ? `${halfDay.get(d)} (halber Tag frei)` : undefined);
-                  return <td key={i} className={`${wd === 0 || wd === 6 ? 'we' : ''} ${hol.has(d) ? 'hol' : halfDay.has(d) ? 'half' : ''} ${d === today ? 'today' : ''} ${off ? 'off' : a ? `abs ${a.type} ${a.status}` : ''} ${needAU ? 'need' : ''}`} title={title}>{(() => { const mark = needAU ? '!' : off ? '' : a ? typeLetter[a.type] : hol.has(d) ? 'F' : halfDay.has(d) ? '½' : ''; return mark ? <span className="c">{mark}</span> : null; })()}</td>;
+                  return <td key={i} className={`${wd === 0 || wd === 6 ? 'we' : ''} ${hol.has(d) ? 'hol' : halfDay.has(d) ? 'half' : ''} ${d === today ? 'today' : ''} ${off ? 'off' : a ? `abs ${a.type} ${a.status}` : ''} ${needAU ? 'need' : ''}`} title={title}>{(() => { const mark = off ? '–' : a ? typeLetter[a.type] : hol.has(d) ? 'F' : halfDay.has(d) ? '½' : ''; return mark ? <span className="c">{mark}</span> : null; })()}</td>;
                 })}
               </tr>
             ))}
@@ -143,7 +143,7 @@ export function TeamCalendar({ me }: { me: Me }) {
         </table>
       </div>
       <p className="muted small cal-legend">
-        <span className="legend abs vacation approved" /> Urlaub (U) <span className="legend abs vacation pending" /> beantragt <span className="legend abs sick approved" /> {me.role === 'chef' ? 'krank (K) / abwesend (A)' : 'abwesend (A)'} <span className="legend hol" /> Feiertag (F){[...halfDay.keys()].length > 0 && <> <span className="legend half" /> halber Tag frei</>}{[...wdBy.values()].some((w) => w.schedule.some((s) => s.workdays !== '12345')) && <> <span className="legend off" /> arbeitet nicht (Teilzeit) / nicht verfügbar</>}{me.role === 'chef' && <> · <strong className="neg">!</strong> AU ausstehend</>}
+        <span className="legend abs vacation approved" /> Urlaub (U) <span className="legend abs vacation pending" /> beantragt <span className="legend abs sick approved" /> {me.role === 'chef' ? 'krank (K) / abwesend (A)' : 'abwesend (A)'} <span className="legend hol" /> Feiertag (F){[...halfDay.keys()].length > 0 && <> <span className="legend half" /> halber Tag frei</>}{[...wdBy.values()].some((w) => w.schedule.some((s) => s.workdays !== '12345')) && <> <span className="legend off" /> arbeitet nicht / nicht verfügbar</>}{me.role === 'chef' && <> · <strong className="neg">K!</strong> AU ausstehend</>}
       </p>
     </Card>
   );

@@ -95,9 +95,13 @@ Jeder Anwendungsfall nennt **wer** ihn nutzt, **was** passiert, den **Ablauf**, 
 
 ### UC-37 Mitarbeiter anlegen, bearbeiten, archivieren, löschen
 - **Anlegen:** Name, E-Mail, Start-Passwort, Rolle, Bundesland, Eintrittsdatum, **Sollzeit** (Woche/Monat/keine), **Arbeitstage**, **Urlaubs-Wochentage**, Urlaubsanspruch je Jahr, Anfangssaldo Überstunden, Vertragsende – **ein Formular, ein Speichern**. **Archivieren** (wiederherstellbar, nicht mehr im Kalender), **Löschen** (endgültig, mit Rückfrage und Folgenbeschreibung).
+- **Ohne Zeitbindung (Provision):** Schalter in den Stammdaten. Die Person erfasst weiter Zeiten, hat aber kein Soll und keine Überstunden; in Teamübersicht, Kontrolle, Mitarbeiterseite und eigener Übersicht erscheinen die Überstunden **ausgegraut mit Info-Symbol** („ohne Zeitbindung“-Etikett für die Teamleitung). Feld `timeBinding`.
 - **API:** `POST /users`, `PATCH /users/{id}`, `PUT /users/{id}/schedules/{validFrom}`, `PUT /users/{id}/entitlements/{year}`, `DELETE /users/{id}`. **Bilder:** `ios/21c-team-neuer-mitarbeiter.png`, `ios/21b-mitarbeiter-stammdaten.png`, Teilzeit: `60-teilzeit-neuer-mitarbeiter.png`.
 
-### UC-38 Kontrolle
+### UC-38 Kontrolle und Auffälligkeiten
+- Unter **Kontrolle** gibt es die Reiter **Überblick** und **Auffälligkeiten**. Auf Mitarbeiter- und Kontrollseite zeigt die Kurzliste nur die ersten 5 Zeitverstöße samt „Alle n Auffälligkeiten ansehen“; die Detailseite (`/kontrolle/auffaelligkeiten`) gliedert alle nach **Monaten** (aufklappbar), filterbar nach Person, Zeitraum und Art.
+
+### UC-38a Kontrolle (Überblick)
 - Überstunden/Minusstunden der letzten Monate, Resturlaub zum Jahresende, ausstehende AUs, Zeitverstöße (Pausen, Ruhezeiten) aller Mitarbeiter. **API:** `GET /compliance`, `GET /reports/overtime`, `GET /overview/team`. **Bilder:** `ios/22-kontrolle.png`, `22-kontrolle.png`.
 
 ## F. Aufgaben-Boards (Trello-/Planka-Stil)
