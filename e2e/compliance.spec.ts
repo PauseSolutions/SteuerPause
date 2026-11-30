@@ -3,7 +3,7 @@ import { ADMIN, api, createUser, login } from './helpers';
 
 test('Auffälligkeiten: Kurzliste (5), Link zur Detailseite, nach Monaten gegliedert und filterbar', async ({ page }) => {
   await login(page, ADMIN.email, ADMIN.password);
-  const lea = await createUser(page.request, 'Lea Lang');
+  const lea = await createUser(page.request, `Lea Lang ${Date.now()}`);
   // 8 Werktage ohne Pause (über 6 h am Stück) – über zwei Monate verteilt (per Abgleich, der die Pausenregel nicht erzwingt)
   const now = new Date();
   const days: Date[] = [];
