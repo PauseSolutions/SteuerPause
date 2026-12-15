@@ -330,6 +330,13 @@ export function invoicingRoutes(db: Db) {
       await saveActive(db, f);
       return { applied: true, ...(await (async () => { const a = await getActive(db); return { source: a.source, appliedAt: a.appliedAt }; })()) };
     });
+    /** Gespeicherte Tabellen verwerfen und frisch von gesetze-im-internet.de laden (ohne Vergleich). Schlägt der Abruf fehl, bleibt alles wie es war. */
+    app.post('/invoicing/stbvv/reload', chefOnly, async () => {
+      const f = await fetchLaw();
+      await saveActive(db, f);
+      const a = await getActive(db);
+      return { reloaded: true, source: a.source, appliedAt: a.appliedAt };
+    });
     app.post('/invoicing/stbvv/reset', chefOnly, async () => { await resetActive(db); return { reset: true }; });
 
     /* ------------------------------------------------ Rechnungen */

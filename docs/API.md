@@ -2643,6 +2643,7 @@ Alle Endpunkte unter `/api/invoicing/…` erfordern das Recht **Rechnungen** (Ei
 | GET | `/invoicing/stbvv/tables` | Gültige Gebührentabellen A, B, C (`custom`: aktualisiert, sonst eingebaut) |
 | POST | `/invoicing/stbvv/check` | Chef: lädt bei jedem Aufruf das offizielle XML (`xml.zip` von gesetze-im-internet.de), liest Anlagen 1–3 und Gebührenparagrafen aus und vergleicht; 502, wenn die Quelle nicht erreichbar ist (`tableDiffs`, `paragraphsChanged`, `expect`) |
 | POST | `/invoicing/stbvv/apply` | Chef: `{expect}` – übernimmt die geprüfte Fassung (409, wenn sie sich inzwischen geändert hat) |
+| POST | `/invoicing/stbvv/reload` | Chef: gespeicherte Tabellen verwerfen und frisch von gesetze-im-internet.de laden (ohne Vergleich; bei Fehler bleibt alles unverändert) |
 | POST | `/invoicing/stbvv/reset` | Chef: zurück auf die eingebauten Tabellen |
 | GET | `/invoicing/summary` | Kennzahlen (offen, überfällig, bezahlt) |
 | GET | `/invoicing/invoices?status&q&customerId&year` | Liste (`status=overdue` möglich) |

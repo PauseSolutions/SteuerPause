@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../../api';
 import { DocSecurityCard } from './DocSecurity';
-import { Card, ErrorMsg, Field, SaveBar, useToast } from '../../ui';
+import { Card, ConfirmDialog, ErrorMsg, Field, SaveBar, useToast } from '../../ui';
 
 interface Design {
   accent: string; font: 'Helvetica' | 'Times-Roman' | 'Courier'; fontSize: number; logo: string | null; logoAlign: 'left' | 'right'; logoWidthMm: number; showHeaderText: boolean; showSenderLine: boolean;
@@ -200,6 +200,8 @@ function StbvvCard() {
   const done = async (msg: string) => { setRes(null); await qc.invalidateQueries({ queryKey: ['stbvv-tables'] }); toast(msg); };
   const apply = () => run(async () => { await api('/invoicing/stbvv/apply', { method: 'POST', body: { expect: res!.expect } }); await done('Gebührentabellen aktualisiert.'); });
   const reset = () => run(async () => { await api('/invoicing/stbvv/reset', { method: 'POST', body: {} }); await done('Auf die eingebaute Fassung zurückgesetzt.'); });
+  const [confirmReload, setConfirmReload] = useState(false);
+  const reload = () => run(async () => { setConfirmReload(false); try { await api('/invoicing/stbvv/reload', { method: 'POST', body: {} }); } catch (e) { throw new Error(`Neu laden fehlgeschlagen – die bisherigen Tabellen bleiben unverändert. ${(e as Error).message}`); } await done('Gebührentabellen neu von gesetze-im-internet.de geladen.'); });
   const src = info.data?.source;
   return (
     <Card title="Gebührenverordnung (StBVV)">
@@ -209,9 +211,11 @@ function StbvvCard() {
       </p>
       <div className="row" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
         <button type="button" className="btn" disabled={busy} onClick={() => void check()}>{busy && !res ? 'Prüfe …' : 'Auf Änderungen prüfen'}</button>
+        <button type="button" className="btn" disabled={busy} onClick={() => setConfirmReload(true)}>Löschen und neu laden</button>
         {info.data?.custom && <button type="button" className="btn ghost-danger" disabled={busy} onClick={() => void reset()}>Auf eingebaute Fassung zurücksetzen</button>}
       </div>
       <ErrorMsg error={error} />
+      {confirmReload && <ConfirmDialog title="Gebührentabellen neu laden?" confirmLabel="Löschen und neu laden" onCancel={() => setConfirmReload(false)} onConfirm={() => void reload()}><p>Die gespeicherten Gebührentabellen werden verworfen und frisch von gesetze-im-internet.de geladen. Ist die Seite nicht erreichbar, bleibt alles unverändert. Abgeschlossene Rechnungen bleiben unverändert, neue Rechnungen rechnen mit den neu geladenen Tabellen.</p></ConfirmDialog>}
       {res && (
         <div className="stbvv-result" role="status">
           {!res.changed && <p><strong>Keine Änderungen.</strong> Die Tabellen und Gebührenparagrafen entsprechen der Fassung auf gesetze-im-internet.de ({res.fassung}).</p>}

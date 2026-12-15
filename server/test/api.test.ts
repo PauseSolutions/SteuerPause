@@ -1766,6 +1766,16 @@ describe('Rechte und Aufgaben-Boards', () => {
       expect(fee.fullFeeCents).toBe(3200);
       const tbl = (await app.inject({ url: '/api/invoicing/stbvv/tables', headers: chef })).json();
       expect(tbl.custom).toBe(true);
+      // Löschen und neu laden: ersetzt die gespeicherte Fassung ohne Vergleich; bei Fehler bleibt sie bestehen
+      expect((await app.inject({ method: 'POST', url: '/api/invoicing/stbvv/reload', headers: ma, payload: {} })).statusCode).toBe(403);
+      setLawFetcher(async () => { throw new Error('offline'); });
+      expect((await app.inject({ method: 'POST', url: '/api/invoicing/stbvv/reload', headers: chef, payload: {} })).statusCode).toBeGreaterThanOrEqual(500);
+      expect((await app.inject({ url: '/api/invoicing/stbvv/fee?table=A&value=300&tenth=10', headers: chef })).json().fullFeeCents).toBe(3200);
+      setLawFetcher(async () => xml);
+      const rl = await app.inject({ method: 'POST', url: '/api/invoicing/stbvv/reload', headers: chef, payload: {} });
+      expect(rl.statusCode).toBe(200); expect(rl.json().reloaded).toBe(true);
+      expect((await app.inject({ url: '/api/invoicing/stbvv/fee?table=A&value=300&tenth=10', headers: chef })).json().fullFeeCents).toBe(3100);
+      expect((await app.inject({ url: '/api/invoicing/stbvv/tables', headers: chef })).json().custom).toBe(true);
       // Zurücksetzen auf die eingebaute Fassung
       expect((await app.inject({ method: 'POST', url: '/api/invoicing/stbvv/reset', headers: chef, payload: {} })).statusCode).toBe(200);
       expect((await app.inject({ url: '/api/invoicing/stbvv/fee?table=A&value=300&tenth=10', headers: chef })).json().fullFeeCents).toBe(3100);
