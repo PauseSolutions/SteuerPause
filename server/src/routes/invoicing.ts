@@ -344,7 +344,7 @@ export function invoicingRoutes(db: Db) {
       return { draftCount: all.filter((r) => r.status === 'draft').length, reviewCount: all.filter((r) => r.status === 'review').length, openCount: open.length, openCents: sum(open), overdueCount: overdue.length, overdueCents: sum(overdue), yearNetCents: issued.reduce((s, r) => s + r.net, 0), yearGrossCents: sum(issued), paidYearCents: sum(all.filter((r) => r.status === 'paid' && r.paidAt?.startsWith(year))) };
     });
     app.get('/invoicing/invoices', async (req) => {
-      const q = z.object({ status: z.enum(['draft', 'review', 'open', 'paid', 'cancelled', 'overdue']).optional(), q: z.string().optional(), customerId: uuid.optional(), year: z.coerce.number().int().optional() }).parse(req.query);
+      const q = z.object({ status: z.enum(['draft', 'review', 'open', 'paid', 'cancelled', 'overdue', 'storno']).optional(), q: z.string().optional(), customerId: uuid.optional(), year: z.coerce.number().int().optional() }).parse(req.query);
       const rows = await db.select().from(invoices).orderBy(desc(invoices.issueDate), desc(invoices.createdAt)).limit(1000);
       const t = today();
       const names = new Map((await db.select({ id: users.id, name: users.name }).from(users)).map((u) => [u.id, u.name]));
@@ -352,7 +352,7 @@ export function invoicingRoutes(db: Db) {
       const flow = await db.select({ invoiceId: invoiceEvents.invoiceId, kind: invoiceEvents.kind }).from(invoiceEvents).where(inArray(invoiceEvents.kind, ['created', 'submitted', 'withdrawn', 'returned'])).orderBy(asc(invoiceEvents.createdAt));
       const last = new Map<string, string>(); for (const e of flow) last.set(e.invoiceId, e.kind);
       return rows
-        .filter((r) => (!q.status ? true : q.status === 'overdue' ? r.status === 'open' && !!r.dueDate && r.dueDate < t : r.status === q.status))
+        .filter((r) => (!q.status ? true : q.status === 'storno' ? r.kind === 'storno' : q.status === 'cancelled' ? r.status === 'cancelled' && r.kind !== 'storno' : q.status === 'overdue' ? r.status === 'open' && !!r.dueDate && r.dueDate < t : r.status === q.status))
         .filter((r) => !q.customerId || r.customerId === q.customerId)
         .filter((r) => !q.year || r.issueDate.startsWith(String(q.year)))
         .filter((r) => !q.q || `${r.number ?? ''} ${(r.customer as { name?: string }).name ?? ''} ${r.reference}`.toLowerCase().includes(q.q.toLowerCase()))

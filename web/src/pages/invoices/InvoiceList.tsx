@@ -7,7 +7,7 @@ import { useToast } from '../../ui';
 import { useUrlParam } from '../../urlState';
 import { eur, statusLabel, type InvoiceRow, type InvoiceTemplate, type Summary } from './shared';
 
-const FILTERS = [['alle', 'Alle'], ['draft', 'Entwürfe'], ['review', 'Zur Freigabe'], ['open', 'Offen'], ['overdue', 'Überfällig'], ['paid', 'Bezahlt'], ['cancelled', 'Storniert']] as const;
+const FILTERS = [['alle', 'Alle'], ['draft', 'Entwürfe'], ['review', 'Zur Freigabe'], ['open', 'Offen'], ['overdue', 'Überfällig'], ['paid', 'Bezahlt'], ['cancelled', 'Storniert'], ['storno', 'Stornorechnungen']] as const;
 
 /** Neue Rechnung: leer, aus einer Vorlage oder als Kopie einer früheren Rechnung */
 function NewInvoiceDialog({ onClose, onPick }: { onClose: () => void; onPick: (kind: 'blank' | 'template' | 'copy', id?: string) => void }) {
