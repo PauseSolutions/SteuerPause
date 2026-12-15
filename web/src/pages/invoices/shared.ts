@@ -25,6 +25,8 @@ export interface InvoiceEvent { id: string; kind: string; userName: string; note
 /** Was die angemeldete Person mit dieser Rechnung tun darf (vom Server berechnet) */
 export interface InvoiceCan { edit: boolean; delete: boolean; submit: boolean; withdraw: boolean; returnBack: boolean; approve: boolean; approveBlockedByFourEyes: boolean; send: boolean; markPaid: boolean; cancel: boolean }
 export interface InvoiceDto {
+  kind?: 'invoice' | 'storno'; cancelsId?: string | null; cancelsNumber?: string | null; cancelsDate?: string | null; stornoId?: string | null; stornoNumber?: string | null;
+  pdfSha256?: string | null; pdfChainHash?: string | null; pdfArchivedAt?: string | null; pdfSignedBy?: string | null;
   id: string; number: string | null; status: InvoiceStatus; customerId: string | null; customer: { name?: string; number?: string };
   issueDate: string; serviceFrom: string | null; serviceTo: string | null; dueDate: string | null; title: string; reference: string; intro: string; outro: string; smallBusiness: boolean;
   createdByName?: string; submittedAt?: string | null; sentAt?: string | null; sentTo?: string; returned?: boolean; events?: InvoiceEvent[]; can?: InvoiceCan;
@@ -32,7 +34,7 @@ export interface InvoiceDto {
   discountPct?: number; discountCents?: number; discountAmountCents?: number; subtotalCents?: number;
   netCents: number; taxCents: number; grossCents: number; taxBreakdown: { rate: number; netCents: number; taxCents: number }[]; paidAt: string | null; items: ItemDto[]; updatedAt?: string; updatedAtKey?: string;
 }
-export interface InvoiceRow { createdByName?: string; returned?: boolean; sentAt?: string | null; submittedAt?: string | null; id: string; number: string | null; status: InvoiceStatus; customerName: string; customerId: string | null; issueDate: string; dueDate: string | null; grossCents: number; netCents: number; paidAt: string | null; overdue: boolean; reference: string }
+export interface InvoiceRow { kind?: 'invoice' | 'storno'; createdByName?: string; returned?: boolean; sentAt?: string | null; submittedAt?: string | null; id: string; number: string | null; status: InvoiceStatus; customerName: string; customerId: string | null; issueDate: string; dueDate: string | null; grossCents: number; netCents: number; paidAt: string | null; overdue: boolean; reference: string }
 export interface Summary { reviewCount?: number; draftCount: number; openCount: number; openCents: number; overdueCount: number; overdueCents: number; yearNetCents: number; yearGrossCents: number; paidYearCents: number }
 export interface FeeStep { ueber: number | null; bis: number | null; je: number; gebuehr: number }
 export interface Tables { source: { quelle: string; fassung: string; abgerufen: string }; names: Record<string, string>; tables: Record<'A' | 'B' | 'C', { rows: [number, number][]; steps: FeeStep[] }> }

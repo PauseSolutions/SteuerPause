@@ -148,3 +148,29 @@ test('Leistungen: alle löschen (nur mit Bestätigung)', async ({ page }) => {
   await expect(page.getByText(/^0 von \d+ übernommen/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Alle Leistungen löschen' })).toHaveCount(0);
 });
+
+test('Dokumentensicherheit und Storno: Prüfsumme, Prüfen, Zertifikat, Stornorechnung', async ({ page }) => {
+  await login(page, ADMIN.email, ADMIN.password);
+  // Zertifikat erzeugen
+  await page.goto('/einstellungen/rechnungen');
+  await page.getByRole('button', { name: 'Eigenes Zertifikat erzeugen' }).click();
+  await expect(page.getByText(/Zertifikat: .*Rechnungssiegel/)).toBeVisible();
+  // Rechnung per API anlegen und freigeben
+  const cust = await api(page.request, 'POST', '/invoicing/customers', { name: `Storno ${Date.now()} GmbH`, street: 'Weg 2', zip: '50667', city: 'Köln', email: 'k@storno.example' });
+  const inv = await api(page.request, 'POST', '/invoicing/invoices', { customerId: cust.json.id, issueDate: '2026-12-15', items: [{ title: 'Beratung', quantity: 1, unit: 'Std.', unitPriceCents: 10000, taxRate: 19 }] });
+  expect((await api(page.request, 'POST', `/invoicing/invoices/${inv.json.id}/finalize`)).status).toBe(200);
+  await page.goto(`/rechnungen/${inv.json.id}`);
+  await expect(page.getByText('Prüfsumme (SHA-256)')).toBeVisible();
+  await expect(page.getByText(/signiert mit Zertifikat/)).toBeVisible();
+  await page.getByRole('button', { name: 'Dokument prüfen' }).click();
+  await expect(page.getByText(/Unverändert/)).toBeVisible();
+  // Stornieren → Stornorechnung
+  await page.getByRole('button', { name: 'Stornieren' }).click();
+  await page.getByRole('dialog').getByLabel('Grund (erscheint auf der Stornorechnung)').fill('Falscher Betrag');
+  await page.getByRole('dialog').getByRole('button', { name: 'Stornorechnung erstellen' }).click();
+  await expect(page.getByRole('heading', { name: /Stornorechnung RE-/ })).toBeVisible();
+  await expect(page.getByText(/Stornorechnung zu/)).toBeVisible();
+  await page.goto('/einstellungen/rechnungen');
+  await page.getByRole('button', { name: 'Alle archivierten Dokumente prüfen' }).click();
+  await expect(page.getByText(/Alle \d+ Dokumente sind unverändert/)).toBeVisible();
+});

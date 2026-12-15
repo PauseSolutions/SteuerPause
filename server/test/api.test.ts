@@ -1803,6 +1803,61 @@ describe('Rechte und Aufgaben-Boards', () => {
     expect(invoiceTotals(items, false, { pct: 0, cents: 1000 }).discountAmountCents).toBe(1000);
     expect(invoiceTotals(items, true).netCents).toBe(64120);
   });
+  it('Rechnungen: PDF-Archiv mit Prüfsumme, Verkettung, Signatur und Stornorechnung', async () => {
+    const chef = await as('admin@t.de');
+    await app.inject({ method: 'PUT', url: `/api/users/${(await app.inject({ url: '/api/auth/me', headers: chef })).json().id}/permissions`, headers: chef, payload: { permissions: ['boards', 'invoices', 'invoices_approve', 'invoices_send'] } });
+    const cust = (await app.inject({ method: 'POST', url: '/api/invoicing/customers', headers: chef, payload: { name: 'Archiv GmbH', street: 'Weg 1', zip: '50667', city: 'Köln', email: 'a@archiv.example' } })).json();
+    const mk = async (cents: number) => {
+      const d = (await app.inject({ method: 'POST', url: '/api/invoicing/invoices', headers: chef, payload: { customerId: cust.id, issueDate: '2026-12-17', discountPct: 10, items: [{ title: 'Beratung', quantity: 2, unit: 'Std.', unitPriceCents: cents, taxRate: 19 }] } })).json();
+      return (await app.inject({ method: 'POST', url: `/api/invoicing/invoices/${d.id}/finalize`, headers: chef })).json();
+    };
+    // ohne Zertifikat: archiviert und mit Prüfsumme versehen, unverändert abrufbar
+    const a = await mk(10000);
+    expect(a.pdfSha256).toMatch(/^[0-9a-f]{64}$/); expect(a.pdfSignedBy).toBeNull();
+    const pdfA = await app.inject({ url: `/api/invoicing/invoices/${a.id}/pdf`, headers: chef });
+    const { createHash } = await import('node:crypto');
+    expect(createHash('sha256').update(pdfA.rawPayload).digest('hex')).toBe(a.pdfSha256);
+    expect((await app.inject({ url: `/api/invoicing/invoices/${a.id}/pdf`, headers: chef })).rawPayload.equals(pdfA.rawPayload)).toBe(true); // immer dieselben Bytes
+    expect((await app.inject({ url: `/api/invoicing/invoices/${a.id}/verify`, headers: chef })).json()).toMatchObject({ archived: true, ok: true });
+    // hochgeladene Datei erkennen
+    const up = (await app.inject({ method: 'POST', url: '/api/invoicing/verify-upload', headers: chef, payload: { fileBase64: pdfA.rawPayload.toString('base64') } })).json();
+    expect(up.match).toMatchObject({ number: a.number });
+    const edited = Buffer.from(pdfA.rawPayload); edited[edited.length - 40] = edited[edited.length - 40]! ^ 1;
+    expect((await app.inject({ method: 'POST', url: '/api/invoicing/verify-upload', headers: chef, payload: { fileBase64: edited.toString('base64') } })).json().match).toBeNull();
+    // Zertifikat erzeugen: weitere Rechnungen werden signiert
+    const gen = await app.inject({ method: 'POST', url: '/api/invoicing/signing/generate', headers: chef, payload: {} });
+    expect(gen.json()).toMatchObject({ configured: true, selfSigned: true });
+    const b = await mk(20000);
+    expect(b.pdfSignedBy).toContain('Rechnungssiegel');
+    const vb = (await app.inject({ url: `/api/invoicing/invoices/${b.id}/verify`, headers: chef })).json();
+    expect(vb.problems).toEqual([]);
+    expect(vb).toMatchObject({ ok: true, signature: { signed: true, intact: true } });
+    // Storno: eigene Nummer, negative Beträge, Bezug, signiertes PDF, E-Rechnung als Gutschrift
+    const st = (await app.inject({ method: 'POST', url: `/api/invoicing/invoices/${b.id}/cancel`, headers: chef, payload: { note: 'falscher Betrag' } })).json();
+    expect(st.status).toBe('cancelled'); expect(st.stornoNumber).toMatch(/^RE-2026-/);
+    const sv = (await app.inject({ url: `/api/invoicing/invoices/${st.stornoId}`, headers: chef })).json();
+    expect(sv).toMatchObject({ kind: 'storno', title: 'Stornorechnung', cancelsNumber: b.number, grossCents: -b.grossCents, netCents: -b.netCents, pdfSignedBy: expect.any(String) });
+    expect(sv.items[0]).toMatchObject({ quantity: -2 }); expect(sv.can.cancel).toBe(false);
+    expect(sv.number).not.toBe(b.number);
+    const stXml = (await app.inject({ url: `/api/invoicing/invoices/${st.stornoId}/xrechnung`, headers: chef })).body;
+    expect(stXml).toContain('<ram:TypeCode>381</ram:TypeCode>'); expect(stXml).toContain(`<ram:IssuerAssignedID>${b.number}</ram:IssuerAssignedID>`); expect(stXml).toContain(`<ram:DuePayableAmount>${(b.grossCents / 100).toFixed(2)}</ram:DuePayableAmount>`);
+    expect((await app.inject({ method: 'POST', url: `/api/invoicing/invoices/${st.stornoId}/cancel`, headers: chef })).statusCode).toBe(409);
+    expect((await app.inject({ method: 'POST', url: `/api/invoicing/invoices/${st.stornoId}/duplicate`, headers: chef })).statusCode).toBe(409);
+    // Gesamtprüfung: alles in Ordnung; nach heimlicher Änderung am Archiv wird es erkannt
+    const all = (await app.inject({ url: '/api/invoicing/verify-all', headers: chef })).json();
+    expect(all.problems).toEqual([]); expect(all.okCount).toBe(all.total);
+    const { invoicePdfs } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+    const [row] = await handle.db.select().from(invoicePdfs).where(eq(invoicePdfs.invoiceId, b.id));
+    const bad = Buffer.from(row!.data); bad[bad.length - 5000] = bad[bad.length - 5000]! ^ 1;
+    await handle.db.update(invoicePdfs).set({ data: bad }).where(eq(invoicePdfs.invoiceId, b.id));
+    const after = (await app.inject({ url: '/api/invoicing/verify-all', headers: chef })).json();
+    expect(after.problems.map((p: { number: string }) => p.number)).toContain(b.number);
+    expect((await app.inject({ url: `/api/invoicing/invoices/${b.id}/verify`, headers: chef })).json().ok).toBe(false);
+    await handle.db.update(invoicePdfs).set({ data: row!.data }).where(eq(invoicePdfs.invoiceId, b.id));
+    // Zertifikat entfernen
+    expect((await app.inject({ method: 'DELETE', url: '/api/invoicing/signing', headers: chef })).json().configured).toBe(false);
+  }, 60_000);
   it.skipIf(!process.env.MUSTANG_JAR)('E-Rechnung: ZUGFeRD-PDF (PDF/A-3) und XRechnung bestehen den Mustang-Validator', async () => {
     const { execFileSync } = await import('node:child_process');
     const { mkdtempSync, writeFileSync } = await import('node:fs');
@@ -1835,6 +1890,34 @@ describe('Rechte und Aufgaben-Boards', () => {
         expect(out, `${f} (Kleinunternehmer: ${small})`).toContain('<summary status="valid"/>');
         expect(out).not.toContain('status="invalid"');
       }
+    }
+  }, 120_000);
+  it.skipIf(!process.env.MUSTANG_JAR)('E-Rechnung: signiertes ZUGFeRD-PDF und Stornorechnung (Gutschrift 381) bestehen den Mustang-Validator', async () => {
+    const { execFileSync } = await import('node:child_process');
+    const { mkdtempSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { renderInvoicePdf } = await import('../src/lib/invoicePdf.js');
+    const { buildEInvoiceXml } = await import('../src/lib/invoiceXml.js');
+    const { invoiceTotals, itemNetCents } = await import('../src/lib/invoiceCalc.js');
+    const { settingsSchema } = await import('../src/lib/invoiceSettings.js');
+    const { generateSelfSigned, signPdf } = await import('../src/lib/pdfSign.js');
+    const settings = settingsSchema.parse({ company: { name: 'Steuer-Pause', legalForm: 'GmbH', street: 'Weg 1', zip: '10115', city: 'Berlin', vatId: 'DE123456789', contactName: 'Anna Beispiel', email: 'a@s.example', phone: '030 123' }, bank: { iban: 'DE89370400440532013000' } });
+    const raw = [{ quantity: -2, unitPriceCents: 10000, discountPct: 0, taxRate: 19 }, { quantity: -1, unitPriceCents: 5000, discountPct: 10, taxRate: 7 }];
+    const t = invoiceTotals(raw, false, { pct: 10, cents: 0 });
+    const inv = { number: 'RE-2', status: 'cancelled', storno: { number: 'RE-1', date: '2026-12-01' }, title: 'Stornorechnung', reference: '', intro: 'Storno.', outro: '', issueDate: '2026-12-15', serviceFrom: null, serviceTo: null, dueDate: null, smallBusiness: false,
+      customer: { name: 'Kunde', street: 'Weg 2', zip: '50667', city: 'Köln', country: 'Deutschland' }, items: raw.map((r, k) => ({ title: `P${k}`, description: '', unit: 'Std.', ...r, netCents: itemNetCents(r) })),
+      totals: { subtotalCents: t.subtotalCents, discountAmountCents: t.discountAmountCents, discountPct: 10, netCents: t.netCents, taxCents: t.taxCents, grossCents: t.grossCents, breakdown: t.breakdown } };
+    const xml = buildEInvoiceXml({ settings, invoice: inv, customerExtra: { email: 'k@x.example' } }, 'zugferd');
+    const xr = buildEInvoiceXml({ settings, invoice: inv, customerExtra: { email: 'k@x.example' } }, 'xrechnung');
+    const g = generateSelfSigned('Steuer-Pause', 'pw');
+    const dir = mkdtempSync(join(tmpdir(), 'mustang-'));
+    writeFileSync(join(dir, 'storno-signiert.pdf'), await signPdf(await renderInvoicePdf(settings, inv, undefined, xml), g.p12, 'pw', 'Test', 'Steuer-Pause'));
+    writeFileSync(join(dir, 'storno-xrechnung.xml'), xr);
+    for (const f of ['storno-signiert.pdf', 'storno-xrechnung.xml']) {
+      const out = execFileSync('java', ['-jar', process.env.MUSTANG_JAR!, '--action', 'validate', '--source', join(dir, f), '--disable-file-logging'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+      expect(out, f).toContain('<summary status="valid"/>');
+      expect(out, f).not.toContain('status="invalid"');
     }
   }, 120_000);
 });

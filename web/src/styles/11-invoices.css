@@ -85,3 +85,10 @@
 .new-inv { display: grid; gap: 0.5rem; margin: 0.8rem 0; }
 .new-inv button.opt { display: flex; flex-direction: column; align-items: flex-start; gap: 0.1rem; padding: 0.7rem 0.9rem; text-align: left; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: inherit; font: inherit; cursor: pointer; }
 .new-inv button.opt:hover { background: var(--surface-2); border-color: var(--primary); }
+
+/* Dokumentensicherheit */
+.integrity { display: grid; grid-template-columns: max-content 1fr; gap: 0.3rem 1rem; margin: 0.6rem 0; font-size: 0.85rem; }
+.integrity dt { color: var(--muted); font-weight: 600; }
+.integrity dd { margin: 0; overflow-wrap: anywhere; }
+.integrity code { font-size: 0.78rem; }
+.badge.inv-cancelled { background: var(--danger-soft); color: var(--danger); }

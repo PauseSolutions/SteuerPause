@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { api, dateDE, type Me } from '../../api';
 import { ConfirmDialog, DateField, ErrorMsg, useToast } from '../../ui';
 import { CustomerDialog } from './Customers';
+import { IntegrityPanel } from './Integrity';
 import { EventsPanel, NoteDialog, SendDialog } from './Workflow';
 import { useTables } from './Services';
 import {
@@ -130,6 +131,10 @@ export function InvoiceEditor({ me }: { me: Me }) {
   const submit = async (note: string) => { if (dirty && !(await save(true))) return; if (await act('submit', { note }, 'Zur Freigabe abgegeben.')) setConfirm(null); };
   const giveBack = async (comment: string) => { if (await act('return', { comment }, 'Mit Kommentar zurückgegeben.')) setConfirm(null); };
   const asTemplate = async (name: string) => { try { await api(`/invoicing/templates/from-invoice/${id}`, { method: 'POST', body: { name } }); setConfirm(null); toast('Vorlage gespeichert (Einstellungen → Vorlagen).'); } catch (e) { setError(e); } };
+  const cancelInvoice = async (note: string) => {
+    setBusy(true); setError(null);
+    try { const r = await api<{ stornoId?: string }>(`/invoicing/invoices/${id}/cancel`, { method: 'POST', body: { note } }); setConfirm(null); loaded.current = ''; refresh(); toast('Stornorechnung erstellt.'); if (r.stornoId) navigate(`/rechnungen/${r.stornoId}`); } catch (e) { setError(e); } finally { setBusy(false); }
+  };
   const duplicate = async () => { try { const n = await api<{ id: string }>(`/invoicing/invoices/${id}/duplicate`, { method: 'POST', body: {} }); navigate(`/rechnungen/${n.id}`); toast('Als neuer Entwurf kopiert.'); } catch (e) { toast((e as Error).message, 'error'); } };
   const remove = async () => { setConfirm(null); try { await api(`/invoicing/invoices/${id}`, { method: 'DELETE' }); refresh(); navigate('/rechnungen'); } catch (e) { setError(e); } };
 
@@ -162,11 +167,11 @@ export function InvoiceEditor({ me }: { me: Me }) {
     <div className="inv-editor">
       <Link to="/rechnungen" className="link emp-back"><ArrowLeft size={15} /> Alle Rechnungen</Link>
       <div className="abs-toolbar">
-        <div className="abs-title"><h2>{d.number ? `Rechnung ${d.number}` : 'Rechnungsentwurf'} <span className={`badge inv-${stKey}`}>{statusLabel[stKey]}</span></h2><span className="muted small">{d.customer.name ? `für ${d.customer.name} · ` : ''}{eur(draft ? tot.grossCents : d.grossCents)} brutto{d.paidAt ? ` · bezahlt am ${dateDE(d.paidAt)}` : ''}</span></div>
+        <div className="abs-title"><h2>{d.number ? `${d.kind === 'storno' ? 'Stornorechnung' : 'Rechnung'} ${d.number}` : 'Rechnungsentwurf'} <span className={`badge inv-${stKey}`}>{d.kind === 'storno' ? 'Storno' : statusLabel[stKey]}</span></h2><span className="muted small">{d.customer.name ? `für ${d.customer.name} · ` : ''}{eur(draft ? tot.grossCents : d.grossCents)} brutto{d.paidAt ? ` · bezahlt am ${dateDE(d.paidAt)}` : ''}</span></div>
         <div className="row" style={{ flexWrap: 'wrap' }}>
           <button type="button" className="btn" onClick={() => void pdf()}><FileDown size={16} /> {d.xmlAvailable ? 'PDF (ZUGFeRD)' : 'PDF ansehen'}</button>
           {d.xrechnungAvailable && <a className="btn" href={`/api/invoicing/invoices/${id}/xrechnung`} download><FileDown size={16} /> XRechnung (XML)</a>}
-          <button type="button" className="btn" onClick={() => void duplicate()}><Copy size={16} /> Kopieren</button>
+          {d.kind !== 'storno' && <button type="button" className="btn" onClick={() => void duplicate()}><Copy size={16} /> Kopieren</button>}
           {me.role === 'chef' && <button type="button" className="btn" onClick={() => setConfirm('template')}><LayoutTemplate size={16} /> Als Vorlage speichern</button>}
           {can.edit && <button type="button" className="btn" disabled={busy || !dirty} onClick={() => void save()}>Speichern</button>}
           {can.submit && <button type="button" className={`btn ${can.approve ? '' : 'primary'}`} disabled={busy} onClick={() => setConfirm('submit')}><Send size={16} /> Zur Freigabe abgeben</button>}
@@ -301,6 +306,9 @@ export function InvoiceEditor({ me }: { me: Me }) {
         </section>
       )}
 
+      {d.kind === 'storno' && d.cancelsId && <p className="notice">Stornorechnung zu <Link className="link" to={`/rechnungen/${d.cancelsId}`}>Rechnung {d.cancelsNumber}</Link>{d.cancelsDate ? ` vom ${dateDE(d.cancelsDate)}` : ''}. Die Beträge sind negativ; die E-Rechnung (XML) wird als Gutschrift mit Bezug auf die Originalrechnung erzeugt.</p>}
+      {d.status === 'cancelled' && d.kind !== 'storno' && d.stornoId && <p className="notice">Diese Rechnung wurde storniert. Stornorechnung: <Link className="link" to={`/rechnungen/${d.stornoId}`}>{d.stornoNumber}</Link></p>}
+      <IntegrityPanel id={id} sha={d.pdfSha256} chain={d.pdfChainHash} signedBy={d.pdfSignedBy} archivedAt={d.pdfArchivedAt} />
       <EventsPanel id={id} events={d.events ?? []} onChanged={() => { loaded.current = ''; refresh(); }} />
       {showCatalog && <CatalogDialog onClose={() => setShowCatalog(false)} onPick={addFromService} />}
       {newCustomer && <CustomerDialog onClose={() => setNewCustomer(false)} onSaved={(c) => { setNewCustomer(false); void qc.invalidateQueries({ queryKey: ['customers'] }); set('customerId', c.id); }} />}
@@ -310,7 +318,7 @@ export function InvoiceEditor({ me }: { me: Me }) {
       {confirm === 'template' && <NoteDialog title="Als Vorlage speichern" label="Name der Vorlage" required confirmLabel="Speichern" error={error} hint="Texte und Positionen dieser Rechnung werden als Vorlage übernommen (ohne Kunde und Datum)." onCancel={() => setConfirm(null)} onConfirm={(t) => void asTemplate(t)} />}
       {confirm === 'send' && <SendDialog id={id} onCancel={() => setConfirm(null)} onSent={() => { setConfirm(null); loaded.current = ''; refresh(); toast('Rechnung versendet.'); }} />}
       {confirm === 'delete' && <ConfirmDialog title="Entwurf löschen?" onCancel={() => setConfirm(null)} onConfirm={() => void remove()}><p>Der Entwurf wird endgültig gelöscht.</p></ConfirmDialog>}
-      {confirm === 'cancel' && <ConfirmDialog title={`Rechnung ${d.number} stornieren?`} confirmLabel="Stornieren" onCancel={() => setConfirm(null)} onConfirm={() => { setConfirm(null); void act('cancel', {}, 'Rechnung storniert.'); }}><p>Die Rechnung bleibt mit ihrer Nummer erhalten, zählt aber nicht mehr als offen.</p></ConfirmDialog>}
+      {confirm === 'cancel' && <NoteDialog title={`Rechnung ${d.number} stornieren?`} label="Grund (erscheint auf der Stornorechnung)" confirmLabel="Stornorechnung erstellen" pending={busy} error={error} hint="Es wird eine Stornorechnung mit eigener Nummer und negativen Beträgen erzeugt (PDF und E-Rechnung). Die Originalrechnung bleibt unverändert erhalten." onCancel={() => setConfirm(null)} onConfirm={(t) => void cancelInvoice(t)} />}
     </div>
   );
 }

@@ -2661,11 +2661,18 @@ Alle Endpunkte unter `/api/invoicing/…` erfordern das Recht **Rechnungen** (Ei
 | POST | `/invoicing/invoices/:id/send` | Recht `invoices_send`: `{to, cc[], subject, body, attachXml}` Versand per Office 365 mit ZUGFeRD-PDF (+ XRechnung); 400, wenn Mail nicht eingerichtet |
 | POST | `/invoicing/invoices/:id/mark-sent` | Recht `invoices_send`: als versendet markieren (Versand außerhalb) |
 | POST | `/invoicing/invoices/:id/paid` | Recht `invoices_send`: `{paid, paidAt?}` |
-| POST | `/invoicing/invoices/:id/cancel` | Recht `invoices_approve`: stornieren |
 | POST | `/invoicing/invoices/:id/duplicate` | als Entwurf kopieren |
 | GET | `/invoicing/readiness` | Vollständigkeit der Einstellungen |
 
 Ablauf: `draft` → `review` → `open` → `paid` (oder `cancelled`). Jede Rechnung hat einen Verlauf (`events`: created, submitted, withdrawn, returned, approved, sent, marked_sent, paid, reopened, cancelled, comment). Rechte: `invoices` (erstellen), `invoices_approve` (freigeben, zurückgeben, stornieren), `invoices_send` (versenden, bezahlt buchen); die beiden letzten schließen `invoices` ein. Jede Rechnung liefert `can` mit den aktuell erlaubten Aktionen.
+| POST | `/invoicing/invoices/:id/cancel` | Recht `invoices_approve`: `{note?}` **Stornorechnung** erzeugen (`kind: 'storno'`, eigene Nummer aus demselben Kreis, negative Beträge, Bezug `cancelsId`, PDF + E-Rechnung als Gutschrift TypeCode 381 mit Verweis auf die Originalrechnung); das Original wird `cancelled` |
+| GET | `/invoicing/invoices/:id/verify` | Prüft das archivierte PDF: Prüfsumme (SHA-256), Signatur, Verkettung → `{ok, problems[], sha256, signature}` |
+| GET | `/invoicing/verify-all` | Chef: prüft alle archivierten Dokumente, liefert `problems` und den Kettenwert `headChain` |
+| POST | `/invoicing/verify-upload` | `{fileBase64}` erkennt, ob eine PDF-Datei unverändert aus dem Archiv stammt (`match`) und prüft die Signatur |
+| GET | `/invoicing/signing` | Chef: Signatur-Zertifikat (Antragsteller, Aussteller, Ablauf, selbstsigniert?) |
+| POST | `/invoicing/signing/generate` | Chef: eigenes (selbstsigniertes) Zertifikat erzeugen |
+| POST | `/invoicing/signing/upload` | Chef: `{p12Base64, password}` eigenes Zertifikat (PKCS#12) einsetzen; das Passwort wird verschlüsselt gespeichert |
+| DELETE | `/invoicing/signing` | Chef: Zertifikat entfernen |
 | GET | `/invoicing/invoices/:id/pdf` | Rechnung als PDF; abgeschlossene Rechnungen als **ZUGFeRD/Factur-X** (PDF/A-3 mit eingebettetem `factur-x.xml`, EN 16931) |
 | GET | `/invoicing/invoices/:id/xrechnung` | **XRechnung** 3.0 (CII-XML) der abgeschlossenen Rechnung; 409, wenn sie beim Abschließen nicht erzeugt werden konnte (z. B. E-Mail des Kunden fehlt) |
 
@@ -2674,3 +2681,7 @@ Gebühren nach StBVV werden serverseitig neu berechnet (außer bei `priceOverrid
 ### E-Rechnung (ZUGFeRD/XRechnung)
 
 Beim Abschließen erzeugt der Server aus den unveränderbaren Rechnungsdaten zwei CII-Dateien nach EN 16931 und speichert sie unveränderlich in der Datenbank (`invoices.xml_zugferd`, `invoices.xml_xrechnung`). Das ZUGFeRD-XML steckt im PDF (PDF/A-3b, eingebettete Liberation-Schriften aus `server/assets/fonts`), die XRechnung gibt es als eigene Datei. Pflichtangaben (Einstellungen → Rechnungen): Firmenname, Anschrift, Land, USt-IdNr. oder Steuernummer, Ansprechperson, E-Mail, Telefon, gültige IBAN; beim Kunden Name, Anschrift und Land. Der Gesamtrabatt wird als Nachlass je Steuersatz abgebildet. Geprüft wird mit dem Mustang-Validator (siehe `docs/tools/validate-einvoice.md`). Die Frist 2025–2028 und die Aufbewahrung (8 Jahre) bleiben Sache des Betriebs.
+
+### Dokumentensicherheit
+
+Beim Freigeben (und bei Stornorechnungen) wird das fertige PDF (ZUGFeRD, PDF/A-3) **einmal erzeugt und archiviert** (`invoice_pdfs`). Jeder Abruf liefert genau diese Bytes. Gespeichert werden außerdem `pdfSha256` (SHA-256 des PDFs) und `pdfChainHash` = SHA-256(`vorheriger Kettenwert | Rechnungsnummer | pdfSha256`), sodass das nachträgliche Ersetzen, Entfernen oder Einfügen eines Dokuments auffällt. Mit hinterlegtem Zertifikat wird das PDF zusätzlich **digital signiert** (PKCS#7, SHA-256, unsichtbare Signatur, PDF/A-3 bleibt gültig); jede Änderung macht die Signatur ungültig. Selbstsignierte Zertifikate schützen vor Veränderung, sind aber keiner Zertifizierungsstelle bekannt; für ein von PDF-Programmen als vertrauenswürdig angezeigtes Siegel ist ein Zertifikat einer Zertifizierungsstelle nötig. Ältere Rechnungen ohne Archiv werden beim ersten PDF-Abruf nachträglich archiviert.

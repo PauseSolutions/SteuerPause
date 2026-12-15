@@ -93,7 +93,7 @@ export function InvoiceList() {
                       <td>{dateDE(r.issueDate)}</td>
                       <td>{r.dueDate ? dateDE(r.dueDate) : '–'}</td>
                       <td className="num"><strong>{eur(r.grossCents)}</strong></td>
-                      <td><span className={`badge inv-${st}`}>{statusLabel[st]}</span>{r.returned && <span className="badge inv-returned">Überarbeiten</span>}{r.sentAt && <span className="badge inv-sent">Versendet</span>}</td>
+                      <td><span className={`badge inv-${st}`}>{r.kind === 'storno' ? 'Storno' : statusLabel[st]}</span>{r.returned && <span className="badge inv-returned">Überarbeiten</span>}{r.sentAt && <span className="badge inv-sent">Versendet</span>}</td>
                     </tr>
                   );
                 })}

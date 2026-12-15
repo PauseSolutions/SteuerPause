@@ -3,6 +3,7 @@ import { ImagePlus, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../../api';
+import { DocSecurityCard } from './DocSecurity';
 import { Card, ErrorMsg, Field, SaveBar, useToast } from '../../ui';
 
 interface Design {
@@ -166,6 +167,7 @@ export function InvoiceSettingsTab() {
           </div>
         </Card>
         <StbvvCard />
+        <DocSecurityCard />
         <ErrorMsg error={error} />
         <SaveBar dirty={dirty} pending={saving} error={null} onReset={() => { setS(q.data ?? null); setDirty(false); }} onSave={() => void save()} />
       </div>

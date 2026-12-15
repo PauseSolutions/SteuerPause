@@ -8,8 +8,10 @@ export const itemNetCents = (i: Pick<CalcItem, 'quantity' | 'unitPriceCents' | '
 export interface TotalDiscount { pct: number; cents: number }
 
 /** Gesamtrabatt in Cent: Prozent hat Vorrang vor einem festen Betrag, nie mehr als die Zwischensumme */
-export const discountAmount = (subtotal: number, d?: Partial<TotalDiscount>) =>
-  Math.max(0, Math.min(subtotal, d?.pct ? Math.round((subtotal * d.pct) / 100) : (d?.cents ?? 0)));
+export const discountAmount = (subtotal: number, d?: Partial<TotalDiscount>) => {
+  const a = Math.abs(subtotal); // Stornorechnungen haben negative Summen: der Rabatt wird dann mit negativem Vorzeichen abgezogen
+  return (subtotal < 0 ? -1 : 1) * Math.max(0, Math.min(a, d?.pct ? Math.round((a * d.pct) / 100) : Math.abs(d?.cents ?? 0)));
+};
 
 /** Summen: Netto je Steuersatz, Gesamtrabatt anteilig auf die Steuersätze verteilt, darauf die Umsatzsteuer (Kleinunternehmer: keine Steuer) */
 export function invoiceTotals(items: CalcItem[], smallBusiness: boolean, discount?: Partial<TotalDiscount>) {
@@ -23,7 +25,8 @@ export function invoiceTotals(items: CalcItem[], smallBusiness: boolean, discoun
   const discountAmountCents = discountAmount(subtotalCents, discount);
   let left = discountAmountCents;
   const breakdown: TaxLine[] = rates.map(([rate, gross], k) => {
-    const share = k === rates.length - 1 ? left : Math.min(left, Math.round((discountAmountCents * gross) / (subtotalCents || 1)));
+    const prop = Math.round((discountAmountCents * gross) / (subtotalCents || 1));
+    const share = k === rates.length - 1 ? left : Math.abs(prop) > Math.abs(left) ? left : prop;
     left -= share;
     const netCents = gross - share;
     return { rate, netCents, taxCents: Math.round((netCents * rate) / 100), discountCents: share };

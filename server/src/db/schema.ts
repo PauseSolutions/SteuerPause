@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   boolean,
   check,
+  customType,
   date,
   doublePrecision,
   index,
@@ -357,6 +358,29 @@ export const invoiceCustomers = pgTable('invoice_customers', {
 });
 
 /** Rechnungsvorlagen („Standard-Rechnungen“): Texte und Positionen, aus denen neue Entwürfe entstehen */
+/** Binärdaten (bytea) als Buffer */
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea', fromDriver: (v) => Buffer.from(v) });
+
+/** Archiv der freigegebenen Rechnungs-PDFs (eigene Tabelle, damit Listen die Binärdaten nie mitladen) */
+export const invoicePdfs = pgTable('invoice_pdfs', {
+  invoiceId: uuid('invoice_id').primaryKey().references(() => invoices.id, { onDelete: 'cascade' }),
+  data: bytea('data').notNull(),
+});
+
+/** Zertifikat zum Signieren der Rechnungs-PDFs (PKCS#12, Passwort verschlüsselt) */
+export const signingCert = pgTable('signing_cert', {
+  id: integer('id').primaryKey().default(1),
+  p12: bytea('p12').notNull(),
+  passwordEnc: text('password_enc').notNull(),
+  subject: text('subject').notNull().default(''),
+  issuer: text('issuer').notNull().default(''),
+  fingerprint: text('fingerprint').notNull().default(''),
+  validFrom: timestamp('valid_from', { withTimezone: true }).notNull(),
+  validTo: timestamp('valid_to', { withTimezone: true }).notNull(),
+  selfSigned: boolean('self_signed').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const invoiceTemplates = pgTable('invoice_templates', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
@@ -432,6 +456,15 @@ export const invoices = pgTable(
     approvedBy: uuid('approved_by').references(() => users.id, { onDelete: 'set null' }),
     sentAt: timestamp('sent_at', { withTimezone: true }),
     sentTo: text('sent_to').notNull().default(''),
+    /** Archiv: das beim Freigeben erzeugte PDF (unveränderlich), seine Prüfsumme (SHA-256) und die Verkettung mit der vorherigen Rechnung */
+    pdfSha256: text('pdf_sha256'),
+    pdfChainHash: text('pdf_chain_hash'),
+    pdfArchivedAt: timestamp('pdf_archived_at', { withTimezone: true }),
+    /** Zertifikat (Antragsteller), mit dem das PDF signiert wurde; null = nicht signiert */
+    pdfSignedBy: text('pdf_signed_by'),
+    /** 'invoice' oder 'storno' (Stornorechnung, bezieht sich auf cancelsId) */
+    kind: text('kind').notNull().default('invoice'),
+    cancelsId: uuid('cancels_id'),
     xmlZugferd: text('xml_zugferd'),
     xmlXrechnung: text('xml_xrechnung'),
     discountPct: doublePrecision('discount_pct').notNull().default(0),

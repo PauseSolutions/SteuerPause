@@ -195,3 +195,9 @@ Mit dem Recht „versenden“: „Per E-Mail senden“ öffnet Empfänger, Kopie
 
 ### UC-87 Standard-Rechnung aus Vorlage
 Der Chef legt unter Einstellungen → Rechnungsvorlagen Standard-Rechnungen an (z. B. „BWA“, „Jahresabschluss“) mit Titel, Texten und festen Positionen wie einer Pauschale; alternativ über „Als Vorlage speichern“ in einer vorhandenen Rechnung. Bei „Neue Rechnung“ wählt man leer, eine Vorlage oder „Frühere Rechnung kopieren“. Leistungen verwaltet nur der Chef unter Einstellungen → Leistungen; dort löscht „Alle Leistungen löschen“ den ganzen Katalog (mit Bestätigung).
+
+### UC-88 Stornorechnung
+„Stornieren“ bei einer offenen Rechnung (Recht „freigeben“) erzeugt eine **Stornorechnung**: eigene Nummer aus demselben Nummernkreis, negative Beträge, Hinweis „Storno zu Rechnung … vom …“ und optionaler Grund. Das PDF ist wie jede Rechnung archiviert und signiert, die E-Rechnung (ZUGFeRD und XRechnung) wird als Gutschrift (TypeCode 381) mit Verweis auf die Originalrechnung erzeugt. Die Originalrechnung bleibt unverändert und verweist auf die Stornorechnung. Die Stornorechnung lässt sich wie eine Rechnung per E-Mail versenden.
+
+### UC-89 Dokumente gegen Veränderung schützen und prüfen
+Jede freigegebene Rechnung wird als PDF archiviert (SHA-256-Prüfsumme, Verkettung). Unter Einstellungen → Rechnungen → „Dokumentensicherheit“ legt der Chef ein Signatur-Zertifikat an (eigenes erzeugen oder .p12 hochladen); danach werden neue PDFs digital signiert. In jeder Rechnung zeigt „Dokument prüfen“, ob das Archiv-PDF unverändert ist; „Alle archivierten Dokumente prüfen“ prüft alles, und „PDF-Datei prüfen“ erkennt, ob eine Datei unverändert aus dem Portal stammt.

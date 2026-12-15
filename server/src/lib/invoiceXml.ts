@@ -45,7 +45,10 @@ export function einvoiceProblems(input: EInvoiceInput, profile: EInvoiceProfile)
 }
 
 export function buildEInvoiceXml(input: EInvoiceInput, profile: EInvoiceProfile): string {
-  const { settings, invoice: inv, customerExtra } = input;
+  const { settings, customerExtra } = input;
+  // Stornorechnung = Gutschrift (TypeCode 381) mit positiven Beträgen; die Darstellung im PDF ist negativ
+  const sv = input.invoice;
+  const inv: typeof sv = sv.storno ? { ...sv, items: sv.items.map((i) => ({ ...i, quantity: Math.abs(i.quantity), netCents: Math.abs(i.netCents) })), totals: { ...sv.totals, discountAmountCents: Math.abs(sv.totals.discountAmountCents ?? 0) } } : sv;
   const co = settings.company, bank = settings.bank, cu = inv.customer;
   const small = inv.smallBusiness;
   const t = invoiceTotals(inv.items.map((i) => ({ quantity: i.quantity, unitPriceCents: i.unitPriceCents, discountPct: i.discountPct, taxRate: i.taxRate })), small, { pct: inv.totals.discountPct ?? 0, cents: inv.totals.discountAmountCents ?? 0 });
@@ -85,7 +88,7 @@ ${allowance > 0 ? `<ram:SpecifiedTradeAllowanceCharge><ram:ChargeIndicator><udt:
   return `<?xml version="1.0" encoding="UTF-8"?>
 <rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100" xmlns:ram="urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100" xmlns:udt="urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100" xmlns:qdt="urn:un:unece:uncefact:data:standard:QualifiedDataType:100" xmlns:xs="http://www.w3.org/2001/XMLSchema">
 <rsm:ExchangedDocumentContext>${profile === 'xrechnung' ? '<ram:BusinessProcessSpecifiedDocumentContextParameter><ram:ID>urn:fdc:peppol.eu:2017:poacc:billing:01:1.0</ram:ID></ram:BusinessProcessSpecifiedDocumentContextParameter>' : ''}<ram:GuidelineSpecifiedDocumentContextParameter><ram:ID>${GUIDELINE[profile]}</ram:ID></ram:GuidelineSpecifiedDocumentContextParameter></rsm:ExchangedDocumentContext>
-<rsm:ExchangedDocument><ram:ID>${esc(inv.number)}</ram:ID><ram:TypeCode>380</ram:TypeCode><ram:IssueDateTime>${dt(inv.issueDate)}</ram:IssueDateTime></rsm:ExchangedDocument>
+<rsm:ExchangedDocument><ram:ID>${esc(inv.number)}</ram:ID><ram:TypeCode>${inv.storno ? 381 : 380}</ram:TypeCode><ram:IssueDateTime>${dt(inv.issueDate)}</ram:IssueDateTime></rsm:ExchangedDocument>
 <rsm:SupplyChainTradeTransaction>
 ${lines}
 <ram:ApplicableHeaderTradeAgreement>
@@ -112,7 +115,7 @@ ${taxReg(customerExtra.vatId ?? '', 'VA')}
 ${taxes}
 <ram:BillingSpecifiedPeriod><ram:StartDateTime>${dt(serviceFrom)}</ram:StartDateTime><ram:EndDateTime>${dt(serviceTo)}</ram:EndDateTime></ram:BillingSpecifiedPeriod>
 ${allowances}
-${inv.dueDate ? `<ram:SpecifiedTradePaymentTerms><ram:Description>Zahlbar bis ${inv.dueDate.split('-').reverse().join('.')}</ram:Description><ram:DueDateDateTime>${dt(inv.dueDate)}</ram:DueDateDateTime></ram:SpecifiedTradePaymentTerms>` : ''}
+${inv.dueDate && !inv.storno ? `<ram:SpecifiedTradePaymentTerms><ram:Description>Zahlbar bis ${inv.dueDate.split('-').reverse().join('.')}</ram:Description><ram:DueDateDateTime>${dt(inv.dueDate)}</ram:DueDateDateTime></ram:SpecifiedTradePaymentTerms>` : ''}
 <ram:SpecifiedTradeSettlementHeaderMonetarySummation>
 <ram:LineTotalAmount>${amt(t.subtotalCents)}</ram:LineTotalAmount>
 ${t.discountAmountCents > 0 ? `<ram:AllowanceTotalAmount>${amt(t.discountAmountCents)}</ram:AllowanceTotalAmount>` : ''}
@@ -121,6 +124,7 @@ ${t.discountAmountCents > 0 ? `<ram:AllowanceTotalAmount>${amt(t.discountAmountC
 <ram:GrandTotalAmount>${amt(t.grossCents)}</ram:GrandTotalAmount>
 <ram:DuePayableAmount>${amt(t.grossCents)}</ram:DuePayableAmount>
 </ram:SpecifiedTradeSettlementHeaderMonetarySummation>
+${inv.storno ? `<ram:InvoiceReferencedDocument><ram:IssuerAssignedID>${esc(inv.storno.number)}</ram:IssuerAssignedID><ram:FormattedIssueDateTime><qdt:DateTimeString format="102">${d102(inv.storno.date)}</qdt:DateTimeString></ram:FormattedIssueDateTime></ram:InvoiceReferencedDocument>` : ''}
 </ram:ApplicableHeaderTradeSettlement>
 </rsm:SupplyChainTradeTransaction>
 </rsm:CrossIndustryInvoice>

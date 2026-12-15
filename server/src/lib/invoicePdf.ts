@@ -10,6 +10,8 @@ export interface PdfItem {
 export interface PdfInvoice {
   number: string | null; status: string; title: string; reference: string; intro: string; outro: string;
   issueDate: string; serviceFrom: string | null; serviceTo: string | null; dueDate: string | null; smallBusiness: boolean;
+  /** Stornorechnung: bezieht sich auf diese Rechnung */
+  storno?: { number: string; date: string } | null;
   customer: PdfCustomer; items: PdfItem[];
   totals: { subtotalCents?: number; discountAmountCents?: number; discountPct?: number; netCents: number; taxCents: number; grossCents: number; breakdown: { rate: number; netCents: number; taxCents: number }[] };
 }
@@ -132,6 +134,7 @@ export function renderInvoicePdf(settings: InvoiceSettings, inv: PdfInvoice, des
     ['Rechnungsnummer', inv.number ?? 'Entwurf'], ['Rechnungsdatum', dateDE(inv.issueDate)],
     ...(cu.number ? [['Kundennummer', cu.number] as [string, string]] : []),
     ...(inv.serviceFrom ? [['Leistungszeitraum', inv.serviceTo && inv.serviceTo !== inv.serviceFrom ? `${dateDE(inv.serviceFrom)} – ${dateDE(inv.serviceTo)}` : dateDE(inv.serviceFrom)] as [string, string]] : []),
+    ...(inv.storno ? [['Storno zu Rechnung', `${inv.storno.number} vom ${dateDE(inv.storno.date)}`] as [string, string]] : []),
     ...(inv.reference ? [['Ihr Zeichen', inv.reference] as [string, string]] : []),
     ...(inv.dueDate ? [['Zahlbar bis', dateDE(inv.dueDate)] as [string, string]] : []),
   ];
@@ -199,15 +202,15 @@ export function renderInvoicePdf(settings: InvoiceSettings, inv: PdfInvoice, des
     doc.font(strong ? FB : F).text(value, tx + tw * 0.5, y, { width: tw * 0.5, align: 'right' });
     doc.y = y + (strong ? fs + 6 : fs + 4);
   };
-  if ((inv.totals.discountAmountCents ?? 0) > 0) {
+  if ((inv.totals.discountAmountCents ?? 0) !== 0) {
     row('Zwischensumme', eur(inv.totals.subtotalCents ?? inv.totals.netCents + inv.totals.discountAmountCents!));
-    row(inv.totals.discountPct ? `Gesamtrabatt ${num(inv.totals.discountPct)} %` : 'Gesamtrabatt', `-${eur(inv.totals.discountAmountCents!)}`);
+    row(inv.totals.discountPct ? `Gesamtrabatt ${num(inv.totals.discountPct)} %` : 'Gesamtrabatt', eur(-inv.totals.discountAmountCents!));
   }
-  row(inv.smallBusiness ? 'Rechnungsbetrag' : 'Nettobetrag', eur(inv.totals.netCents), inv.smallBusiness);
+  row(inv.storno ? (inv.smallBusiness ? 'Gutschriftbetrag' : 'Nettobetrag') : inv.smallBusiness ? 'Rechnungsbetrag' : 'Nettobetrag', eur(inv.totals.netCents), inv.smallBusiness);
   if (!inv.smallBusiness) {
     for (const t of inv.totals.breakdown) row(`zzgl. ${num(t.rate)} % USt. auf ${eur(t.netCents)}`, eur(t.taxCents));
     doc.moveTo(tx, doc.y).lineTo(R, doc.y).lineWidth(1).strokeColor(accent).stroke(); doc.y += 4;
-    row('Rechnungsbetrag', eur(inv.totals.grossCents), true);
+    row(inv.storno ? 'Gutschriftbetrag' : 'Rechnungsbetrag', eur(inv.totals.grossCents), true);
   }
   doc.moveDown(0.8);
   if (inv.smallBusiness) doc.font(F).fontSize(fs - 1).fillColor(gray).text('Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.', L, doc.y, { width: W });
