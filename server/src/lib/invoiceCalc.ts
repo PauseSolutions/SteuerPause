@@ -1,5 +1,5 @@
 export interface CalcItem { quantity: number; unitPriceCents: number; discountPct: number; taxRate: number }
-export interface TaxLine { rate: number; netCents: number; taxCents: number }
+export interface TaxLine { rate: number; netCents: number; taxCents: number; /** auf diesen Steuersatz entfallender Anteil des Gesamtrabatts */ discountCents?: number }
 
 /** Nettobetrag einer Position in Cent (Menge × Einzelpreis, abzüglich Rabatt, kaufmännisch gerundet) */
 export const itemNetCents = (i: Pick<CalcItem, 'quantity' | 'unitPriceCents' | 'discountPct'>) =>
@@ -26,7 +26,7 @@ export function invoiceTotals(items: CalcItem[], smallBusiness: boolean, discoun
     const share = k === rates.length - 1 ? left : Math.min(left, Math.round((discountAmountCents * gross) / (subtotalCents || 1)));
     left -= share;
     const netCents = gross - share;
-    return { rate, netCents, taxCents: Math.round((netCents * rate) / 100) };
+    return { rate, netCents, taxCents: Math.round((netCents * rate) / 100), discountCents: share };
   });
   const netCents = breakdown.reduce((s, l) => s + l.netCents, 0);
   const taxCents = breakdown.reduce((s, l) => s + l.taxCents, 0);

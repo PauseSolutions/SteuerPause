@@ -1,5 +1,5 @@
 export interface Customer {
-  id: string; number: string; name: string; contact: string; street: string; zip: string; city: string; country: string; email: string; phone: string; vatId: string; notes: string; archived: boolean;
+  id: string; number: string; name: string; contact: string; street: string; zip: string; city: string; country: string; email: string; phone: string; vatId: string; leitwegId?: string; notes: string; archived: boolean;
 }
 export type ServiceKind = 'fixed' | 'hourly' | 'stbvv';
 export interface Service {
@@ -20,6 +20,7 @@ export type InvoiceStatus = 'draft' | 'open' | 'paid' | 'cancelled';
 export interface InvoiceDto {
   id: string; number: string | null; status: InvoiceStatus; customerId: string | null; customer: { name?: string; number?: string };
   issueDate: string; serviceFrom: string | null; serviceTo: string | null; dueDate: string | null; title: string; reference: string; intro: string; outro: string; smallBusiness: boolean;
+  xmlAvailable?: boolean; xrechnungAvailable?: boolean;
   discountPct?: number; discountCents?: number; discountAmountCents?: number; subtotalCents?: number;
   netCents: number; taxCents: number; grossCents: number; taxBreakdown: { rate: number; netCents: number; taxCents: number }[]; paidAt: string | null; items: ItemDto[]; updatedAt?: string; updatedAtKey?: string;
 }

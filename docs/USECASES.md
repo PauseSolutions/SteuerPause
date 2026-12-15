@@ -183,3 +183,6 @@ Einstellungen → Rechnungen → „Gebührenverordnung (StBVV)“ → „Auf Ä
 
 ### UC-83 Gesamtrabatt auf eine Rechnung
 Im Rechnungsentwurf unter den Positionen „Gesamtrabatt“ eintragen, wahlweise in % oder als Betrag in €. Auf der Rechnung erscheinen Zwischensumme und Gesamtrabatt; der Rabatt wird bei mehreren Steuersätzen anteilig verteilt, die Umsatzsteuer wird auf den rabattierten Betrag berechnet.
+
+### UC-84 E-Rechnung ausstellen
+Voraussetzung: Einstellungen → Rechnungen vollständig (sonst ist „Neue Rechnung“ gesperrt und nennt die fehlenden Angaben). Beim Abschließen entstehen die Rechnungsnummer, das ZUGFeRD-PDF (PDF/A-3 mit eingebetteten Daten) und die XRechnung (XML). Behörden brauchen die Leitweg-ID beim Kunden; für die XRechnung zusätzlich die E-Mail-Adresse des Kunden.

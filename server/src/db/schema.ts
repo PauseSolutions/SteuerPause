@@ -349,6 +349,8 @@ export const invoiceCustomers = pgTable('invoice_customers', {
   email: text('email').notNull().default(''),
   phone: text('phone').notNull().default(''),
   vatId: text('vat_id').notNull().default(''),
+  /** Leitweg-ID bei Rechnungen an öffentliche Auftraggeber (XRechnung) */
+  leitwegId: text('leitweg_id').notNull().default(''),
   notes: text('notes').notNull().default(''),
   archived: boolean('archived').notNull().default(false),
   createdAt: createdAt(),
@@ -405,6 +407,9 @@ export const invoices = pgTable(
     intro: text('intro').notNull().default(''),
     outro: text('outro').notNull().default(''),
     smallBusiness: boolean('small_business').notNull().default(false),
+    /** beim Abschließen erzeugte E-Rechnungs-Dateien (CII): ZUGFeRD/Factur-X (im PDF eingebettet) und XRechnung */
+    xmlZugferd: text('xml_zugferd'),
+    xmlXrechnung: text('xml_xrechnung'),
     discountPct: doublePrecision('discount_pct').notNull().default(0),
     discountCents: integer('discount_cents').notNull().default(0),
     discountAmountCents: integer('discount_amount_cents').notNull().default(0),

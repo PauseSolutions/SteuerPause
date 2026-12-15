@@ -8,7 +8,8 @@ import { requirePermission, requireRole } from '../lib/auth.js';
 import { HttpError } from '../lib/http.js';
 import { invoiceTotals, itemNetCents } from '../lib/invoiceCalc.js';
 import { renderInvoicePdf, type PdfInvoice } from '../lib/invoicePdf.js';
-import { counterKey, designSchema, formatNumber, getInvoiceSettings, saveInvoiceSettings, settingsSchema, type InvoiceSettings } from '../lib/invoiceSettings.js';
+import { buildEInvoiceXml, einvoiceProblems } from '../lib/invoiceXml.js';
+import { counterKey, designSchema, formatNumber, getInvoiceSettings, missingCustomer, missingSettings, saveInvoiceSettings, settingsSchema, type InvoiceSettings } from '../lib/invoiceSettings.js';
 import { compare, expectKey, fetchLaw, getActive, resetActive, saveActive } from '../lib/stbvvUpdate.js';
 import { feeCents, fullFeeCents, STBVV_TABLE_NAMES, type StbvvTable } from '../lib/stbvv.js';
 import { config } from '../config.js';
@@ -22,7 +23,7 @@ const addDays = (iso: string, n: number) => { const d = new Date(`${iso}T00:00:0
 
 const customerBody = z.object({
   number: txt(40), name: z.string().trim().min(1, 'Bitte einen Namen angeben').max(200), contact: txt(200), street: txt(200), zip: txt(20), city: txt(100),
-  country: txt(80).default('Deutschland'), email: txt(200), phone: txt(60), vatId: txt(30), notes: txt(2000),
+  country: txt(80).default('Deutschland'), email: txt(200), phone: txt(60), vatId: txt(30), leitwegId: txt(50), notes: txt(2000),
 });
 const serviceBody = z.object({
   name: z.string().trim().min(1, 'Bitte eine Bezeichnung angeben').max(200), description: txt(2000), area: txt(100), kind: z.enum(['fixed', 'hourly', 'stbvv']).default('fixed'),
@@ -47,7 +48,7 @@ const invoiceBody = z.object({
 export function invoicingRoutes(db: Db) {
   const today = () => localDate(new Date(), config.timezone);
 
-  const customerSnap = (c: typeof invoiceCustomers.$inferSelect) => ({ number: c.number, name: c.name, contact: c.contact, street: c.street, zip: c.zip, city: c.city, country: c.country, email: c.email, vatId: c.vatId });
+  const customerSnap = (c: typeof invoiceCustomers.$inferSelect) => ({ number: c.number, name: c.name, contact: c.contact, street: c.street, zip: c.zip, city: c.city, country: c.country, email: c.email, vatId: c.vatId, leitwegId: c.leitwegId });
 
   /** Positionen vorbereiten: StBVV-Gebühren werden serverseitig berechnet, Beträge gerundet, Summen gebildet */
   function prepareItems(items: z.infer<typeof itemBody>[], smallBusiness: boolean, tables: Awaited<ReturnType<typeof getActive>>['tables'], discount?: { pct: number; cents: number }) {
@@ -70,7 +71,7 @@ export function invoicingRoutes(db: Db) {
   const view = (inv: typeof invoices.$inferSelect, items: (typeof invoiceItems.$inferSelect)[]) => ({
     id: inv.id, number: inv.number, status: inv.status, customerId: inv.customerId, customer: inv.customer, issueDate: inv.issueDate, serviceFrom: inv.serviceFrom, serviceTo: inv.serviceTo,
     dueDate: inv.dueDate, title: inv.title, reference: inv.reference, intro: inv.intro, outro: inv.outro, smallBusiness: inv.smallBusiness,
-    discountPct: inv.discountPct, discountCents: inv.discountCents, discountAmountCents: inv.discountAmountCents, subtotalCents: inv.netCents + inv.discountAmountCents, netCents: inv.netCents, taxCents: inv.taxCents, grossCents: inv.grossCents, taxBreakdown: inv.taxBreakdown, paidAt: inv.paidAt, createdAt: inv.createdAt, updatedAt: inv.updatedAt,
+    xmlAvailable: !!inv.xmlZugferd, xrechnungAvailable: !!inv.xmlXrechnung, discountPct: inv.discountPct, discountCents: inv.discountCents, discountAmountCents: inv.discountAmountCents, subtotalCents: inv.netCents + inv.discountAmountCents, netCents: inv.netCents, taxCents: inv.taxCents, grossCents: inv.grossCents, taxBreakdown: inv.taxBreakdown, paidAt: inv.paidAt, createdAt: inv.createdAt, updatedAt: inv.updatedAt,
     items: items.map((i) => ({ id: i.id, serviceId: i.serviceId, title: i.title, description: i.description, quantity: i.quantity, unit: i.unit, unitPriceCents: i.unitPriceCents, discountPct: i.discountPct, taxRate: i.taxRate, netCents: i.netCents, stbvv: i.stbvv })),
   });
 
@@ -84,7 +85,13 @@ export function invoicingRoutes(db: Db) {
       items: items.map((i) => ({ title: i.title, description: i.description, quantity: i.quantity, unit: i.unit, unitPriceCents: i.unitPriceCents, discountPct: i.discountPct, taxRate: i.taxRate, netCents: i.netCents, stbvv: i.stbvv as PdfInvoice['items'][number]['stbvv'] })),
       totals: { subtotalCents: inv.netCents + inv.discountAmountCents, discountAmountCents: inv.discountAmountCents, discountPct: inv.discountPct, netCents: inv.netCents, taxCents: inv.taxCents, grossCents: inv.grossCents, breakdown: inv.taxBreakdown as PdfInvoice['totals']['breakdown'] },
     };
-    return renderInvoicePdf(s, doc);
+    return renderInvoicePdf(s, doc, undefined, inv.status !== 'draft' ? inv.xmlZugferd ?? undefined : undefined);
+  }
+
+  /** Neue Rechnungen nur, wenn alle Pflichtangaben in den Einstellungen stehen */
+  async function requireReadySettings() {
+    const miss = missingSettings(await getInvoiceSettings(db));
+    if (miss.length) throw new HttpError(400, `Bitte zuerst unter Einstellungen → Rechnungen ergänzen: ${miss.join(', ')}.`, 'validation');
   }
 
   return async (app: FastifyInstance) => {
@@ -94,6 +101,7 @@ export function invoicingRoutes(db: Db) {
 
     /* ------------------------------------------------ Einstellungen und Design */
     app.get('/invoicing/settings', async () => getInvoiceSettings(db));
+    app.get('/invoicing/readiness', async () => { const missing = missingSettings(await getInvoiceSettings(db)); return { ready: missing.length === 0, missing }; });
     app.put('/invoicing/settings', chefOnly, async (req) => {
       const cur = await getInvoiceSettings(db);
       const body = settingsSchema.parse(req.body);
@@ -236,6 +244,7 @@ export function invoicingRoutes(db: Db) {
 
     /** Entwurf anlegen (ohne Angaben: mit den Standardwerten aus den Einstellungen) */
     app.post('/invoicing/invoices', async (req, reply) => {
+      await requireReadySettings();
       const settings = await getInvoiceSettings(db);
       const raw = (req.body ?? {}) as Record<string, unknown>;
       const issue = typeof raw.issueDate === 'string' ? raw.issueDate : today();
@@ -290,7 +299,13 @@ export function invoicingRoutes(db: Db) {
         if (!items.length) throw new HttpError(400, 'Bitte mindestens eine Position anlegen.', 'validation');
         const [row] = await tx.select().from(invoiceSettings).where(eq(invoiceSettings.id, 1)).for('update');
         const settings = settingsSchema.parse(row?.data ?? {});
-        if (!settings.company.name.trim()) throw new HttpError(400, 'Bitte zuerst unter Einstellungen → Rechnungen die Firmendaten eintragen.', 'validation');
+        const miss = missingSettings(settings);
+        if (miss.length) throw new HttpError(400, `Bitte zuerst unter Einstellungen → Rechnungen ergänzen: ${miss.join(', ')}.`, 'validation');
+        // Kundendaten aktuell übernehmen (der Kunde kann seit dem Speichern ergänzt worden sein)
+        const [cust] = cur.customerId ? await tx.select().from(invoiceCustomers).where(eq(invoiceCustomers.id, cur.customerId)) : [];
+        const customerNow = cust ? customerSnap(cust) : (cur.customer as ReturnType<typeof customerSnap>);
+        const missC = missingCustomer(customerNow);
+        if (missC.length) throw new HttpError(400, `Beim Kunden fehlen Angaben: ${missC.join(', ')}. Bitte beim Kunden ergänzen und die Rechnung neu speichern.`, 'validation');
         if (cur.smallBusiness !== settings.defaults.smallBusiness) {
           const t = invoiceTotals(items, settings.defaults.smallBusiness, { pct: cur.discountPct, cents: cur.discountCents });
           await tx.update(invoices).set({ smallBusiness: settings.defaults.smallBusiness, discountAmountCents: t.discountAmountCents, netCents: t.netCents, taxCents: t.taxCents, grossCents: t.grossCents, taxBreakdown: t.breakdown }).where(eq(invoices.id, id));
@@ -300,7 +315,20 @@ export function invoicingRoutes(db: Db) {
         settings.numbering.counters[key] = counter;
         const number = formatNumber(settings.numbering.pattern, counter, cur.issueDate);
         await tx.insert(invoiceSettings).values({ id: 1, data: settings }).onConflictDoUpdate({ target: invoiceSettings.id, set: { data: settings, updatedAt: new Date() } });
-        await tx.update(invoices).set({ number, status: 'open', seller: { company: settings.company, bank: settings.bank }, dueDate: cur.dueDate ?? addDays(cur.issueDate, settings.defaults.paymentDays), updatedAt: new Date() }).where(eq(invoices.id, id));
+        const [fresh] = await tx.select().from(invoices).where(eq(invoices.id, id));
+        const seller = { company: settings.company, bank: settings.bank };
+        const doc: PdfInvoice & { number: string } = {
+          number, status: 'open', title: fresh!.title, reference: fresh!.reference, intro: fresh!.intro, outro: fresh!.outro, issueDate: fresh!.issueDate, serviceFrom: fresh!.serviceFrom, serviceTo: fresh!.serviceTo,
+          dueDate: fresh!.dueDate ?? addDays(fresh!.issueDate, settings.defaults.paymentDays), smallBusiness: fresh!.smallBusiness, customer: customerNow as PdfInvoice['customer'],
+          items: items.map((i) => ({ title: i.title, description: i.description, quantity: i.quantity, unit: i.unit, unitPriceCents: i.unitPriceCents, discountPct: i.discountPct, taxRate: i.taxRate, netCents: i.netCents, stbvv: i.stbvv as PdfInvoice['items'][number]['stbvv'] })),
+          totals: { subtotalCents: fresh!.netCents + fresh!.discountAmountCents, discountAmountCents: fresh!.discountAmountCents, discountPct: fresh!.discountPct, netCents: fresh!.netCents, taxCents: fresh!.taxCents, grossCents: fresh!.grossCents, breakdown: fresh!.taxBreakdown as PdfInvoice['totals']['breakdown'] },
+        };
+        const input = { settings: seller, invoice: doc, customerExtra: { email: customerNow.email, leitwegId: customerNow.leitwegId, vatId: customerNow.vatId } };
+        const probs = einvoiceProblems(input, 'zugferd');
+        if (probs.length) throw new HttpError(400, `Für die E-Rechnung fehlen Angaben: ${probs.join(', ')}.`, 'validation');
+        const xmlZugferd = buildEInvoiceXml(input, 'zugferd');
+        const xmlXrechnung = einvoiceProblems(input, 'xrechnung').length ? null : buildEInvoiceXml(input, 'xrechnung');
+        await tx.update(invoices).set({ number, status: 'open', customer: customerNow, seller, dueDate: doc.dueDate, xmlZugferd, xmlXrechnung, updatedAt: new Date() }).where(eq(invoices.id, id));
       });
       const { inv, items } = await loadInvoice(id);
       return view(inv, items);
@@ -323,6 +351,7 @@ export function invoicingRoutes(db: Db) {
       return view(r.inv, r.items);
     });
     app.post('/invoicing/invoices/:id/duplicate', async (req, reply) => {
+      await requireReadySettings();
       const { id } = z.object({ id: uuid }).parse(req.params);
       const { inv, items } = await loadInvoice(id);
       const settings = await getInvoiceSettings(db);
@@ -341,6 +370,13 @@ export function invoicingRoutes(db: Db) {
       const pdf = await pdfFor(inv, items);
       const name = (inv.number ?? 'Entwurf').replace(/[^\w.-]+/g, '_');
       return reply.header('content-type', 'application/pdf').header('content-disposition', `inline; filename="Rechnung_${name}.pdf"`).send(pdf);
+    });
+    app.get('/invoicing/invoices/:id/xrechnung', async (req, reply) => {
+      const { id } = z.object({ id: uuid }).parse(req.params);
+      const { inv } = await loadInvoice(id);
+      if (!inv.xmlXrechnung) throw new HttpError(409, inv.status === 'draft' ? 'Die XRechnung entsteht erst beim Abschließen der Rechnung.' : 'Für diese Rechnung gibt es keine XRechnung (beim Abschließen fehlte z. B. die E-Mail-Adresse des Kunden).', 'conflict');
+      const name = (inv.number ?? 'Rechnung').replace(/[^\w.-]+/g, '_');
+      return reply.header('content-type', 'application/xml; charset=utf-8').header('content-disposition', `attachment; filename="XRechnung_${name}.xml"`).send(inv.xmlXrechnung);
     });
     void inArray; void ne;
   };

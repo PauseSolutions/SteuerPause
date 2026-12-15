@@ -35,9 +35,9 @@ export const designSchema = z.object({
 export const settingsSchema = z.object({
   company: z.object({
     name: str(), legalForm: str(60), street: str(), zip: str(20), city: str(), country: str(60).default('Deutschland'),
-    email: str(), phone: str(60), website: str(),
+    email: str(), phone: str(60), website: str(), contactName: str(120),
     vatId: str(30), taxNumber: str(40), managingDirector: str(), register: str(), chamber: str(),
-  }).default({ name: '', legalForm: '', street: '', zip: '', city: '', country: 'Deutschland', email: '', phone: '', website: '', vatId: '', taxNumber: '', managingDirector: '', register: '', chamber: '' }),
+  }).default({ name: '', legalForm: '', street: '', zip: '', city: '', country: 'Deutschland', email: '', phone: '', website: '', contactName: '', vatId: '', taxNumber: '', managingDirector: '', register: '', chamber: '' }),
   bank: z.object({ holder: str(), iban: str(40), bic: str(20), bankName: str() }).default({ holder: '', iban: '', bic: '', bankName: '' }),
   numbering: z.object({
     /** Platzhalter: {JJJJ} Jahr, {JJ} Jahr zweistellig, {MM} Monat, {NNNN} laufende Nummer (Anzahl N = Stellen) */
@@ -79,3 +79,51 @@ export function formatNumber(pattern: string, counter: number, date: string): st
 }
 /** Schlüssel des Zählers: Jahr, wenn das Muster ein Jahr enthält, sonst „all“ */
 export const counterKey = (pattern: string, date: string) => (/\{JJJJ\}|\{JJ\}/.test(pattern) ? date.slice(0, 4) : 'all');
+
+/** IBAN-Prüfsumme (ISO 13616, Modulo 97) */
+export function validIban(raw: string): boolean {
+  const s = raw.replace(/\s+/g, '').toUpperCase();
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(s)) return false;
+  const n = (s.slice(4) + s.slice(0, 4)).replace(/[A-Z]/g, (c) => String(c.charCodeAt(0) - 55));
+  let r = 0;
+  for (const ch of n) r = (r * 10 + Number(ch)) % 97;
+  return r === 1;
+}
+
+const COUNTRY_CODES: Record<string, string> = {
+  deutschland: 'DE', germany: 'DE', österreich: 'AT', austria: 'AT', schweiz: 'CH', switzerland: 'CH', frankreich: 'FR', italien: 'IT', spanien: 'ES', niederlande: 'NL',
+  belgien: 'BE', luxemburg: 'LU', polen: 'PL', tschechien: 'CZ', dänemark: 'DK', schweden: 'SE', 'vereinigtes königreich': 'GB', großbritannien: 'GB', usa: 'US', portugal: 'PT', irland: 'IE', ungarn: 'HU', liechtenstein: 'LI',
+};
+/** Ländername oder -kürzel → ISO-3166-Alpha-2 (leer, wenn unbekannt) */
+export const countryCode = (name: string): string => {
+  const t = name.trim();
+  if (/^[A-Za-z]{2}$/.test(t)) return t.toUpperCase();
+  return COUNTRY_CODES[t.toLowerCase()] ?? '';
+};
+
+/** Angaben, die für eine (E-)Rechnung in den Einstellungen vorhanden sein müssen – gibt die fehlenden zurück */
+export function missingSettings(s: InvoiceSettings): string[] {
+  const c = s.company, out: string[] = [];
+  if (!c.name.trim()) out.push('Firmenname');
+  if (!c.street.trim()) out.push('Straße und Hausnummer');
+  if (!c.zip.trim()) out.push('PLZ');
+  if (!c.city.trim()) out.push('Ort');
+  if (!countryCode(c.country)) out.push('Land (z. B. Deutschland)');
+  if (!c.vatId.trim() && !c.taxNumber.trim()) out.push('USt-IdNr. oder Steuernummer');
+  if (!c.contactName.trim()) out.push('Ansprechperson');
+  if (!c.email.trim()) out.push('E-Mail');
+  if (!c.phone.trim()) out.push('Telefon');
+  if (!validIban(s.bank.iban)) out.push(s.bank.iban.trim() ? 'IBAN (ungültig)' : 'IBAN');
+  return out;
+}
+
+/** Angaben, die der Kunde für eine Rechnung braucht */
+export function missingCustomer(c: { name?: string; street?: string; zip?: string; city?: string; country?: string }): string[] {
+  const out: string[] = [];
+  if (!c.name?.trim()) out.push('Name');
+  if (!c.street?.trim()) out.push('Straße');
+  if (!c.zip?.trim()) out.push('PLZ');
+  if (!c.city?.trim()) out.push('Ort');
+  if (!countryCode(c.country ?? 'Deutschland')) out.push('Land');
+  return out;
+}

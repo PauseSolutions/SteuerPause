@@ -35,6 +35,7 @@ WORKDIR /app
 COPY --from=deps /app/node_modules node_modules
 COPY --from=build /app/server/dist server/dist
 COPY --from=build /app/server/drizzle server/drizzle
+COPY --from=build /app/server/assets server/assets
 COPY --from=build /app/web/dist web/dist
 COPY server/package.json server/
 COPY package.json .

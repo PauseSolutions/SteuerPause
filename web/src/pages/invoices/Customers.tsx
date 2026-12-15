@@ -6,7 +6,7 @@ import { Card, ConfirmDialog, ErrorMsg, Field, useToast } from '../../ui';
 import { useUrlParam } from '../../urlState';
 import type { Customer } from './shared';
 
-const EMPTY = { number: '', name: '', contact: '', street: '', zip: '', city: '', country: 'Deutschland', email: '', phone: '', vatId: '', notes: '' };
+const EMPTY = { number: '', name: '', contact: '', street: '', zip: '', city: '', country: 'Deutschland', email: '', phone: '', vatId: '', leitwegId: '', notes: '' };
 
 /** Dialog zum Anlegen/Bearbeiten eines Kunden (auch aus dem Rechnungseditor) */
 export function CustomerDialog({ customer, onClose, onSaved }: { customer?: Customer; onClose: () => void; onSaved: (c: Customer) => void }) {
@@ -18,8 +18,8 @@ export function CustomerDialog({ customer, onClose, onSaved }: { customer?: Cust
   const set = (k: keyof typeof EMPTY) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF((s) => ({ ...s, [k]: e.target.value }));
   const save = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setError(null);
-    const { number, name, contact, street, zip, city, country, email, phone, vatId, notes } = f;
-    try { onSaved(await api<Customer>(customer ? `/invoicing/customers/${customer.id}` : '/invoicing/customers', { method: customer ? 'PATCH' : 'POST', body: { number, name, contact, street, zip, city, country, email, phone, vatId, notes } })); } catch (er) { setError(er); } finally { setBusy(false); }
+    const { number, name, contact, street, zip, city, country, email, phone, vatId, leitwegId, notes } = f;
+    try { onSaved(await api<Customer>(customer ? `/invoicing/customers/${customer.id}` : '/invoicing/customers', { method: customer ? 'PATCH' : 'POST', body: { number, name, contact, street, zip, city, country, email, phone, vatId, leitwegId, notes } })); } catch (er) { setError(er); } finally { setBusy(false); }
   };
   return (
     <dialog ref={ref} className="modal card-modal" aria-label={customer ? 'Kunde bearbeiten' : 'Neuer Kunde'} onClose={onClose} onClick={(e) => e.target === ref.current && ref.current?.close()}>
@@ -33,6 +33,7 @@ export function CustomerDialog({ customer, onClose, onSaved }: { customer?: Cust
         <Field label="Ort"><input value={f.city} onChange={set('city')} maxLength={100} /></Field>
         <Field label="Land"><input value={f.country} onChange={set('country')} maxLength={80} /></Field>
         <Field label="USt-IdNr."><input value={f.vatId} onChange={set('vatId')} maxLength={30} /></Field>
+        <Field label="Leitweg-ID (nur Behörden)"><input value={f.leitwegId} onChange={set('leitwegId')} maxLength={50} placeholder="z. B. 991-12345-67" /></Field>
         <Field label="E-Mail"><input type="email" value={f.email} onChange={set('email')} maxLength={200} /></Field>
         <Field label="Telefon"><input value={f.phone} onChange={set('phone')} maxLength={60} /></Field>
         <label className="field" style={{ gridColumn: '1 / -1' }}><span>Notizen</span><textarea rows={3} value={f.notes} onChange={set('notes')} maxLength={2000} /></label>

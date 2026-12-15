@@ -73,6 +73,7 @@ export function InvoiceEditor({ me: _me }: { me: Me }) {
   const inv = useQuery({ queryKey: ['invoice', id], queryFn: () => api<InvoiceDto>(`/invoicing/invoices/${id}`) });
   const customers = useQuery({ queryKey: ['customers', ''], queryFn: () => api<Customer[]>('/invoicing/customers') });
   const services = useQuery({ queryKey: ['services'], queryFn: () => api<Service[]>('/invoicing/services') });
+  const ready = useQuery({ queryKey: ['inv-ready'], queryFn: () => api<{ ready: boolean; missing: string[] }>('/invoicing/readiness') });
   const settings = useQuery({ queryKey: ['inv-settings'], queryFn: () => api<Settings>('/invoicing/settings') });
   const tables = useTables();
 
@@ -97,6 +98,8 @@ export function InvoiceEditor({ me: _me }: { me: Me }) {
   }, [inv.data, services.data]);
 
   const draft = inv.data?.status === 'draft';
+  const selCust = customers.data?.find((c) => c.id === f?.customerId);
+  const custMissing = selCust ? [!selCust.street.trim() && 'Straße', !selCust.zip.trim() && 'PLZ', !selCust.city.trim() && 'Ort', !selCust.country.trim() && 'Land'].filter(Boolean) as string[] : [];
   /** Kleinunternehmer gilt für die ganze Firma (Einstellungen), nicht je Rechnung; abgeschlossene Rechnungen behalten ihren Stand */
   const small = draft ? !!settings.data?.defaults.smallBusiness : !!inv.data?.smallBusiness;
   const dtoItems = useMemo(() => items.map((i) => fromEdit(i, tables.data)), [items, tables.data]);
@@ -153,7 +156,8 @@ export function InvoiceEditor({ me: _me }: { me: Me }) {
       <div className="abs-toolbar">
         <div className="abs-title"><h2>{d.number ? `Rechnung ${d.number}` : 'Rechnungsentwurf'} <span className={`badge inv-${stKey}`}>{statusLabel[stKey]}</span></h2><span className="muted small">{d.customer.name ? `für ${d.customer.name} · ` : ''}{eur(draft ? tot.grossCents : d.grossCents)} brutto{d.paidAt ? ` · bezahlt am ${dateDE(d.paidAt)}` : ''}</span></div>
         <div className="row" style={{ flexWrap: 'wrap' }}>
-          <button type="button" className="btn" onClick={() => void pdf()}><FileDown size={16} /> PDF ansehen</button>
+          <button type="button" className="btn" onClick={() => void pdf()}><FileDown size={16} /> {d.xmlAvailable ? 'PDF (ZUGFeRD)' : 'PDF ansehen'}</button>
+          {d.xrechnungAvailable && <a className="btn" href={`/api/invoicing/invoices/${id}/xrechnung`} download><FileDown size={16} /> XRechnung (XML)</a>}
           <button type="button" className="btn" onClick={() => void duplicate()}><Copy size={16} /> Kopieren</button>
           {draft && <>
             <button type="button" className="btn" disabled={busy || !dirty} onClick={() => void save()}>Speichern</button>
@@ -165,7 +169,8 @@ export function InvoiceEditor({ me: _me }: { me: Me }) {
         </div>
       </div>
       <ErrorMsg error={error} />
-      {settings.data && !settings.data.company.name && draft && <p className="notice">Die Firmendaten fehlen noch. Trage sie unter <strong>Einstellungen → Rechnungen</strong> ein, bevor du die erste Rechnung abschließt.</p>}
+      {ready.data && !ready.data.ready && draft && <p className="notice" role="alert">Zum Abschließen fehlen in den Einstellungen noch: <strong>{ready.data.missing.join(', ')}</strong>. <Link to="/einstellungen/rechnungen" className="link">Zu den Einstellungen</Link></p>}
+      {draft && custMissing.length > 0 && <p className="notice">Beim Kunden fehlen noch: <strong>{custMissing.join(', ')}</strong> (für die E-Rechnung nötig).</p>}
 
       {!draft ? (
         <div className="inv-final">

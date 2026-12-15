@@ -190,6 +190,13 @@
       "when": 1797335307323,
       "tag": "0026_invoice_total_discount",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797335861021,
+      "tag": "0027_einvoice",
+      "breakpoints": true
     }
   ]
 }

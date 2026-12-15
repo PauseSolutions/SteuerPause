@@ -1438,9 +1438,14 @@ describe('Rechte und Aufgaben-Boards', () => {
     expect((await app.inject({ url: '/api/invoicing/invoices', headers: ma })).statusCode).toBe(200);
     expect((await app.inject({ method: 'PUT', url: '/api/invoicing/settings', headers: ma, payload: {} })).statusCode).toBe(403); // Einstellungen nur Chef
     // Einstellungen, Kunde, Standardkatalog
-    const st = await app.inject({ method: 'PUT', url: '/api/invoicing/settings', headers: chef, payload: { company: { name: 'Steuer-Pause GmbH', street: 'Weg 1', zip: '10115', city: 'Berlin', vatId: 'DE123456789' }, bank: { iban: 'DE02120300000000202051', bic: 'BYLADEM1001' } } });
+    // ohne vollständige Einstellungen keine neue Rechnung
+    expect((await app.inject({ url: '/api/invoicing/readiness', headers: ma })).json()).toMatchObject({ ready: false });
+    const early = await app.inject({ method: 'POST', url: '/api/invoicing/invoices', headers: ma, payload: {} });
+    expect(early.statusCode).toBe(400); expect(early.json().error).toContain('Einstellungen');
+    const st = await app.inject({ method: 'PUT', url: '/api/invoicing/settings', headers: chef, payload: { company: { name: 'Steuer-Pause GmbH', street: 'Weg 1', zip: '10115', city: 'Berlin', vatId: 'DE123456789', contactName: 'Anna Beispiel', email: 'rechnung@steuer-pause.de', phone: '030 123456' }, bank: { iban: 'DE02120300000000202051', bic: 'BYLADEM1001' } } });
     expect(st.statusCode).toBe(200);
-    const cust = (await app.inject({ method: 'POST', url: '/api/invoicing/customers', headers: ma, payload: { name: 'Müller GmbH', street: 'Hauptstr. 5', zip: '50667', city: 'Köln' } })).json();
+    expect((await app.inject({ url: '/api/invoicing/readiness', headers: ma })).json()).toEqual({ ready: true, missing: [] });
+    const cust = (await app.inject({ method: 'POST', url: '/api/invoicing/customers', headers: ma, payload: { name: 'Müller GmbH', street: 'Hauptstr. 5', zip: '50667', city: 'Köln', email: 'einkauf@mueller.example' } })).json();
     expect(cust.number).toMatch(/^K-/);
     const std = (await app.inject({ url: '/api/invoicing/standard-services', headers: chef })).json();
     expect(std.length).toBeGreaterThan(60);
@@ -1698,4 +1703,38 @@ describe('Rechte und Aufgaben-Boards', () => {
     expect(invoiceTotals(items, false, { pct: 0, cents: 1000 }).discountAmountCents).toBe(1000);
     expect(invoiceTotals(items, true).netCents).toBe(64120);
   });
+  it.skipIf(!process.env.MUSTANG_JAR)('E-Rechnung: ZUGFeRD-PDF (PDF/A-3) und XRechnung bestehen den Mustang-Validator', async () => {
+    const { execFileSync } = await import('node:child_process');
+    const { mkdtempSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { renderInvoicePdf } = await import('../src/lib/invoicePdf.js');
+    const { buildEInvoiceXml } = await import('../src/lib/invoiceXml.js');
+    const { invoiceTotals, itemNetCents } = await import('../src/lib/invoiceCalc.js');
+    const { settingsSchema } = await import('../src/lib/invoiceSettings.js');
+    const settings = settingsSchema.parse({ company: { name: 'Steuer-Pause', legalForm: 'GmbH', street: 'Weg 1', zip: '10115', city: 'Berlin', vatId: 'DE123456789', contactName: 'Anna Beispiel', email: 'rechnung@steuer-pause.example', phone: '030 123456' }, bank: { iban: 'DE02120300000000202051', bic: 'BYLADEM1001' } });
+    const raw = [
+      { title: 'Einkommensteuererklärung', description: 'inkl. Anlagen', quantity: 1, unit: 'Stk.', unitPriceCents: 39120, discountPct: 0, taxRate: 19, stbvv: { table: 'A', value: 50000, tenth: 3, paragraph: '§ 24 StBVV' } },
+      { title: 'Beratung', description: '', quantity: 2.5, unit: 'Std.', unitPriceCents: 15000, discountPct: 10, taxRate: 19, stbvv: null },
+      { title: 'Fachbuch', description: '', quantity: 1, unit: 'Stk.', unitPriceCents: 3333, discountPct: 0, taxRate: 7, stbvv: null },
+    ];
+    for (const small of [false, true]) {
+      const items = raw.map((i) => ({ ...i, netCents: itemNetCents(i) }));
+      const t = invoiceTotals(items, small, { pct: 5, cents: 0 });
+      const inv = { number: 'RE-2026-0001', status: 'open', title: 'Rechnung', reference: '', intro: 'Hallo', outro: 'Danke', issueDate: '2026-12-15', serviceFrom: '2026-11-01', serviceTo: '2026-11-30', dueDate: '2026-12-29', smallBusiness: small,
+        customer: { number: 'K-1001', name: 'Müller GmbH', street: 'Hauptstr. 5', zip: '50667', city: 'Köln', country: 'Deutschland' }, items,
+        totals: { subtotalCents: t.subtotalCents, discountAmountCents: t.discountAmountCents, discountPct: 5, netCents: t.netCents, taxCents: t.taxCents, grossCents: t.grossCents, breakdown: t.breakdown } };
+      const input = { settings, invoice: inv as never, customerExtra: { email: 'einkauf@mueller.example' } };
+      const zf = buildEInvoiceXml(input, 'zugferd');
+      const xr = buildEInvoiceXml(input, 'xrechnung');
+      const dir = mkdtempSync(join(tmpdir(), 'einv-'));
+      writeFileSync(join(dir, 'a.pdf'), await renderInvoicePdf(settings, inv as never, undefined, zf));
+      writeFileSync(join(dir, 'x.xml'), xr);
+      for (const f of ['a.pdf', 'x.xml']) {
+        const out = execFileSync('java', ['-jar', process.env.MUSTANG_JAR!, '--action', 'validate', '--source', join(dir, f), '--disable-file-logging'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+        expect(out, `${f} (Kleinunternehmer: ${small})`).toContain('<summary status="valid"/>');
+        expect(out).not.toContain('status="invalid"');
+      }
+    }
+  }, 120_000);
 });

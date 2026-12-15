@@ -2632,6 +2632,7 @@ Alle Endpunkte unter `/api/invoicing/…` erfordern das Recht **Rechnungen** (Ei
 
 | Methode | Pfad | Zweck |
 |---|---|---|
+| GET | `/invoicing/readiness` | `{ready, missing[]}` – ob die Pflichtangaben für Rechnungen in den Einstellungen vollständig sind (sonst sind `POST /invoicing/invoices` und `/duplicate` mit 400 gesperrt) |
 | GET/PUT | `/invoicing/settings` | Firmendaten, Bank, Nummernmuster, Standardwerte, Design (Zähler bleiben serverseitig) |
 | POST | `/invoicing/preview-pdf` | PDF-Vorschau mit `{design?, settings?}` |
 | GET/POST/PATCH/DELETE | `/invoicing/customers[/:id]` | Kunden (Nummer K-1001 …; Löschen → 409, wenn Rechnungen existieren) |
@@ -2650,6 +2651,11 @@ Alle Endpunkte unter `/api/invoicing/…` erfordern das Recht **Rechnungen** (Ei
 | POST | `/invoicing/invoices/:id/finalize` | abschließen: lückenlose Nummer, Absender-Schnappschuss, unveränderbar |
 | POST | `/invoicing/invoices/:id/paid` | `{paid, paidAt?}` |
 | POST | `/invoicing/invoices/:id/cancel` / `duplicate` | stornieren / als Entwurf kopieren |
-| GET | `/invoicing/invoices/:id/pdf` | Rechnung als PDF |
+| GET | `/invoicing/invoices/:id/pdf` | Rechnung als PDF; abgeschlossene Rechnungen als **ZUGFeRD/Factur-X** (PDF/A-3 mit eingebettetem `factur-x.xml`, EN 16931) |
+| GET | `/invoicing/invoices/:id/xrechnung` | **XRechnung** 3.0 (CII-XML) der abgeschlossenen Rechnung; 409, wenn sie beim Abschließen nicht erzeugt werden konnte (z. B. E-Mail des Kunden fehlt) |
 
 Gebühren nach StBVV werden serverseitig neu berechnet (außer bei `priceOverride`). Tabellen: Anlagen 1–3 StBVV, Fassung BGBl. 2025 I Nr. 105 (Quelle: gesetze-im-internet.de/stbgebv). Nicht enthalten: Tabelle D (Landwirtschaft, § 39).
+
+### E-Rechnung (ZUGFeRD/XRechnung)
+
+Beim Abschließen erzeugt der Server aus den unveränderbaren Rechnungsdaten zwei CII-Dateien nach EN 16931 und speichert sie unveränderlich in der Datenbank (`invoices.xml_zugferd`, `invoices.xml_xrechnung`). Das ZUGFeRD-XML steckt im PDF (PDF/A-3b, eingebettete Liberation-Schriften aus `server/assets/fonts`), die XRechnung gibt es als eigene Datei. Pflichtangaben (Einstellungen → Rechnungen): Firmenname, Anschrift, Land, USt-IdNr. oder Steuernummer, Ansprechperson, E-Mail, Telefon, gültige IBAN; beim Kunden Name, Anschrift und Land. Der Gesamtrabatt wird als Nachlass je Steuersatz abgebildet. Geprüft wird mit dem Mustang-Validator (siehe `docs/tools/validate-einvoice.md`). Die Frist 2025–2028 und die Aufbewahrung (8 Jahre) bleiben Sache des Betriebs.

@@ -10,7 +10,19 @@ test('Rechnungen: Firmendaten, Standard-Leistungen, Kunde, StBVV-Gebühr, Abschl
 
   // Einstellungen: Firmendaten + Design (Vorschau lädt)
   await page.goto('/einstellungen/rechnungen');
+  // Ohne Pflichtangaben keine neue Rechnung
+  await page.goto('/rechnungen');
+  await expect(page.getByRole('button', { name: 'Neue Rechnung' })).toBeDisabled();
+  await expect(page.getByRole('alert')).toContainText('Es fehlen');
+  await page.goto('/einstellungen/rechnungen');
   await page.getByLabel('Firmenname', { exact: true }).fill('Steuer-Pause E2E GmbH');
+  await page.getByLabel('Straße und Hausnummer', { exact: true }).fill('Weg 1');
+  await page.getByLabel('PLZ', { exact: true }).fill('10115');
+  await page.getByLabel('Ort', { exact: true }).fill('Berlin');
+  await page.getByLabel('USt-IdNr.', { exact: true }).fill('DE123456789');
+  await page.getByLabel('Ansprechperson (für die E-Rechnung)').fill('Anna Beispiel');
+  await page.getByLabel('E-Mail', { exact: true }).fill('rechnung@steuer-pause.example');
+  await page.getByLabel('Telefon', { exact: true }).fill('030 123456');
   await page.getByLabel('IBAN', { exact: true }).fill('DE02120300000000202051');
   await expect(page.locator('iframe[title="Rechnungsvorschau"]')).toBeVisible();
   await page.waitForTimeout(500);
@@ -32,6 +44,7 @@ test('Rechnungen: Firmendaten, Standard-Leistungen, Kunde, StBVV-Gebühr, Abschl
   await page.getByRole('button', { name: 'Neuer Kunde' }).click();
   await page.getByLabel('Name / Firma').fill(CUST);
   await page.getByLabel('Straße und Hausnummer').fill('Hauptstraße 5');
+  await page.getByLabel('E-Mail', { exact: true }).fill('einkauf@mueller.example');
   await page.getByLabel('PLZ', { exact: true }).fill('50667');
   await page.getByLabel('Ort', { exact: true }).fill('Köln');
   await page.getByRole('button', { name: 'Speichern' }).click();
@@ -62,6 +75,10 @@ test('Rechnungen: Firmendaten, Standard-Leistungen, Kunde, StBVV-Gebühr, Abschl
   await expect(page.locator('iframe[title="PDF-Vorschau"]')).toBeVisible();
   const pdf = await page.request.get(page.url().replace('/rechnungen/', '/api/invoicing/invoices/') + '/pdf');
   expect(pdf.headers()['content-type']).toBe('application/pdf');
+  expect((await pdf.body()).includes(Buffer.from('factur-x.xml'))).toBe(true); // ZUGFeRD: XML ist im PDF eingebettet
+  const xr = await page.request.get(page.url().replace('/rechnungen/', '/api/invoicing/invoices/') + '/xrechnung');
+  expect(xr.status()).toBe(200);
+  expect(await xr.text()).toContain('xrechnung_3.0');
   await page.getByRole('button', { name: 'Als bezahlt markieren' }).click();
   await expect(page.locator('.badge.inv-paid').first()).toBeVisible();
 

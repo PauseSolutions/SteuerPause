@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import PDFDocument from 'pdfkit';
 import type { InvoiceDesign, InvoiceSettings } from './invoiceSettings.js';
 
@@ -17,7 +18,35 @@ const MM = 2.83465;
 const eur = (cents: number) => `${(cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`.replace(/ /g, ' ');
 const num = (n: number) => n.toLocaleString('de-DE', { maximumFractionDigits: 3 });
 export const dateDE = (iso: string | null) => (iso ? iso.split('-').reverse().join('.') : '');
-const bold = (f: string) => (f === 'Helvetica' ? 'Helvetica-Bold' : f === 'Times-Roman' ? 'Times-Bold' : 'Courier-Bold');
+/** Eingebettete Schriften (metrisch kompatibel zu Helvetica/Times/Courier) – Voraussetzung für PDF/A */
+const FONT_FILES: Record<string, [string, string]> = {
+  Helvetica: ['LiberationSans-Regular.ttf', 'LiberationSans-Bold.ttf'],
+  'Times-Roman': ['LiberationSerif-Regular.ttf', 'LiberationSerif-Bold.ttf'],
+  Courier: ['LiberationMono-Regular.ttf', 'LiberationMono-Bold.ttf'],
+};
+const fontPath = (file: string) => fileURLToPath(new URL(`../../assets/fonts/${file}`, import.meta.url));
+
+/** Factur-X/ZUGFeRD-Erweiterung der XMP-Metadaten (PDF/A-3) */
+const FACTURX_XMP = `
+<rdf:Description rdf:about="" xmlns:pdfaExtension="http://www.aiim.org/pdfa/ns/extension/" xmlns:pdfaSchema="http://www.aiim.org/pdfa/ns/schema#" xmlns:pdfaProperty="http://www.aiim.org/pdfa/ns/property#">
+  <pdfaExtension:schemas><rdf:Bag><rdf:li rdf:parseType="Resource">
+    <pdfaSchema:schema>Factur-X PDFA Extension Schema</pdfaSchema:schema>
+    <pdfaSchema:namespaceURI>urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#</pdfaSchema:namespaceURI>
+    <pdfaSchema:prefix>fx</pdfaSchema:prefix>
+    <pdfaSchema:property><rdf:Seq>
+      <rdf:li rdf:parseType="Resource"><pdfaProperty:name>DocumentFileName</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>name of the embedded XML invoice file</pdfaProperty:description></rdf:li>
+      <rdf:li rdf:parseType="Resource"><pdfaProperty:name>DocumentType</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>INVOICE</pdfaProperty:description></rdf:li>
+      <rdf:li rdf:parseType="Resource"><pdfaProperty:name>Version</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>The actual version of the Factur-X XML schema</pdfaProperty:description></rdf:li>
+      <rdf:li rdf:parseType="Resource"><pdfaProperty:name>ConformanceLevel</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>The conformance level of the embedded Factur-X data</pdfaProperty:description></rdf:li>
+    </rdf:Seq></pdfaSchema:property>
+  </rdf:li></rdf:Bag></pdfaExtension:schemas>
+</rdf:Description>
+<rdf:Description rdf:about="" xmlns:fx="urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#">
+  <fx:DocumentType>INVOICE</fx:DocumentType>
+  <fx:DocumentFileName>factur-x.xml</fx:DocumentFileName>
+  <fx:Version>1.0</fx:Version>
+  <fx:ConformanceLevel>EN 16931</fx:ConformanceLevel>
+</rdf:Description>`;
 
 /** Platzhalter in Texten ersetzen */
 export function fillText(t: string, inv: PdfInvoice): string {
@@ -45,15 +74,19 @@ function footerColumns(s: InvoiceSettings): string[] {
 }
 
 /** Rechnung als PDF (A4) mit Briefkopf, Positionstabelle, Summen und Fußzeile gemäß Design */
-export function renderInvoicePdf(settings: InvoiceSettings, inv: PdfInvoice, designOverride?: InvoiceDesign): Promise<Buffer> {
+/** `einvoiceXml`: ZUGFeRD-/Factur-X-Datei (EN 16931) → PDF/A-3 mit eingebettetem factur-x.xml */
+export function renderInvoicePdf(settings: InvoiceSettings, inv: PdfInvoice, designOverride?: InvoiceDesign, einvoiceXml?: string): Promise<Buffer> {
   const d = designOverride ?? settings.design;
   const m = d.marginsMm;
-  const doc = new PDFDocument({ size: 'A4', bufferPages: true, margins: { top: m.top * MM, bottom: m.bottom * MM, left: m.left * MM, right: m.right * MM }, info: { Title: `${inv.title} ${inv.number ?? ''}`.trim(), Author: settings.company.name } });
+  const doc = new PDFDocument({ size: 'A4', bufferPages: true, ...(einvoiceXml ? { pdfVersion: '1.7', subset: 'PDF/A-3b' } : {}), margins: { top: m.top * MM, bottom: m.bottom * MM, left: m.left * MM, right: m.right * MM }, info: { Title: `${inv.title} ${inv.number ?? ''}`.trim(), Author: settings.company.name } });
   const chunks: Buffer[] = [];
   doc.on('data', (c: Buffer) => chunks.push(c));
   const done = new Promise<Buffer>((res, rej) => { doc.on('end', () => res(Buffer.concat(chunks))); doc.on('error', rej); });
 
-  const F = d.font, FB = bold(F), fs = d.fontSize, accent = d.accent;
+  const [fReg, fBold] = FONT_FILES[d.font] ?? FONT_FILES.Helvetica!;
+  doc.registerFont('Reg', fontPath(fReg));
+  doc.registerFont('Bold', fontPath(fBold));
+  const F = 'Reg', FB = 'Bold', fs = d.fontSize, accent = d.accent;
   const L = m.left * MM, R = doc.page.width - m.right * MM, W = R - L;
   const bottomLimit = () => doc.page.height - m.bottom * MM;
   const c = settings.company;
@@ -207,6 +240,10 @@ export function renderInvoicePdf(settings: InvoiceSettings, inv: PdfInvoice, des
       doc.opacity(1); doc.restore();
     }
     margins.bottom = oldBottom;
+  }
+  if (einvoiceXml) {
+    doc.appendXML(FACTURX_XMP);
+    (doc as unknown as { file: (src: Buffer, o: Record<string, unknown>) => void }).file(Buffer.from(einvoiceXml, 'utf8'), { name: 'factur-x.xml', type: 'text/xml', description: 'Factur-X/ZUGFeRD-Rechnungsdaten (EN 16931)', relationship: 'Alternative', creationDate: new Date(`${inv.issueDate}T00:00:00Z`), modifiedDate: new Date(`${inv.issueDate}T00:00:00Z`) });
   }
   doc.end();
   return done;

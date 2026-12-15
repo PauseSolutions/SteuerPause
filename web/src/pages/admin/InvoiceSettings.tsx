@@ -9,7 +9,7 @@ interface Design {
   tableStyle: 'lines' | 'zebra' | 'minimal'; headerBand: boolean; marginsMm: { top: number; bottom: number; left: number; right: number }; titleSize: number; footerAuto: boolean; footerTexts: string[]; showPageNumbers: boolean; draftWatermark: boolean;
 }
 interface Settings {
-  company: { name: string; legalForm: string; street: string; zip: string; city: string; country: string; email: string; phone: string; website: string; vatId: string; taxNumber: string; managingDirector: string; register: string; chamber: string };
+  company: { contactName: string; name: string; legalForm: string; street: string; zip: string; city: string; country: string; email: string; phone: string; website: string; vatId: string; taxNumber: string; managingDirector: string; register: string; chamber: string };
   bank: { holder: string; iban: string; bic: string; bankName: string };
   numbering: { pattern: string; counters: Record<string, number> };
   defaults: { paymentDays: number; taxRate: number; smallBusiness: boolean; title: string; intro: string; outro: string };
@@ -53,7 +53,7 @@ export function InvoiceSettingsTab() {
   const ds = <K extends keyof Design>(k: K, v: Design[K]) => upd((x) => { x.design[k] = v; return x; });
   const save = async () => {
     setSaving(true); setError(null);
-    try { await api('/invoicing/settings', { method: 'PUT', body: s }); setDirty(false); void qc.invalidateQueries({ queryKey: ['inv-settings'] }); toast('Einstellungen gespeichert.'); } catch (e) { setError(e); } finally { setSaving(false); }
+    try { await api('/invoicing/settings', { method: 'PUT', body: s }); setDirty(false); void qc.invalidateQueries({ queryKey: ['inv-settings'] }); void qc.invalidateQueries({ queryKey: ['inv-ready'] }); toast('Einstellungen gespeichert.'); } catch (e) { setError(e); } finally { setSaving(false); }
   };
   const onLogo = (f?: File) => {
     if (!f) return;
@@ -74,6 +74,7 @@ export function InvoiceSettingsTab() {
             <Field label="PLZ"><input value={s.company.zip} onChange={co('zip')} maxLength={20} /></Field>
             <Field label="Ort"><input value={s.company.city} onChange={co('city')} /></Field>
             <Field label="Land"><input value={s.company.country} onChange={co('country')} /></Field>
+            <Field label="Ansprechperson (für die E-Rechnung)"><input value={s.company.contactName} onChange={co('contactName')} /></Field>
             <Field label="E-Mail"><input type="email" value={s.company.email} onChange={co('email')} /></Field>
             <Field label="Telefon"><input value={s.company.phone} onChange={co('phone')} /></Field>
             <Field label="Website"><input value={s.company.website} onChange={co('website')} /></Field>
