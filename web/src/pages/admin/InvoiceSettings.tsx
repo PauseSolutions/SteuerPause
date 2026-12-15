@@ -24,6 +24,7 @@ export function InvoiceSettingsTab() {
   const qc = useQueryClient();
   const toast = useToast();
   const q = useQuery({ queryKey: ['inv-settings'], queryFn: () => api<Settings>('/invoicing/settings') });
+  const ready = useQuery({ queryKey: ['inv-ready'], queryFn: () => api<{ ready: boolean; missing: string[] }>('/invoicing/readiness') });
   const [s, setS] = useState<Settings | null>(null);
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -64,24 +65,35 @@ export function InvoiceSettingsTab() {
     const r = new FileReader(); r.onload = () => ds('logo', String(r.result)); r.readAsDataURL(f);
   };
   const D = s.design;
+  const c = s.company;
+  const ibanOk = (() => { const t = s.bank.iban.replace(/\s+/g, '').toUpperCase(); if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(t)) return false; let r = 0; for (const ch of (t.slice(4) + t.slice(0, 4)).replace(/[A-Z]/g, (x) => String(x.charCodeAt(0) - 55))) r = (r * 10 + Number(ch)) % 97; return r === 1; })();
+  const noTax = !c.vatId.trim() && !c.taxNumber.trim();
+  const bad = {
+    name: !c.name.trim(), street: !c.street.trim(), zip: !c.zip.trim(), city: !c.city.trim(),
+    country: !c.country.trim() || (c.country.trim().length > 2 && (ready.data?.missing ?? []).some((m) => m.startsWith('Land'))),
+    contactName: !c.contactName.trim(), email: !c.email.trim(), phone: !c.phone.trim(), iban: !ibanOk,
+  };
 
   return (
     <div className="inv-settings">
       <div className="inv-settings-form">
         <Card title="Firmendaten (Absender)">
+          {Object.values(bad).some(Boolean) || noTax
+            ? <p className="notice warn" role="status">Rot markierte Angaben sind Pflicht für Rechnungen, Versand und E-Rechnung (ZUGFeRD/XRechnung). Solange sie fehlen, kann keine Rechnung angelegt werden.</p>
+            : <p className="muted">Alle Pflichtangaben für Rechnungen und E-Rechnung sind ausgefüllt.</p>}
           <div className="form two">
-            <Field label="Firmenname"><input value={s.company.name} onChange={co('name')} maxLength={200} /></Field>
+            <Field invalid={bad.name} label="Firmenname"><input value={s.company.name} onChange={co('name')} maxLength={200} /></Field>
             <Field label="Rechtsform / Zusatz"><input value={s.company.legalForm} onChange={co('legalForm')} placeholder="z. B. Steuerberatungsgesellschaft mbH" maxLength={60} /></Field>
-            <Field label="Straße und Hausnummer"><input value={s.company.street} onChange={co('street')} /></Field>
-            <Field label="PLZ"><input value={s.company.zip} onChange={co('zip')} maxLength={20} /></Field>
-            <Field label="Ort"><input value={s.company.city} onChange={co('city')} /></Field>
-            <Field label="Land"><input value={s.company.country} onChange={co('country')} /></Field>
-            <Field label="Ansprechperson (für die E-Rechnung)"><input value={s.company.contactName} onChange={co('contactName')} /></Field>
-            <Field label="E-Mail"><input type="email" value={s.company.email} onChange={co('email')} /></Field>
-            <Field label="Telefon"><input value={s.company.phone} onChange={co('phone')} /></Field>
+            <Field invalid={bad.street} label="Straße und Hausnummer"><input value={s.company.street} onChange={co('street')} /></Field>
+            <Field invalid={bad.zip} label="PLZ"><input value={s.company.zip} onChange={co('zip')} maxLength={20} /></Field>
+            <Field invalid={bad.city} label="Ort"><input value={s.company.city} onChange={co('city')} /></Field>
+            <Field invalid={bad.country} label="Land"><input value={s.company.country} onChange={co('country')} /></Field>
+            <Field invalid={bad.contactName} label="Ansprechperson (für die E-Rechnung)"><input value={s.company.contactName} onChange={co('contactName')} /></Field>
+            <Field invalid={bad.email} label="E-Mail"><input type="email" value={s.company.email} onChange={co('email')} /></Field>
+            <Field invalid={bad.phone} label="Telefon"><input value={s.company.phone} onChange={co('phone')} /></Field>
             <Field label="Website"><input value={s.company.website} onChange={co('website')} /></Field>
-            <Field label="USt-IdNr."><input value={s.company.vatId} onChange={co('vatId')} placeholder="DE123456789" maxLength={30} /></Field>
-            <Field label="Steuernummer"><input value={s.company.taxNumber} onChange={co('taxNumber')} maxLength={40} /></Field>
+            <Field invalid={noTax} label="USt-IdNr."><input value={s.company.vatId} onChange={co('vatId')} placeholder="DE123456789" maxLength={30} /></Field>
+            <Field invalid={noTax} label="Steuernummer"><input value={s.company.taxNumber} onChange={co('taxNumber')} maxLength={40} /></Field>
             <Field label="Geschäftsführung"><input value={s.company.managingDirector} onChange={co('managingDirector')} /></Field>
             <Field label="Handelsregister"><input value={s.company.register} onChange={co('register')} placeholder="z. B. AG Berlin HRB 12345" /></Field>
             <Field label="Steuerberaterkammer / Aufsicht"><input value={s.company.chamber} onChange={co('chamber')} /></Field>
@@ -91,7 +103,7 @@ export function InvoiceSettingsTab() {
           <div className="form two">
             <Field label="Kontoinhaber"><input value={s.bank.holder} onChange={bk('holder')} /></Field>
             <Field label="Bank"><input value={s.bank.bankName} onChange={bk('bankName')} /></Field>
-            <Field label="IBAN"><input value={s.bank.iban} onChange={bk('iban')} maxLength={40} /></Field>
+            <Field invalid={bad.iban} label="IBAN"><input value={s.bank.iban} onChange={bk('iban')} maxLength={40} /></Field>
             <Field label="BIC"><input value={s.bank.bic} onChange={bk('bic')} maxLength={20} /></Field>
           </div>
         </Card>

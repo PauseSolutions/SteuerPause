@@ -71,3 +71,8 @@
 .ev-note.ev-return { background: #fbe6e4; color: #7a1710; padding: 0.4rem 0.6rem; border-radius: 8px; }
 .ev-add { display: flex; gap: 0.5rem; align-items: flex-end; }
 .ev-add textarea { flex: 1; }
+
+/* Pflichtangaben in den Rechnungs-Einstellungen */
+.field.invalid > span { color: var(--danger, #c0392b); }
+.field.invalid input, .field.invalid select, .field.invalid textarea { border-color: var(--danger, #c0392b); background: color-mix(in srgb, var(--danger, #c0392b) 8%, transparent); }
+.field.invalid > span::after { content: ' – Pflichtangabe'; font-weight: 500; }

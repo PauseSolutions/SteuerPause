@@ -22,8 +22,9 @@ export function Card({ title, children, actions }: { title?: string; children: R
   );
 }
 
-export const Field = ({ label, children }: { label: string; children: ReactNode }) => (
-  <label className="field">
+/** `invalid`: Pflichtangabe fehlt – rot markiert */
+export const Field = ({ label, children, invalid }: { label: string; children: ReactNode; invalid?: boolean }) => (
+  <label className={invalid ? 'field invalid' : 'field'}>
     <span>{label}</span>
     {children}
   </label>
