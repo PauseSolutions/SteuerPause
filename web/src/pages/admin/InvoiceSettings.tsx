@@ -194,7 +194,7 @@ function StbvvCard() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const run = async (fn: () => Promise<void>) => { setBusy(true); setError(null); try { await fn(); } catch (e) { setError(e); } finally { setBusy(false); } };
-  const check = () => run(async () => setRes(await api<CheckResult>('/invoicing/stbvv/check', { method: 'POST', body: {} })));
+  const check = () => run(async () => { try { setRes(await api<CheckResult>('/invoicing/stbvv/check', { method: 'POST', body: {} })); } catch (e) { setRes(null); throw new Error(`Prüfung fehlgeschlagen – es wurde nichts geändert. ${(e as Error).message}`); } });
   const done = async (msg: string) => { setRes(null); await qc.invalidateQueries({ queryKey: ['stbvv-tables'] }); toast(msg); };
   const apply = () => run(async () => { await api('/invoicing/stbvv/apply', { method: 'POST', body: { expect: res!.expect } }); await done('Gebührentabellen aktualisiert.'); });
   const reset = () => run(async () => { await api('/invoicing/stbvv/reset', { method: 'POST', body: {} }); await done('Auf die eingebaute Fassung zurückgesetzt.'); });
@@ -203,7 +203,7 @@ function StbvvCard() {
     <Card title="Gebührenverordnung (StBVV)">
       <p className="muted small">
         Gebührentabellen A, B und C: {src ? <><strong>{src.fassung}</strong>, Stand {src.abgerufen}{info.data?.custom ? ' (aktualisiert)' : ' (eingebaut)'}</> : 'wird geladen …'}.
-        Quelle: gesetze-im-internet.de/stbgebv.
+        Quelle: offizielles XML von gesetze-im-internet.de/stbgebv (wird bei jeder Prüfung neu geladen).
       </p>
       <div className="row" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
         <button type="button" className="btn" disabled={busy} onClick={() => void check()}>{busy && !res ? 'Prüfe …' : 'Auf Änderungen prüfen'}</button>

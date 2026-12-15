@@ -1741,27 +1741,22 @@ describe('Rechte und Aufgaben-Boards', () => {
     const chef = await as('admin@t.de');
     const ma = await as('emp@t.de');
     await app.inject({ method: 'PUT', url: `/api/users/${(await app.inject({ url: '/api/auth/me', headers: chef })).json().id}/permissions`, headers: chef, payload: { permissions: ['boards', 'invoices'] } });
-    const tableHtml = (t: { rows: [number, number][]; steps: { ueber: number | null; bis: number | null; je: number; gebuehr: number }[] }) => {
-      const n = (v: number) => String(v).replace(/\B(?=(\d{3})+(?!\d))/g, '&#160;');
-      const r = t.rows.map(([a, b]) => `<tr><td align="center">&#160;&#160;${n(a)}</td><td align="center">&#160;${n(b)}</td></tr>`).join('');
-      const st = t.steps.map((x) => `<tr><td>vom Mehrbetrag${x.ueber ? ` über ${n(x.ueber)} Euro` : ''}${x.bis ? ` bis ${n(x.bis)} Euro` : ''} je angefangene ${n(x.je)} Euro</td><td>${n(x.gebuehr)}</td></tr>`).join('');
-      return `<html><body><div>Fundstelle: BGBl. 2030 I Nr. 1, S. 5 – 6)</div><table><tbody>${r}${st}</tbody></table></body></html>`;
-    };
-    const { STBVV_TABLES } = await import('../src/data/stbvv-tables.js');
-    const { setLawFetcher } = await import('../src/lib/stbvvUpdate.js');
-    const changed = structuredClone(STBVV_TABLES);
-    changed.A.rows[0] = [300, 32];
-    const serve = (src: typeof STBVV_TABLES) => async (path: string) => path.startsWith('anlage_') ? tableHtml(src[({ 'anlage_1.html': 'A', 'anlage_2.html': 'B', 'anlage_3.html': 'C' } as Record<string, 'A' | 'B' | 'C'>)[path]!]) : `<div class="jnheader"></div>Text ${path}`;
+    const { readFileSync } = await import('node:fs');
+    const { setLawFetcher, unzipFirstXml } = await import('../src/lib/stbvvUpdate.js');
+    const xml = readFileSync(new URL('./fixtures/stbgebv.xml', import.meta.url), 'utf8'); // offizielles XML (gesetze-im-internet.de)
+    const changedXml = xml.replace(/(<entry VJ="1" rowsep="0">)\s+31(<\/entry>)/, '$1 32$2');
+    expect(changedXml).not.toBe(xml);
     try {
       // Mitarbeiter ohne Chefrecht dürfen nicht prüfen
       expect((await app.inject({ method: 'POST', url: '/api/invoicing/stbvv/check', headers: ma, payload: {} })).statusCode).toBe(403);
       // Unveränderte Tabellen: kein Unterschied bei den Tabellen
-      setLawFetcher(serve(STBVV_TABLES));
+      setLawFetcher(async () => xml);
       const same = (await app.inject({ method: 'POST', url: '/api/invoicing/stbvv/check', headers: chef, payload: {} })).json();
       expect(same.tableDiffs.every((d: { changed: boolean }) => !d.changed)).toBe(true);
-      expect(same.fassung).toBe('BGBl. 2030 I Nr. 1');
+      expect(same.fassung).toBe('BGBl. 2025 I Nr. 105');
+      expect(same.paragraphsChanged).toEqual([]);
       // Geänderte Tabelle A: Unterschied erkannt, übernehmen
-      setLawFetcher(serve(changed));
+      setLawFetcher(async () => changedXml);
       const chk = (await app.inject({ method: 'POST', url: '/api/invoicing/stbvv/check', headers: chef, payload: {} })).json();
       expect(chk.changed).toBe(true);
       expect(chk.tableDiffs.find((d: { table: string }) => d.table === 'A')).toMatchObject({ changed: true, rowsChanged: 1 });
@@ -1775,8 +1770,26 @@ describe('Rechte und Aufgaben-Boards', () => {
       expect((await app.inject({ method: 'POST', url: '/api/invoicing/stbvv/reset', headers: chef, payload: {} })).statusCode).toBe(200);
       expect((await app.inject({ url: '/api/invoicing/stbvv/fee?table=A&value=300&tenth=10', headers: chef })).json().fullFeeCents).toBe(3100);
       // Unlesbare Seite wird abgelehnt
-      setLawFetcher(async () => '<html>nichts</html>');
+      setLawFetcher(async () => '<dokumente>nichts</dokumente>');
       expect((await app.inject({ method: 'POST', url: '/api/invoicing/stbvv/check', headers: chef, payload: {} })).statusCode).toBe(422);
+      // Quelle nicht erreichbar: klare Fehlermeldung (502)
+      const { HttpError } = await import('../src/lib/http.js');
+      setLawFetcher(async () => { throw new HttpError(502, 'gesetze-im-internet.de ist nicht erreichbar (test).', 'upstream'); });
+      const down = await app.inject({ method: 'POST', url: '/api/invoicing/stbvv/check', headers: chef, payload: {} });
+      expect(down.statusCode).toBe(502); expect(down.json().error).toContain('nicht erreichbar');
+      // ZIP (gespeichert und deflate) wird entpackt
+      const { deflateRawSync } = await import('node:zlib');
+      const zip = (data: Buffer, method: 0 | 8) => {
+        const body = method === 8 ? deflateRawSync(data) : data, name = Buffer.from('BJNR014420981.xml');
+        const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(method, 8); lh.writeUInt32LE(body.length, 18); lh.writeUInt32LE(data.length, 22); lh.writeUInt16LE(name.length, 26);
+        const ch = Buffer.alloc(46); ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(method, 10); ch.writeUInt32LE(body.length, 20); ch.writeUInt32LE(data.length, 24); ch.writeUInt16LE(name.length, 28); ch.writeUInt32LE(0, 42);
+        const eo = Buffer.alloc(22); eo.writeUInt32LE(0x06054b50, 0); eo.writeUInt16LE(1, 10); eo.writeUInt32LE(46 + name.length, 12); eo.writeUInt32LE(30 + name.length + body.length, 16);
+        return Buffer.concat([lh, name, body, ch, name, eo]);
+      };
+      const raw = Buffer.from(xml);
+      expect(unzipFirstXml(zip(raw, 8))).toBe(xml);
+      expect(unzipFirstXml(zip(raw, 0))).toBe(xml);
+      expect(() => unzipFirstXml(Buffer.from('kein zip'))).toThrow();
     } finally { setLawFetcher(null); }
   });
   it('Rechnungen: Gesamtrabatt wird anteilig auf die Steuersätze verteilt', async () => {

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { inflateRawSync } from 'node:zlib';
 import { eq } from 'drizzle-orm';
 import { STBVV_PARAGRAPH_HASHES, STBVV_PARAGRAPHS, STBVV_SOURCE, STBVV_TABLES, type FeeStep, type FeeTable } from '../data/stbvv-tables.js';
 import type { Db } from '../db/index.js';
@@ -7,37 +8,67 @@ import { HttpError } from './http.js';
 
 export type TableKey = 'A' | 'B' | 'C';
 export const TABLE_KEYS: TableKey[] = ['A', 'B', 'C'];
+const ANLAGE: Record<TableKey, string> = { A: 'Anlage 1', B: 'Anlage 2', C: 'Anlage 3' };
 export interface Source { quelle: string; fassung: string; abgerufen: string }
 export interface Active { tables: Record<TableKey, FeeTable>; source: Source; hashes: Record<string, string>; custom: boolean; appliedAt: string | null }
 
 const BASE = 'https://www.gesetze-im-internet.de/stbgebv/';
-const ANLAGE: Record<TableKey, string> = { A: 'anlage_1.html', B: 'anlage_2.html', C: 'anlage_3.html' };
-export type Fetcher = (path: string) => Promise<string>;
+const ZIP_URL = `${BASE}xml.zip`;
+/** Liefert die komplette Verordnung als XML-Text */
+export type Fetcher = () => Promise<string>;
 
-/** Seite laden (Windows-1252, mehrere Versuche – der Server trennt gelegentlich die Verbindung) */
-export const fetchLawPage: Fetcher = async (path) => {
+/** Erste Datei eines ZIP-Archivs entpacken (nur gespeichert/deflate – das Archiv enthält eine einzige XML-Datei) */
+export function unzipFirstXml(buf: Buffer): string {
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 70_000); i--) if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new HttpError(422, 'Das heruntergeladene Archiv ist kein gültiges ZIP.', 'validation');
+  let p = buf.readUInt32LE(eocd + 16);
+  for (let n = buf.readUInt16LE(eocd + 10); n > 0 && buf.readUInt32LE(p) === 0x02014b50; n--) {
+    const method = buf.readUInt16LE(p + 10), csize = buf.readUInt32LE(p + 20), nameLen = buf.readUInt16LE(p + 28), extraLen = buf.readUInt16LE(p + 30), commLen = buf.readUInt16LE(p + 32), off = buf.readUInt32LE(p + 42);
+    const name = buf.subarray(p + 46, p + 46 + nameLen).toString('utf8');
+    p += 46 + nameLen + extraLen + commLen;
+    if (!/\.xml$/i.test(name)) continue;
+    const start = off + 30 + buf.readUInt16LE(off + 26) + buf.readUInt16LE(off + 28);
+    const data = buf.subarray(start, start + csize);
+    if (method === 0) return data.toString('utf8');
+    if (method === 8) return inflateRawSync(data).toString('utf8');
+    throw new HttpError(422, 'Das ZIP-Archiv verwendet ein nicht unterstütztes Format.', 'validation');
+  }
+  throw new HttpError(422, 'Im heruntergeladenen Archiv fehlt die XML-Datei.', 'validation');
+};
+
+/** Offizielles XML (xml.zip) von gesetze-im-internet.de laden – mehrere Versuche, der Server trennt gelegentlich die Verbindung */
+export const fetchLawXml: Fetcher = async () => {
   let last: unknown;
   for (let i = 0; i < 4; i++) {
     try {
-      const res = await fetch(BASE + path, { signal: AbortSignal.timeout(20_000), headers: { 'user-agent': 'Steuer-Pause-Portal' } });
+      const res = await fetch(ZIP_URL, { signal: AbortSignal.timeout(30_000), headers: { 'user-agent': 'Steuer-Pause-Portal' } });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return new TextDecoder('windows-1252').decode(await res.arrayBuffer());
-    } catch (e) { last = e; await new Promise((r) => setTimeout(r, 600 * (i + 1))); }
+      const buf = Buffer.from(await res.arrayBuffer());
+      return buf.subarray(0, 5).toString('utf8') === '<?xml' ? buf.toString('utf8') : unzipFirstXml(buf);
+    } catch (e) { if (e instanceof HttpError) throw e; last = e; await new Promise((r) => setTimeout(r, 600 * (i + 1))); }
   }
-  throw new HttpError(502, `gesetze-im-internet.de ist nicht erreichbar (${last instanceof Error ? last.message : String(last)}).`, 'upstream');
+  throw new HttpError(502, `gesetze-im-internet.de ist nicht erreichbar (${last instanceof Error ? `${last.message}${last.cause instanceof Error ? `: ${last.cause.message}` : ''}` : String(last)}).`, 'upstream');
 };
 
 const decode = (s: string) => s.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
-  .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"');
-const clean = (s: string) => decode(s.replace(/<[^>]+>/g, '')).replace(/[\s ]+/g, ' ').trim();
+  .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+const clean = (s: string) => decode(s.replace(/<BR\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '')).replace(/[\s\u00a0\u202f]+/g, ' ').trim();
 const num = (s: string) => Number(s.replace(/[^\d,]/g, '').replace(',', '.'));
 
+/** Die einzelnen Normen (Paragrafen, Anlagen) des XML: Kennung („§ 24“, „Anlage 1“) → XML der Norm */
+export function norms(xml: string): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const n of xml.match(/<norm\b[\s\S]*?<\/norm>/g) ?? []) { const e = /<enbez>([^<]*)<\/enbez>/.exec(n); if (e) m.set(decode(e[1]!).trim(), n); }
+  return m;
+}
+
 /** Tabelle (Anlage 1–3) auslesen: Zeilen „Gegenstandswert bis / volle Gebühr“ sowie Zuschlagszeilen „vom Mehrbetrag … je angefangene …“ */
-export function parseTable(html: string): FeeTable {
+export function parseTable(normXml: string): FeeTable {
   const rows: [number, number][] = [];
   const steps: FeeStep[] = [];
-  for (const tr of html.match(/<tr[\s>][\s\S]*?<\/tr>/g) ?? []) {
-    const cells = [...tr.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((m) => clean(m[1]!));
+  for (const tr of normXml.match(/<row\b[\s\S]*?<\/row>/g) ?? []) {
+    const cells = [...tr.matchAll(/<entry\b[^>]*>([\s\S]*?)<\/entry>/g)].map((m) => clean(m[1]!));
     if (cells.length !== 2) continue;
     const [a, b] = cells as [string, string];
     const fee = num(b);
@@ -45,43 +76,48 @@ export function parseTable(html: string): FeeTable {
     const m = /vom Mehrbetrag(?: über ([\d .]+) Euro)?(?: bis ([\d .]+) Euro)? je angefangene ([\d .]+) Euro/.exec(a);
     if (m) steps.push({ ueber: m[1] ? Number(m[1].replace(/\D/g, '')) : null, bis: m[2] ? Number(m[2].replace(/\D/g, '')) : null, je: Number(m[3]!.replace(/\D/g, '')), gebuehr: fee });
   }
-  if (rows.length < 10 || !steps.length) throw new HttpError(422, 'Die Gebührentabelle konnte nicht gelesen werden (Seitenaufbau geändert?). Bitte melden.', 'validation');
+  if (rows.length < 10 || !steps.length) throw new HttpError(422, 'Die Gebührentabelle konnte nicht gelesen werden (Aufbau des XML geändert?). Bitte melden.', 'validation');
   for (let i = 1; i < rows.length; i++) if (rows[i]![0] <= rows[i - 1]![0] || rows[i]![1] <= rows[i - 1]![1]) throw new HttpError(422, 'Die gelesene Gebührentabelle ist nicht aufsteigend – nicht übernommen.', 'validation');
   const lastLimit = rows[rows.length - 1]![0];
   if (!steps.some((s) => (s.ueber ?? lastLimit) === lastLimit) || steps.some((s) => s.je <= 0 || s.gebuehr <= 0)) throw new HttpError(422, 'Die Zuschläge der Gebührentabelle sind unplausibel – nicht übernommen.', 'validation');
   return { rows, steps };
 }
 
-/** Text einer Norm (ohne Seitenrahmen) für den Änderungsvergleich */
-export function normText(html: string): string {
-  const i = html.indexOf('class="jnheader"');
-  let t = i >= 0 ? html.slice(i) : html;
-  t = t.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, '');
-  const j = t.indexOf('zum Seitenanfang');
-  if (j > 0) t = t.slice(0, j);
-  return clean(t);
+/** Wortlaut einer Norm (nur der Text, ohne Metadaten) für den Änderungsvergleich */
+export function normText(normXml: string): string {
+  const i = normXml.indexOf('<textdaten');
+  return clean(i >= 0 ? normXml.slice(i) : normXml);
 }
 export const hashText = (t: string) => createHash('sha256').update(t).digest('hex').slice(0, 16);
 
 export interface Fetched { tables: Record<TableKey, FeeTable>; fassung: string; hashes: Record<string, string> }
 
-/** Anlagen 1–3 und die Gebührenparagrafen von gesetze-im-internet.de holen */
-let defaultFetcher: Fetcher = fetchLawPage;
-/** Nur für Tests: andere Quelle einsetzen */
-export const setLawFetcher = (f: Fetcher | null) => { defaultFetcher = f ?? fetchLawPage; };
-export async function fetchLaw(fetchPage: Fetcher = defaultFetcher): Promise<Fetched> {
+/** Tabellen und Paragrafen-Prüfsummen aus dem XML der Verordnung */
+export function parseLaw(xml: string): Fetched {
+  const all = norms(xml);
   const tables = {} as Record<TableKey, FeeTable>;
   let fassung = '';
   for (const k of TABLE_KEYS) {
-    const html = await fetchPage(ANLAGE[k]);
-    tables[k] = parseTable(html);
-    const f = /Fundstelle:\s*([^)]+)\)/.exec(clean(html.slice(0, html.indexOf('<table') > 0 ? html.indexOf('<table') : undefined)));
+    const n = all.get(ANLAGE[k]);
+    if (!n) throw new HttpError(422, `Im XML fehlt die ${ANLAGE[k]} (Aufbau geändert?). Bitte melden.`, 'validation');
+    tables[k] = parseTable(n);
+    const f = /Fundstelle:\s*([^)]+)\)/.exec(clean(n));
     if (k === 'A' && f) fassung = f[1]!.replace(/,\s*S\..*$/, '').trim();
   }
   const hashes: Record<string, string> = {};
-  for (const p of STBVV_PARAGRAPHS) hashes[String(p)] = hashText(normText(await fetchPage(`__${p}.html`)));
+  for (const p of STBVV_PARAGRAPHS) {
+    const n = all.get(`§ ${p}`);
+    if (!n) throw new HttpError(422, `Im XML fehlt § ${p} (Aufbau geändert?). Bitte melden.`, 'validation');
+    hashes[String(p)] = hashText(normText(n));
+  }
   return { tables, fassung: fassung || 'unbekannt', hashes };
 }
+
+let defaultFetcher: Fetcher = fetchLawXml;
+/** Nur für Tests: andere Quelle einsetzen */
+export const setLawFetcher = (f: Fetcher | null) => { defaultFetcher = f ?? fetchLawXml; };
+/** Verordnung aus dem Internet laden (jedes Mal frisch) und auslesen */
+export async function fetchLaw(fetchXml: Fetcher = defaultFetcher): Promise<Fetched> { return parseLaw(await fetchXml()); }
 
 const cache = new WeakMap<Db, Active>();
 const builtIn = (): Active => ({ tables: STBVV_TABLES, source: { ...STBVV_SOURCE }, hashes: { ...STBVV_PARAGRAPH_HASHES }, custom: false, appliedAt: null });
