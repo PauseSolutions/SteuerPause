@@ -33,10 +33,11 @@ test('Rechnungen: Firmendaten, Standard-Leistungen, Kunde, StBVV-Gebühr, Abschl
   await expect(page.locator('.toasts')).toContainText('gespeichert');
 
   // Leistungen: Standard-Katalog übernehmen
-  await page.goto('/rechnungen/leistungen');
-  await page.getByRole('button', { name: /Standard-Leistungen/ }).first().click();
+  await page.goto('/einstellungen/leistungen');
+  await expect(page.getByText(/^0 von \d+ übernommen/)).toBeVisible();
   await expect(page.getByText('Einkommensteuererklärung (ohne Ermittlung der Einkünfte)')).toBeVisible();
-  await page.getByRole('button', { name: /^Alle \d+ übernehmen/ }).click();
+  await page.getByRole('button', { name: /^Alle \d+ offenen übernehmen/ }).click();
+  await expect(page.getByText(/^(\d+) von \1 übernommen/)).toBeVisible();
   await expect(page.getByText('§ 24 Abs. 1 Nr. 1 StBVV').first()).toBeVisible();
 
   // Kunde anlegen

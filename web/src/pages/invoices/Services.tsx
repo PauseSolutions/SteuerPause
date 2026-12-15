@@ -1,7 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookDown, Calculator, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Calculator, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Me } from '../../api';
 import { api } from '../../api';
 import { Card, ConfirmDialog, ErrorMsg, Field, useToast } from '../../ui';
 import { centsFromInput, eur, fmtNum, feeCents, fullFeeCents, inputFromCents, numFromInput, tenthOptions, type Service, type ServiceKind, type StandardService, type Tables } from './shared';
@@ -59,49 +58,54 @@ function ServiceDialog({ service, onClose, onSaved }: { service?: Service; onClo
   );
 }
 
-/** Standardkatalog (StBVV): ansehen und in den eigenen Katalog übernehmen */
-function StandardDialog({ onClose, onImported }: { onClose: () => void; onImported: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => { ref.current?.showModal(); }, []);
+/** Standardkatalog (StBVV): was ist schon übernommen, was nicht – mit Übernehmen je Zeile oder gesammelt */
+function CatalogCard({ onImported }: { onImported: () => void }) {
   const toast = useToast();
   const std = useQuery({ queryKey: ['std-services'], queryFn: () => api<StandardService[]>('/invoicing/standard-services') });
   const tables = useTables();
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [q, setQ] = useState('');
+  const [show, setShow] = useState<'all' | 'open' | 'done'>('all');
+  const all = useMemo(() => std.data ?? [], [std.data]);
+  const done = all.filter((s) => s.imported).length;
   const groups = useMemo(() => {
     const m = new Map<string, StandardService[]>();
-    for (const s of (std.data ?? []).filter((x) => !q || `${x.name} ${x.paragraph} ${x.area}`.toLowerCase().includes(q.toLowerCase()))) m.set(s.area, [...(m.get(s.area) ?? []), s]);
+    for (const s of all.filter((x) => (show === 'all' || (show === 'done') === x.imported) && (!q || `${x.name} ${x.paragraph} ${x.area}`.toLowerCase().includes(q.toLowerCase())))) m.set(s.area, [...(m.get(s.area) ?? []), s]);
     return [...m.entries()];
-  }, [std.data, q]);
-  const todo = (std.data ?? []).filter((s) => !s.imported);
+  }, [all, q, show]);
   const toggle = (k: string) => setSel((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const run = async (keys?: string[]) => {
-    try { const r = await api<{ imported: number }>('/invoicing/services/import-standard', { method: 'POST', body: keys ? { keys } : {} }); toast(`${r.imported} Leistungen übernommen.`); onImported(); } catch (e) { toast((e as Error).message, 'error'); }
+    try { const r = await api<{ imported: number }>('/invoicing/services/import-standard', { method: 'POST', body: keys ? { keys } : {} }); toast(`${r.imported} Leistungen übernommen.`); setSel(new Set()); onImported(); } catch (e) { toast((e as Error).message, 'error'); }
   };
   return (
-    <dialog ref={ref} className="modal card-modal std-modal" aria-label="Standard-Leistungen" onClose={onClose} onClick={(e) => e.target === ref.current && ref.current?.close()}>
-      <h2>Standard-Leistungen</h2>
-      <p className="muted small">Gebühren nach der Steuerberatervergütungsverordnung (StBVV){tables.data && <> – {tables.data.source.fassung}, Quelle: gesetze-im-internet.de</>}. Übernommene Leistungen landen in deinem Katalog und lassen sich dort anpassen.</p>
-      <div className="row" style={{ flexWrap: 'wrap', margin: '0.5rem 0' }}>
+    <Card title="Gebührenordnung (StBVV) – Übernahme in den Katalog">
+      <p className="muted small">{tables.data ? `${tables.data.source.fassung}, Quelle: gesetze-im-internet.de. ` : ''}Übernommene Leistungen landen in deinem Katalog und lassen sich dort anpassen.</p>
+      <div className="std-progress" aria-label={`${done} von ${all.length} übernommen`}>
+        <div className="bar"><span style={{ width: `${all.length ? (done / all.length) * 100 : 0}%` }} /></div>
+        <strong>{done} von {all.length} übernommen</strong><span className="muted small"> · {all.length - done} noch offen</span>
+      </div>
+      <div className="row" style={{ flexWrap: 'wrap', margin: '0.6rem 0' }}>
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Suchen: Einkommensteuer, § 24, Buchführung …" aria-label="Standard-Leistungen suchen" style={{ flex: 1, minWidth: '14rem' }} />
+        <select value={show} onChange={(e) => setShow(e.target.value as typeof show)} aria-label="Anzeigen"><option value="all">Alle</option><option value="open">Noch nicht übernommen</option><option value="done">Schon übernommen</option></select>
         <button type="button" className="btn" disabled={!sel.size} onClick={() => void run([...sel])}>{sel.size} ausgewählte übernehmen</button>
-        <button type="button" className="btn primary" disabled={!todo.length} onClick={() => void run()}>Alle {todo.length} übernehmen</button>
+        <button type="button" className="btn primary" disabled={all.length === done} onClick={() => void run()}>Alle {all.length - done} offenen übernehmen</button>
       </div>
       <div className="std-list">
+        {groups.length === 0 && <p className="muted">Nichts gefunden.</p>}
         {groups.map(([area, list]) => (
           <section key={area}>
-            <h3 className="sub">{area}</h3>
+            <h3 className="sub">{area} <span className="muted small">{list.filter((x) => x.imported).length}/{list.length} übernommen</span></h3>
             {list.map((s) => (
               <label key={s.key} className={`std-row ${s.imported ? 'done' : ''}`}>
                 <input type="checkbox" disabled={s.imported} checked={s.imported || sel.has(s.key)} onChange={() => toggle(s.key)} />
-                <span><strong>{s.name}</strong><span className="muted small"> {s.paragraph}{s.kind === 'stbvv' && s.stbvvTable ? ` · Tabelle ${s.stbvvTable} · ${rate({ tenthFrom: s.tenthFrom ?? null, tenthTo: s.tenthTo ?? null })}` : s.kind === 'hourly' ? ' · nach Zeitaufwand' : s.unitPriceCents ? ` · ${eur(s.unitPriceCents)}` : ''}{s.valueMin ? ` · Mindestwert ${eur(s.valueMin * 100)}` : ''}</span>{s.imported && <span className="badge approved" style={{ marginLeft: '0.4rem' }}>übernommen</span>}</span>
+                <span style={{ flex: 1 }}><strong>{s.name}</strong><span className="muted small"> {s.paragraph}{s.kind === 'stbvv' && s.stbvvTable ? ` · Tabelle ${s.stbvvTable} · ${rate({ tenthFrom: s.tenthFrom ?? null, tenthTo: s.tenthTo ?? null })}` : s.kind === 'hourly' ? ' · nach Zeitaufwand' : s.unitPriceCents ? ` · ${eur(s.unitPriceCents)}` : ''}</span></span>
+                {s.imported ? <span className="badge approved">Übernommen</span> : <><span className="badge pending">Offen</span><button type="button" className="btn small" onClick={(e) => { e.preventDefault(); void run([s.key]); }}>Übernehmen</button></>}
               </label>
             ))}
           </section>
         ))}
       </div>
-      <div className="row" style={{ justifyContent: 'flex-end', marginTop: '0.8rem' }}><button type="button" className="btn" onClick={() => ref.current?.close()}>Schließen</button></div>
-    </dialog>
+    </Card>
   );
 }
 
@@ -126,12 +130,11 @@ function Calculator_() {
   );
 }
 
-export function ServicesPage({ me: _me }: { me: Me }) {
+export function ServicesTab() {
   const qc = useQueryClient();
   const toast = useToast();
   const list = useQuery({ queryKey: ['services'], queryFn: () => api<Service[]>('/invoicing/services') });
   const [edit, setEdit] = useState<Service | 'new' | null>(null);
-  const [std, setStd] = useState(false);
   const [del, setDel] = useState<Service | null>(null);
   const refresh = () => { void qc.invalidateQueries({ queryKey: ['services'] }); void qc.invalidateQueries({ queryKey: ['std-services'] }); };
   const groups = useMemo(() => { const m = new Map<string, Service[]>(); for (const s of list.data ?? []) m.set(s.area || 'Ohne Bereich', [...(m.get(s.area || 'Ohne Bereich') ?? []), s]); return [...m.entries()]; }, [list.data]);
@@ -140,10 +143,10 @@ export function ServicesPage({ me: _me }: { me: Me }) {
     <>
       <div className="abs-toolbar">
         <div className="abs-title"><h2>Leistungen</h2><span className="muted small">Eigener Katalog – Festbeträge, Zeitgebühren und Gebühren nach Gegenstandswert (StBVV)</span></div>
-        <div className="row"><button type="button" className="btn" onClick={() => setStd(true)}><BookDown size={16} /> Standard-Leistungen</button><button type="button" className="btn primary" onClick={() => setEdit('new')}><Plus size={17} /> Neue Leistung</button></div>
+        <div className="row"><button type="button" className="btn primary" onClick={() => setEdit('new')}><Plus size={17} /> Neue Leistung</button></div>
       </div>
       <Card>
-        {list.data && list.data.length === 0 ? <div className="empty"><strong>Noch keine Leistungen</strong><span>Lege eigene Leistungen an oder übernimm die Standard-Leistungen nach StBVV.</span><button type="button" className="btn primary" onClick={() => setStd(true)}><BookDown size={16} /> Standard-Leistungen ansehen</button></div> : groups.map(([area, items]) => (
+        {list.data && list.data.length === 0 ? <div className="empty"><strong>Noch keine Leistungen</strong><span>Lege eigene Leistungen an oder übernimm unten die Standard-Leistungen nach StBVV.</span></div> : groups.map(([area, items]) => (
           <section key={area} className="svc-group">
             <h3 className="sub">{area}</h3>
             <div className="table-wrap"><table className="abs-table"><tbody>
@@ -158,9 +161,9 @@ export function ServicesPage({ me: _me }: { me: Me }) {
           </section>
         ))}
       </Card>
+      <CatalogCard onImported={refresh} />
       <Calculator_ />
       {edit && <ServiceDialog service={edit === 'new' ? undefined : edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); refresh(); }} />}
-      {std && <StandardDialog onClose={() => setStd(false)} onImported={() => { setStd(false); refresh(); }} />}
       {del && <ConfirmDialog title={`Leistung „${del.name}“ löschen?`} onCancel={() => setDel(null)} onConfirm={() => void remove(del)}><p>Bereits geschriebene Rechnungen bleiben unverändert.</p></ConfirmDialog>}
       <span hidden><Calculator size={1} /></span>
     </>

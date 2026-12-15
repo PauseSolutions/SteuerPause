@@ -36,7 +36,7 @@
 .std-list { max-height: 55vh; overflow-y: auto; display: grid; gap: 0.4rem; padding-right: 0.2rem; }
 .std-row { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.45rem 0.5rem; border-radius: 10px; cursor: pointer; text-align: left; border: 0; background: none; color: inherit; font: inherit; width: 100%; }
 .std-row:hover { background: var(--surface-2); }
-.std-row.done { opacity: 0.55; }
+.std-row.done { opacity: 0.7; }
 .std-row.pick { border: 1px solid var(--border); margin-bottom: 0.3rem; }
 .svc-group { margin-bottom: 0.8rem; }
 
@@ -76,3 +76,6 @@
 .field.invalid > span { color: var(--danger, #c0392b); }
 .field.invalid input, .field.invalid select, .field.invalid textarea { border-color: var(--danger, #c0392b); background: color-mix(in srgb, var(--danger, #c0392b) 8%, transparent); }
 .field.invalid > span::after { content: ' – Pflichtangabe'; font-weight: 500; }
+.std-progress { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.std-progress .bar { flex: 1 1 12rem; height: 0.55rem; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+.std-progress .bar span { display: block; height: 100%; background: var(--primary); }

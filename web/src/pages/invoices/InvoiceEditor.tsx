@@ -49,7 +49,7 @@ function CatalogDialog({ onClose, onPick }: { onClose: () => void; onPick: (s: S
       <h2>Leistung aus dem Katalog</h2>
       <div className="row" style={{ margin: '0.4rem 0' }}><Search size={16} className="muted" /><input autoFocus type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Suchen …" aria-label="Leistung suchen" style={{ flex: 1 }} /></div>
       <div className="std-list">
-        {list.data && list.data.length === 0 && <p className="muted">Der Katalog ist leer. Lege unter <Link to="/rechnungen/leistungen" className="link">Leistungen</Link> eigene an oder übernimm die Standard-Leistungen nach StBVV.</p>}
+        {list.data && list.data.length === 0 && <p className="muted">Der Katalog ist leer. Lege unter <Link to="/einstellungen/leistungen" className="link">Einstellungen → Leistungen</Link> eigene an oder übernimm die Standard-Leistungen nach StBVV.</p>}
         {groups.map(([area, items]) => (
           <section key={area}>
             <h3 className="sub">{area}</h3>

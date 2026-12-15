@@ -1,11 +1,10 @@
-import { FileText, Users, Wrench } from 'lucide-react';
+import { FileText, Users } from 'lucide-react';
 import { Navigate, Route, Routes } from 'react-router';
 import type { Me } from '../../api';
 import { SubNav } from '../../ui';
 import { CustomersPage } from './Customers';
 import { InvoiceEditor } from './InvoiceEditor';
 import { InvoiceList } from './InvoiceList';
-import { ServicesPage } from './Services';
 
 /** Rechnungen: Liste, Editor, Kunden und Leistungskatalog (nur mit dem Recht „Rechnungen“) */
 export function InvoicesRoutes({ me }: { me: Me }) {
@@ -14,11 +13,11 @@ export function InvoicesRoutes({ me }: { me: Me }) {
   }
   return (
     <>
-      <SubNav label="Rechnungen" items={[{ to: '/rechnungen', label: 'Rechnungen', icon: FileText, end: true }, { to: '/rechnungen/kunden', label: 'Kunden', icon: Users }, { to: '/rechnungen/leistungen', label: 'Leistungen', icon: Wrench }]} />
+      <SubNav label="Rechnungen" items={[{ to: '/rechnungen', label: 'Rechnungen', icon: FileText, end: true }, { to: '/rechnungen/kunden', label: 'Kunden', icon: Users }]} />
       <Routes>
         <Route index element={<InvoiceList />} />
         <Route path="kunden" element={<CustomersPage />} />
-        <Route path="leistungen" element={<ServicesPage me={me} />} />
+        <Route path="leistungen" element={<Navigate to="/einstellungen/leistungen" replace />} />
         <Route path=":id" element={<InvoiceEditor me={me} />} />
         <Route path="*" element={<Navigate to="/rechnungen" replace />} />
       </Routes>

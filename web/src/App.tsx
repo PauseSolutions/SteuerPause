@@ -35,7 +35,8 @@ const titles: Record<string, [string, string]> = {
   '/einstellungen/projekte': ['Einstellungen', 'Projekte für die Zeiterfassung'],
   '/einstellungen/feiertage': ['Einstellungen', 'Gesetzliche Feiertage je Bundesland und betriebliche freie Tage'],
   '/einstellungen/benachrichtigungen': ['Einstellungen', 'E-Mail-Benachrichtigungen an/aus, Absender und Testversand'],
-  '/rechnungen': ['Rechnungen', 'Rechnungen schreiben, Kunden und Leistungen verwalten'],
+  '/rechnungen': ['Rechnungen', 'Rechnungen schreiben und Kunden verwalten'],
+  '/einstellungen/leistungen': ['Einstellungen', 'Leistungskatalog und Gebührenordnung (StBVV) pflegen'],
   '/einstellungen/rechnungen': ['Einstellungen', 'Firmendaten, Nummernkreis, Texte und Design der Rechnungen'],
   '/einstellungen/api': ['Einstellungen', 'API-Schlüssel für Automatisierungen (z. B. n8n)'],
   '/einstellungen/office365': ['Einstellungen', 'Abwesenheiten in den Office-365-Kalender schreiben'],
@@ -90,7 +91,7 @@ export function App() {
     qc.setQueryData(['me'], null);
     setMenuOpen(false);
   };
-  const [title, subtitle] = titles[loc.pathname] ?? (loc.pathname.startsWith('/team/') ? ['Mitarbeiter', 'Alle Informationen auf einer Seite'] : loc.pathname.startsWith('/aufgaben/') ? ['Aufgaben', ''] : loc.pathname.startsWith('/rechnungen') ? ['Rechnungen', 'Rechnungen schreiben, Kunden und Leistungen verwalten'] : ['', '']);
+  const [title, subtitle] = titles[loc.pathname] ?? (loc.pathname.startsWith('/team/') ? ['Mitarbeiter', 'Alle Informationen auf einer Seite'] : loc.pathname.startsWith('/aufgaben/') ? ['Aufgaben', ''] : loc.pathname.startsWith('/rechnungen') ? ['Rechnungen', 'Rechnungen schreiben und Kunden verwalten'] : ['', '']);
   type NavItem = { to: string; label: string; icon: typeof Clock; badge?: number };
   // Mitarbeiter sehen nur das, was sie selbst betrifft: Übersicht, Zeiterfassung, Abwesenheiten.
   const main: NavItem[] = [

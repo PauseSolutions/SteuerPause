@@ -238,17 +238,17 @@ export function invoicingRoutes(db: Db) {
 
     /* ------------------------------------------------ Leistungen, Standardkatalog, Gebührenrechner */
     app.get('/invoicing/services', async () => db.select().from(invoiceServices).orderBy(asc(invoiceServices.area), asc(invoiceServices.name)));
-    app.post('/invoicing/services', async (req, reply) => {
+    app.post('/invoicing/services', chefOnly, async (req, reply) => {
       const [s] = await db.insert(invoiceServices).values({ ...serviceBody.parse(req.body), source: 'custom' }).returning();
       return reply.code(201).send(s);
     });
-    app.patch('/invoicing/services/:id', async (req) => {
+    app.patch('/invoicing/services/:id', chefOnly, async (req) => {
       const { id } = z.object({ id: uuid }).parse(req.params);
       const [s] = await db.update(invoiceServices).set(serviceBody.partial().parse(req.body)).where(eq(invoiceServices.id, id)).returning();
       if (!s) throw new HttpError(404, 'Leistung nicht gefunden');
       return s;
     });
-    app.delete('/invoicing/services/:id', async (req) => {
+    app.delete('/invoicing/services/:id', chefOnly, async (req) => {
       const { id } = z.object({ id: uuid }).parse(req.params);
       const gone = await db.delete(invoiceServices).where(eq(invoiceServices.id, id)).returning({ id: invoiceServices.id });
       if (!gone.length) throw new HttpError(404, 'Leistung nicht gefunden');
@@ -259,7 +259,7 @@ export function invoicingRoutes(db: Db) {
       const have = new Set((await db.select({ k: invoiceServices.standardKey }).from(invoiceServices)).map((r) => r.k));
       return STANDARD_SERVICES.map((s) => ({ ...s, imported: have.has(s.key) }));
     });
-    app.post('/invoicing/services/import-standard', async (req) => {
+    app.post('/invoicing/services/import-standard', chefOnly, async (req) => {
       const { keys } = z.object({ keys: z.array(z.string()).max(500).optional() }).parse(req.body ?? {});
       const have = new Set((await db.select({ k: invoiceServices.standardKey }).from(invoiceServices)).map((r) => r.k));
       const pick = STANDARD_SERVICES.filter((s) => !have.has(s.key) && (!keys || keys.includes(s.key)));

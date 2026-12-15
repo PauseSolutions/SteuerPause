@@ -1447,6 +1447,8 @@ describe('Rechte und Aufgaben-Boards', () => {
     expect((await app.inject({ url: '/api/invoicing/readiness', headers: ma })).json()).toEqual({ ready: true, missing: [] });
     const cust = (await app.inject({ method: 'POST', url: '/api/invoicing/customers', headers: ma, payload: { name: 'Müller GmbH', street: 'Hauptstr. 5', zip: '50667', city: 'Köln', email: 'einkauf@mueller.example' } })).json();
     expect(cust.number).toMatch(/^K-/);
+    expect((await app.inject({ method: 'POST', url: '/api/invoicing/services', headers: ma, payload: { name: 'X', kind: 'fixed' } })).statusCode).toBe(403); // Katalog pflegen nur Chefs
+    expect((await app.inject({ method: 'POST', url: '/api/invoicing/services/import-standard', headers: ma, payload: {} })).statusCode).toBe(403);
     const std = (await app.inject({ url: '/api/invoicing/standard-services', headers: chef })).json();
     expect(std.length).toBeGreaterThan(60);
     expect((await app.inject({ method: 'POST', url: '/api/invoicing/services/import-standard', headers: chef, payload: { keys: ['24-1', '33-1'] } })).json().imported).toBe(2);
