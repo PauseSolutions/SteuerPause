@@ -50,3 +50,4 @@
 
 .stbvv-result { margin-top: 0.8rem; padding: 0.8rem 1rem; border: 1px solid var(--border, #ddd); border-radius: 10px; background: var(--surface-2, rgba(0,0,0,.03)); }
 .stbvv-result ul { margin: 0.4rem 0 0.8rem 1.1rem; padding: 0; }
+.inv-discount-edit { align-items: center; }

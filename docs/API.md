@@ -2645,7 +2645,7 @@ Alle Endpunkte unter `/api/invoicing/…` erfordern das Recht **Rechnungen** (Ei
 | POST | `/invoicing/stbvv/reset` | Chef: zurück auf die eingebauten Tabellen |
 | GET | `/invoicing/summary` | Kennzahlen (offen, überfällig, bezahlt) |
 | GET | `/invoicing/invoices?status&q&customerId&year` | Liste (`status=overdue` möglich) |
-| POST | `/invoicing/invoices` | neuer Entwurf mit Standardwerten |
+| POST | `/invoicing/invoices` | neuer Entwurf mit Standardwerten (Felder u. a. `discountPct` oder `discountCents` für den Gesamtrabatt) |
 | GET/PUT/DELETE | `/invoicing/invoices/:id` | lesen; ändern und löschen nur im Entwurf |
 | POST | `/invoicing/invoices/:id/finalize` | abschließen: lückenlose Nummer, Absender-Schnappschuss, unveränderbar |
 | POST | `/invoicing/invoices/:id/paid` | `{paid, paidAt?}` |

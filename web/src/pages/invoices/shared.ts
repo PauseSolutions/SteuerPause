@@ -20,6 +20,7 @@ export type InvoiceStatus = 'draft' | 'open' | 'paid' | 'cancelled';
 export interface InvoiceDto {
   id: string; number: string | null; status: InvoiceStatus; customerId: string | null; customer: { name?: string; number?: string };
   issueDate: string; serviceFrom: string | null; serviceTo: string | null; dueDate: string | null; title: string; reference: string; intro: string; outro: string; smallBusiness: boolean;
+  discountPct?: number; discountCents?: number; discountAmountCents?: number; subtotalCents?: number;
   netCents: number; taxCents: number; grossCents: number; taxBreakdown: { rate: number; netCents: number; taxCents: number }[]; paidAt: string | null; items: ItemDto[]; updatedAt?: string; updatedAtKey?: string;
 }
 export interface InvoiceRow { id: string; number: string | null; status: InvoiceStatus; customerName: string; customerId: string | null; issueDate: string; dueDate: string | null; grossCents: number; netCents: number; paidAt: string | null; overdue: boolean; reference: string }
@@ -52,12 +53,21 @@ export function fullFeeCents(t: Tables['tables']['A'], value: number): number {
 }
 export const feeCents = (t: Tables['tables']['A'], value: number, tenth: number) => Math.round((fullFeeCents(t, value) * tenth) / 10);
 export const itemNet = (i: { quantity: number; unitPriceCents: number; discountPct: number }) => Math.round(i.quantity * i.unitPriceCents * (1 - (i.discountPct || 0) / 100));
-export function totals(items: { quantity: number; unitPriceCents: number; discountPct: number; taxRate: number }[], small: boolean) {
+export function totals(items: { quantity: number; unitPriceCents: number; discountPct: number; taxRate: number }[], small: boolean, discount?: { pct: number; cents: number }) {
   const by = new Map<number, number>();
   for (const i of items) { const r = small ? 0 : i.taxRate; by.set(r, (by.get(r) ?? 0) + itemNet(i)); }
-  const breakdown = [...by.entries()].sort((a, b) => b[0] - a[0]).map(([rate, net]) => ({ rate, netCents: net, taxCents: Math.round((net * rate) / 100) }));
+  const rates = [...by.entries()].sort((a, b) => b[0] - a[0]);
+  const subtotalCents = rates.reduce((s, [, n]) => s + n, 0);
+  const discountAmountCents = Math.max(0, Math.min(subtotalCents, discount?.pct ? Math.round((subtotalCents * discount.pct) / 100) : (discount?.cents ?? 0)));
+  let left = discountAmountCents;
+  const breakdown = rates.map(([rate, gross], k) => {
+    const share = k === rates.length - 1 ? left : Math.min(left, Math.round((discountAmountCents * gross) / (subtotalCents || 1)));
+    left -= share;
+    const net = gross - share;
+    return { rate, netCents: net, taxCents: Math.round((net * rate) / 100) };
+  });
   const net = breakdown.reduce((s, l) => s + l.netCents, 0); const tax = breakdown.reduce((s, l) => s + l.taxCents, 0);
-  return { netCents: net, taxCents: tax, grossCents: net + tax, breakdown };
+  return { subtotalCents, discountAmountCents, netCents: net, taxCents: tax, grossCents: net + tax, breakdown };
 }
 export const statusLabel: Record<InvoiceStatus | 'overdue', string> = { draft: 'Entwurf', open: 'Offen', paid: 'Bezahlt', cancelled: 'Storniert', overdue: 'Überfällig' };
 /** Zehntel-Auswahl innerhalb des Gebührenrahmens in halben Schritten (z. B. 1; 1,5; 2 … 6) */

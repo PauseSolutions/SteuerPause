@@ -76,7 +76,7 @@ export function InvoiceEditor({ me: _me }: { me: Me }) {
   const settings = useQuery({ queryKey: ['inv-settings'], queryFn: () => api<Settings>('/invoicing/settings') });
   const tables = useTables();
 
-  const [f, setF] = useState<{ customerId: string; issueDate: string; serviceFrom: string; serviceTo: string; dueDate: string; title: string; reference: string; intro: string; outro: string } | null>(null);
+  const [f, setF] = useState<{ customerId: string; issueDate: string; serviceFrom: string; serviceTo: string; dueDate: string; title: string; reference: string; intro: string; outro: string; discKind: 'pct' | 'amount'; discVal: string } | null>(null);
   const [items, setItems] = useState<EditItem[]>([]);
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -90,7 +90,7 @@ export function InvoiceEditor({ me: _me }: { me: Me }) {
     const d = inv.data; if (!d || !services.data) return;
     if (loaded.current === `${d.id}:${d.updatedAt ?? ''}` && f) return;
     loaded.current = `${d.id}:${d.updatedAt ?? ''}`;
-    setF({ customerId: d.customerId ?? '', issueDate: d.issueDate, serviceFrom: d.serviceFrom ?? '', serviceTo: d.serviceTo ?? '', dueDate: d.dueDate ?? '', title: d.title, reference: d.reference, intro: d.intro, outro: d.outro });
+    setF({ customerId: d.customerId ?? '', issueDate: d.issueDate, serviceFrom: d.serviceFrom ?? '', serviceTo: d.serviceTo ?? '', dueDate: d.dueDate ?? '', title: d.title, reference: d.reference, intro: d.intro, outro: d.outro, discKind: d.discountCents && !d.discountPct ? 'amount' : 'pct', discVal: d.discountPct ? fmtNum(d.discountPct) : d.discountCents ? inputFromCents(d.discountCents) : '' });
     setItems(d.items.map((i) => toEdit(i, services.data.find((s) => s.id === i.serviceId))));
     setDirty(false);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- nur bei neuem Stand vom Server
@@ -100,14 +100,15 @@ export function InvoiceEditor({ me: _me }: { me: Me }) {
   /** Kleinunternehmer gilt für die ganze Firma (Einstellungen), nicht je Rechnung; abgeschlossene Rechnungen behalten ihren Stand */
   const small = draft ? !!settings.data?.defaults.smallBusiness : !!inv.data?.smallBusiness;
   const dtoItems = useMemo(() => items.map((i) => fromEdit(i, tables.data)), [items, tables.data]);
-  const tot = useMemo(() => totals(dtoItems, small), [dtoItems, small]);
+  const discount = useMemo(() => ({ pct: f?.discKind === 'pct' ? Math.min(100, numFromInput(f.discVal)) : 0, cents: f?.discKind === 'amount' ? centsFromInput(f.discVal) : 0 }), [f?.discKind, f?.discVal]);
+  const tot = useMemo(() => totals(dtoItems, small, discount), [dtoItems, small, discount]);
   const set = <K extends keyof NonNullable<typeof f>>(k: K, v: NonNullable<typeof f>[K]) => { setF((s) => (s ? { ...s, [k]: v } : s)); setDirty(true); };
   const setItem = (key: string, patch: Partial<EditItem>) => { setItems((l) => l.map((i) => (i.key === key ? { ...i, ...patch } : i))); setDirty(true); };
   const setStbvv = (key: string, patch: Partial<NonNullable<EditItem['stbvv']>>) => { setItems((l) => l.map((i) => (i.key === key && i.stbvv ? { ...i, stbvv: { ...i.stbvv, ...patch } } : i))); setDirty(true); };
 
   const body = () => ({
     customerId: f!.customerId || null, issueDate: f!.issueDate, serviceFrom: f!.serviceFrom || null, serviceTo: f!.serviceTo || null, dueDate: f!.dueDate || null,
-    title: f!.title, reference: f!.reference, intro: f!.intro, outro: f!.outro, smallBusiness: small, items: dtoItems,
+    title: f!.title, reference: f!.reference, intro: f!.intro, outro: f!.outro, smallBusiness: small, discountPct: discount.pct, discountCents: discount.cents, items: dtoItems,
   });
   const refresh = () => { void qc.invalidateQueries({ queryKey: ['invoice', id] }); void qc.invalidateQueries({ queryKey: ['invoices'] }); void qc.invalidateQueries({ queryKey: ['inv-summary'] }); };
   const save = async (quiet = false) => {
@@ -177,6 +178,7 @@ export function InvoiceEditor({ me: _me }: { me: Me }) {
               {d.items.map((i) => <tr key={i.id}><td><strong>{i.title}</strong>{i.stbvv && <div className="muted small">{i.stbvv.paragraph} · Tabelle {i.stbvv.table} · {fmtNum(i.stbvv.tenth)}/10 · {i.stbvv.valueLabel || 'Gegenstandswert'} {eur(i.stbvv.value * 100)}</div>}</td><td className="num">{fmtNum(i.quantity)} {i.unit}</td><td className="num">{eur(i.unitPriceCents)}</td><td className="num"><strong>{eur(i.netCents ?? 0)}</strong></td></tr>)}
             </tbody></table>
             <div className="inv-totals">
+              {(d.discountAmountCents ?? 0) > 0 && <><div><span>Zwischensumme</span><span>{eur(d.subtotalCents ?? d.netCents)}</span></div><div><span>Gesamtrabatt{d.discountPct ? ` ${fmtNum(d.discountPct)} %` : ''}</span><span>−{eur(d.discountAmountCents ?? 0)}</span></div></>}
               <div><span>Netto</span><span>{eur(d.netCents)}</span></div>
               {d.taxBreakdown.map((t) => <div key={t.rate}><span>USt. {fmtNum(t.rate)} %</span><span>{eur(t.taxCents)}</span></div>)}
               <div className="grand"><span>Rechnungsbetrag</span><span>{eur(d.grossCents)}</span></div>
@@ -261,6 +263,14 @@ export function InvoiceEditor({ me: _me }: { me: Me }) {
           </div>
 
           <div className="inv-totals">
+            {tot.discountAmountCents > 0 && <><div><span>Zwischensumme</span><span>{eur(tot.subtotalCents)}</span></div><div><span>Gesamtrabatt{discount.pct ? ` ${fmtNum(discount.pct)} %` : ''}</span><span>−{eur(tot.discountAmountCents)}</span></div></>}
+            <div className="inv-discount-edit">
+              <span>Gesamtrabatt</span>
+              <span className="row" style={{ gap: '0.3rem' }}>
+                <input value={f.discVal} inputMode="decimal" onChange={(e) => set('discVal', e.target.value)} aria-label="Gesamtrabatt" placeholder="0" style={{ width: '5.5rem', textAlign: 'right' }} />
+                <select value={f.discKind} onChange={(e) => set('discKind', e.target.value as 'pct' | 'amount')} aria-label="Rabattart"><option value="pct">%</option><option value="amount">€</option></select>
+              </span>
+            </div>
             <div><span>Netto</span><span>{eur(tot.netCents)}</span></div>
             {!small && tot.breakdown.map((t) => <div key={t.rate}><span>USt. {fmtNum(t.rate)} %</span><span>{eur(t.taxCents)}</span></div>)}
             <div className="grand"><span>Rechnungsbetrag</span><span>{eur(tot.grossCents)}</span></div>

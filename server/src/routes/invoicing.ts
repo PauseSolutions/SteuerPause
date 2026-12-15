@@ -40,6 +40,7 @@ const itemBody = z.object({
 const invoiceBody = z.object({
   customerId: uuid.nullish(), issueDate: dateStr, serviceFrom: dateStr.nullish(), serviceTo: dateStr.nullish(), dueDate: dateStr.nullish(),
   title: txt(80).default('Rechnung'), reference: txt(120), intro: txt(3000), outro: txt(3000), smallBusiness: z.boolean().default(false),
+  discountPct: z.number().min(0).max(100).default(0), discountCents: z.number().int().min(0).max(1_000_000_000).default(0),
   items: z.array(itemBody).max(200).default([]),
 });
 
@@ -49,7 +50,7 @@ export function invoicingRoutes(db: Db) {
   const customerSnap = (c: typeof invoiceCustomers.$inferSelect) => ({ number: c.number, name: c.name, contact: c.contact, street: c.street, zip: c.zip, city: c.city, country: c.country, email: c.email, vatId: c.vatId });
 
   /** Positionen vorbereiten: StBVV-Gebühren werden serverseitig berechnet, Beträge gerundet, Summen gebildet */
-  function prepareItems(items: z.infer<typeof itemBody>[], smallBusiness: boolean, tables: Awaited<ReturnType<typeof getActive>>['tables']) {
+  function prepareItems(items: z.infer<typeof itemBody>[], smallBusiness: boolean, tables: Awaited<ReturnType<typeof getActive>>['tables'], discount?: { pct: number; cents: number }) {
     const rows = items.map((it, i) => {
       let unitPriceCents = it.unitPriceCents;
       let quantity = it.quantity;
@@ -57,7 +58,7 @@ export function invoicingRoutes(db: Db) {
       const row = { position: i, serviceId: it.serviceId ?? null, title: it.title, description: it.description, quantity, unit: it.unit, unitPriceCents, discountPct: it.discountPct, taxRate: it.taxRate, stbvv: it.stbvv ?? null };
       return { ...row, netCents: itemNetCents(row) };
     });
-    return { rows, totals: invoiceTotals(rows, smallBusiness) };
+    return { rows, totals: invoiceTotals(rows, smallBusiness, discount) };
   }
 
   async function loadInvoice(id: string) {
@@ -69,7 +70,7 @@ export function invoicingRoutes(db: Db) {
   const view = (inv: typeof invoices.$inferSelect, items: (typeof invoiceItems.$inferSelect)[]) => ({
     id: inv.id, number: inv.number, status: inv.status, customerId: inv.customerId, customer: inv.customer, issueDate: inv.issueDate, serviceFrom: inv.serviceFrom, serviceTo: inv.serviceTo,
     dueDate: inv.dueDate, title: inv.title, reference: inv.reference, intro: inv.intro, outro: inv.outro, smallBusiness: inv.smallBusiness,
-    netCents: inv.netCents, taxCents: inv.taxCents, grossCents: inv.grossCents, taxBreakdown: inv.taxBreakdown, paidAt: inv.paidAt, createdAt: inv.createdAt, updatedAt: inv.updatedAt,
+    discountPct: inv.discountPct, discountCents: inv.discountCents, discountAmountCents: inv.discountAmountCents, subtotalCents: inv.netCents + inv.discountAmountCents, netCents: inv.netCents, taxCents: inv.taxCents, grossCents: inv.grossCents, taxBreakdown: inv.taxBreakdown, paidAt: inv.paidAt, createdAt: inv.createdAt, updatedAt: inv.updatedAt,
     items: items.map((i) => ({ id: i.id, serviceId: i.serviceId, title: i.title, description: i.description, quantity: i.quantity, unit: i.unit, unitPriceCents: i.unitPriceCents, discountPct: i.discountPct, taxRate: i.taxRate, netCents: i.netCents, stbvv: i.stbvv })),
   });
 
@@ -81,7 +82,7 @@ export function invoicingRoutes(db: Db) {
       number: inv.number, status: inv.status, title: inv.title, reference: inv.reference, intro: inv.intro, outro: inv.outro, issueDate: inv.issueDate, serviceFrom: inv.serviceFrom,
       serviceTo: inv.serviceTo, dueDate: inv.dueDate, smallBusiness: inv.smallBusiness, customer: inv.customer as PdfInvoice['customer'],
       items: items.map((i) => ({ title: i.title, description: i.description, quantity: i.quantity, unit: i.unit, unitPriceCents: i.unitPriceCents, discountPct: i.discountPct, taxRate: i.taxRate, netCents: i.netCents, stbvv: i.stbvv as PdfInvoice['items'][number]['stbvv'] })),
-      totals: { netCents: inv.netCents, taxCents: inv.taxCents, grossCents: inv.grossCents, breakdown: inv.taxBreakdown as PdfInvoice['totals']['breakdown'] },
+      totals: { subtotalCents: inv.netCents + inv.discountAmountCents, discountAmountCents: inv.discountAmountCents, discountPct: inv.discountPct, netCents: inv.netCents, taxCents: inv.taxCents, grossCents: inv.grossCents, breakdown: inv.taxBreakdown as PdfInvoice['totals']['breakdown'] },
     };
     return renderInvoicePdf(s, doc);
   }
@@ -241,9 +242,9 @@ export function invoicingRoutes(db: Db) {
       const body = invoiceBody.parse({ title: settings.defaults.title, intro: settings.defaults.intro, outro: settings.defaults.outro, smallBusiness: settings.defaults.smallBusiness, dueDate: addDays(issue, settings.defaults.paymentDays), ...raw, issueDate: issue });
       const customer = body.customerId ? (await db.select().from(invoiceCustomers).where(eq(invoiceCustomers.id, body.customerId)))[0] : undefined;
       if (body.customerId && !customer) throw new HttpError(404, 'Kunde nicht gefunden');
-      const { rows, totals } = prepareItems(body.items, body.smallBusiness, (await getActive(db)).tables);
+      const { rows, totals } = prepareItems(body.items, body.smallBusiness, (await getActive(db)).tables, { pct: body.discountPct, cents: body.discountCents });
       const id = await db.transaction(async (tx) => {
-        const [inv] = await tx.insert(invoices).values({ customerId: customer?.id ?? null, customer: customer ? customerSnap(customer) : { name: '' }, issueDate: body.issueDate, serviceFrom: body.serviceFrom ?? null, serviceTo: body.serviceTo ?? null, dueDate: body.dueDate ?? null, title: body.title, reference: body.reference, intro: body.intro, outro: body.outro, smallBusiness: body.smallBusiness, netCents: totals.netCents, taxCents: totals.taxCents, grossCents: totals.grossCents, taxBreakdown: totals.breakdown, createdBy: req.user!.id }).returning({ id: invoices.id });
+        const [inv] = await tx.insert(invoices).values({ customerId: customer?.id ?? null, customer: customer ? customerSnap(customer) : { name: '' }, issueDate: body.issueDate, serviceFrom: body.serviceFrom ?? null, serviceTo: body.serviceTo ?? null, dueDate: body.dueDate ?? null, title: body.title, reference: body.reference, intro: body.intro, outro: body.outro, smallBusiness: body.smallBusiness, discountPct: body.discountPct, discountCents: body.discountCents, discountAmountCents: totals.discountAmountCents, netCents: totals.netCents, taxCents: totals.taxCents, grossCents: totals.grossCents, taxBreakdown: totals.breakdown, createdBy: req.user!.id }).returning({ id: invoices.id });
         if (rows.length) await tx.insert(invoiceItems).values(rows.map((r) => ({ ...r, invoiceId: inv!.id })));
         return inv!.id;
       });
@@ -260,9 +261,9 @@ export function invoicingRoutes(db: Db) {
       const customer = body.customerId ? (await db.select().from(invoiceCustomers).where(eq(invoiceCustomers.id, body.customerId)))[0] : undefined;
       if (body.customerId && !customer) throw new HttpError(404, 'Kunde nicht gefunden');
       const sb = (await getInvoiceSettings(db)).defaults.smallBusiness;
-      const { rows, totals } = prepareItems(body.items, sb, (await getActive(db)).tables);
+      const { rows, totals } = prepareItems(body.items, sb, (await getActive(db)).tables, { pct: body.discountPct, cents: body.discountCents });
       await db.transaction(async (tx) => {
-        await tx.update(invoices).set({ customerId: customer?.id ?? null, customer: customer ? customerSnap(customer) : { name: '' }, issueDate: body.issueDate, serviceFrom: body.serviceFrom ?? null, serviceTo: body.serviceTo ?? null, dueDate: body.dueDate ?? null, title: body.title, reference: body.reference, intro: body.intro, outro: body.outro, smallBusiness: sb, netCents: totals.netCents, taxCents: totals.taxCents, grossCents: totals.grossCents, taxBreakdown: totals.breakdown, updatedAt: new Date() }).where(eq(invoices.id, id));
+        await tx.update(invoices).set({ customerId: customer?.id ?? null, customer: customer ? customerSnap(customer) : { name: '' }, issueDate: body.issueDate, serviceFrom: body.serviceFrom ?? null, serviceTo: body.serviceTo ?? null, dueDate: body.dueDate ?? null, title: body.title, reference: body.reference, intro: body.intro, outro: body.outro, smallBusiness: sb, discountPct: body.discountPct, discountCents: body.discountCents, discountAmountCents: totals.discountAmountCents, netCents: totals.netCents, taxCents: totals.taxCents, grossCents: totals.grossCents, taxBreakdown: totals.breakdown, updatedAt: new Date() }).where(eq(invoices.id, id));
         await tx.delete(invoiceItems).where(eq(invoiceItems.invoiceId, id));
         if (rows.length) await tx.insert(invoiceItems).values(rows.map((r) => ({ ...r, invoiceId: id })));
       });
@@ -291,8 +292,8 @@ export function invoicingRoutes(db: Db) {
         const settings = settingsSchema.parse(row?.data ?? {});
         if (!settings.company.name.trim()) throw new HttpError(400, 'Bitte zuerst unter Einstellungen → Rechnungen die Firmendaten eintragen.', 'validation');
         if (cur.smallBusiness !== settings.defaults.smallBusiness) {
-          const t = invoiceTotals(items, settings.defaults.smallBusiness);
-          await tx.update(invoices).set({ smallBusiness: settings.defaults.smallBusiness, netCents: t.netCents, taxCents: t.taxCents, grossCents: t.grossCents, taxBreakdown: t.breakdown }).where(eq(invoices.id, id));
+          const t = invoiceTotals(items, settings.defaults.smallBusiness, { pct: cur.discountPct, cents: cur.discountCents });
+          await tx.update(invoices).set({ smallBusiness: settings.defaults.smallBusiness, discountAmountCents: t.discountAmountCents, netCents: t.netCents, taxCents: t.taxCents, grossCents: t.grossCents, taxBreakdown: t.breakdown }).where(eq(invoices.id, id));
         }
         const key = counterKey(settings.numbering.pattern, cur.issueDate);
         const counter = (settings.numbering.counters[key] ?? 0) + 1;
@@ -327,7 +328,7 @@ export function invoicingRoutes(db: Db) {
       const settings = await getInvoiceSettings(db);
       const issue = today();
       const nid = await db.transaction(async (tx) => {
-        const [n] = await tx.insert(invoices).values({ customerId: inv.customerId, customer: inv.customer, issueDate: issue, dueDate: addDays(issue, settings.defaults.paymentDays), title: inv.title, reference: inv.reference, intro: inv.intro, outro: inv.outro, smallBusiness: inv.smallBusiness, netCents: inv.netCents, taxCents: inv.taxCents, grossCents: inv.grossCents, taxBreakdown: inv.taxBreakdown, createdBy: req.user!.id }).returning({ id: invoices.id });
+        const [n] = await tx.insert(invoices).values({ customerId: inv.customerId, customer: inv.customer, issueDate: issue, dueDate: addDays(issue, settings.defaults.paymentDays), title: inv.title, reference: inv.reference, intro: inv.intro, outro: inv.outro, smallBusiness: inv.smallBusiness, discountPct: inv.discountPct, discountCents: inv.discountCents, discountAmountCents: inv.discountAmountCents, netCents: inv.netCents, taxCents: inv.taxCents, grossCents: inv.grossCents, taxBreakdown: inv.taxBreakdown, createdBy: req.user!.id }).returning({ id: invoices.id });
         if (items.length) await tx.insert(invoiceItems).values(items.map(({ id: _i, invoiceId: _v, ...r }) => ({ ...r, invoiceId: n!.id })));
         return n!.id;
       });

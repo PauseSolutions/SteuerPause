@@ -50,7 +50,8 @@ test('Rechnungen: Firmendaten, Standard-Leistungen, Kunde, StBVV-Gebühr, Abschl
   await page.getByRole('button', { name: 'Freie Position' }).click();
   await page.getByLabel('Bezeichnung Position 2').fill('Beratung');
   await page.getByLabel('Einzelpreis Position 2').fill('150');
-  await expect(page.locator('.inv-totals .grand')).toContainText('Rechnungsbetrag');
+  await page.getByLabel('Gesamtrabatt', { exact: true }).fill('10');
+  await expect(page.locator('.inv-totals .grand')).toContainText('579,63'); // (391,20 + 150) − 10 % + 19 % USt.
   await page.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expect(page.locator('.toasts')).toContainText('Entwurf gespeichert');
 

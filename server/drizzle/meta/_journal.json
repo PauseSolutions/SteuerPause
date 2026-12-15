@@ -183,6 +183,13 @@
       "when": 1797334336676,
       "tag": "0025_stbvv_data",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797335307323,
+      "tag": "0026_invoice_total_discount",
+      "breakpoints": true
     }
   ]
 }

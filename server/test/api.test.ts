@@ -1687,4 +1687,15 @@ describe('Rechte und Aufgaben-Boards', () => {
       expect((await app.inject({ method: 'POST', url: '/api/invoicing/stbvv/check', headers: chef, payload: {} })).statusCode).toBe(422);
     } finally { setLawFetcher(null); }
   });
+  it('Rechnungen: Gesamtrabatt wird anteilig auf die Steuersätze verteilt', async () => {
+    const { invoiceTotals } = await import('../src/lib/invoiceCalc.js');
+    const items = [{ quantity: 1, unitPriceCents: 54120, discountPct: 0, taxRate: 19 }, { quantity: 1, unitPriceCents: 10000, discountPct: 0, taxRate: 7 }];
+    const t = invoiceTotals(items, false, { pct: 10, cents: 0 });
+    expect(t).toMatchObject({ subtotalCents: 64120, discountAmountCents: 6412, netCents: 57708 });
+    expect(t.breakdown.map((b) => b.netCents)).toEqual([48708, 9000]);
+    expect(t.grossCents).toBe(57708 + Math.round(48708 * 0.19) + Math.round(9000 * 0.07));
+    expect(invoiceTotals(items, false, { pct: 0, cents: 99999999 }).netCents).toBe(0); // nie mehr als die Summe
+    expect(invoiceTotals(items, false, { pct: 0, cents: 1000 }).discountAmountCents).toBe(1000);
+    expect(invoiceTotals(items, true).netCents).toBe(64120);
+  });
 });

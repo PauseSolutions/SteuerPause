@@ -180,3 +180,6 @@ Einstellungen → Rechnungen: Firmendaten, USt-IdNr., Bank, Nummernmuster und de
 
 ### UC-82 Gebührenverordnung aktualisieren
 Einstellungen → Rechnungen → „Gebührenverordnung (StBVV)“ → „Auf Änderungen prüfen“. Das Portal vergleicht die Tabellen A–C und den Wortlaut der Gebührenparagrafen mit gesetze-im-internet.de. Bei Änderungen werden die Unterschiede angezeigt; „Übernehmen“ gilt ab sofort für neue Rechnungen (abgeschlossene bleiben unverändert). Geänderter Wortlaut wird nur gemeldet – die Standard-Leistungen müssen dann von Hand abgeglichen werden.
+
+### UC-83 Gesamtrabatt auf eine Rechnung
+Im Rechnungsentwurf unter den Positionen „Gesamtrabatt“ eintragen, wahlweise in % oder als Betrag in €. Auf der Rechnung erscheinen Zwischensumme und Gesamtrabatt; der Rabatt wird bei mehreren Steuersätzen anteilig verteilt, die Umsatzsteuer wird auf den rabattierten Betrag berechnet.

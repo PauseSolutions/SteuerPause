@@ -10,7 +10,7 @@ export interface PdfInvoice {
   number: string | null; status: string; title: string; reference: string; intro: string; outro: string;
   issueDate: string; serviceFrom: string | null; serviceTo: string | null; dueDate: string | null; smallBusiness: boolean;
   customer: PdfCustomer; items: PdfItem[];
-  totals: { netCents: number; taxCents: number; grossCents: number; breakdown: { rate: number; netCents: number; taxCents: number }[] };
+  totals: { subtotalCents?: number; discountAmountCents?: number; discountPct?: number; netCents: number; taxCents: number; grossCents: number; breakdown: { rate: number; netCents: number; taxCents: number }[] };
 }
 
 const MM = 2.83465;
@@ -166,6 +166,10 @@ export function renderInvoicePdf(settings: InvoiceSettings, inv: PdfInvoice, des
     doc.font(strong ? FB : F).text(value, tx + tw * 0.5, y, { width: tw * 0.5, align: 'right' });
     doc.y = y + (strong ? fs + 6 : fs + 4);
   };
+  if ((inv.totals.discountAmountCents ?? 0) > 0) {
+    row('Zwischensumme', eur(inv.totals.subtotalCents ?? inv.totals.netCents + inv.totals.discountAmountCents!));
+    row(inv.totals.discountPct ? `Gesamtrabatt ${num(inv.totals.discountPct)} %` : 'Gesamtrabatt', `-${eur(inv.totals.discountAmountCents!)}`);
+  }
   row(inv.smallBusiness ? 'Rechnungsbetrag' : 'Nettobetrag', eur(inv.totals.netCents), inv.smallBusiness);
   if (!inv.smallBusiness) {
     for (const t of inv.totals.breakdown) row(`zzgl. ${num(t.rate)} % USt. auf ${eur(t.netCents)}`, eur(t.taxCents));
