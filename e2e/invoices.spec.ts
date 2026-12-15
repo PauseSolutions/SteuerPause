@@ -3,6 +3,8 @@ import { ADMIN, login } from './helpers';
 
 const CUST = `Müller ${Date.now()} GmbH`;
 test('Rechnungen: Firmendaten, Standard-Leistungen, Kunde, StBVV-Gebühr, Abschließen mit Nummer, PDF, bezahlt', async ({ page }) => {
+  const csp: string[] = [];
+  page.on('console', (m) => { if (/Content Security Policy|Refused to/i.test(m.text())) csp.push(m.text()); });
   await login(page, ADMIN.email, ADMIN.password);
   await expect(page.getByRole('link', { name: 'Rechnungen', exact: true })).toBeVisible(); // Chef hat das Recht standardmäßig
 
@@ -11,6 +13,8 @@ test('Rechnungen: Firmendaten, Standard-Leistungen, Kunde, StBVV-Gebühr, Abschl
   await page.getByLabel('Firmenname', { exact: true }).fill('Steuer-Pause E2E GmbH');
   await page.getByLabel('IBAN', { exact: true }).fill('DE02120300000000202051');
   await expect(page.locator('iframe[title="Rechnungsvorschau"]')).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(csp, 'Vorschau darf nicht von der CSP blockiert werden').toEqual([]);
   await expect(page.getByText('Gebührenverordnung (StBVV)')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Auf Änderungen prüfen' })).toBeVisible();
   await page.getByRole('button', { name: 'Speichern' }).click();
