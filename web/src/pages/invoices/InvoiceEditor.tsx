@@ -76,7 +76,7 @@ export function InvoiceEditor({ me: _me }: { me: Me }) {
   const settings = useQuery({ queryKey: ['inv-settings'], queryFn: () => api<Settings>('/invoicing/settings') });
   const tables = useTables();
 
-  const [f, setF] = useState<{ customerId: string; issueDate: string; serviceFrom: string; serviceTo: string; dueDate: string; title: string; reference: string; intro: string; outro: string; small: boolean } | null>(null);
+  const [f, setF] = useState<{ customerId: string; issueDate: string; serviceFrom: string; serviceTo: string; dueDate: string; title: string; reference: string; intro: string; outro: string } | null>(null);
   const [items, setItems] = useState<EditItem[]>([]);
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -90,22 +90,24 @@ export function InvoiceEditor({ me: _me }: { me: Me }) {
     const d = inv.data; if (!d || !services.data) return;
     if (loaded.current === `${d.id}:${d.updatedAt ?? ''}` && f) return;
     loaded.current = `${d.id}:${d.updatedAt ?? ''}`;
-    setF({ customerId: d.customerId ?? '', issueDate: d.issueDate, serviceFrom: d.serviceFrom ?? '', serviceTo: d.serviceTo ?? '', dueDate: d.dueDate ?? '', title: d.title, reference: d.reference, intro: d.intro, outro: d.outro, small: d.smallBusiness });
+    setF({ customerId: d.customerId ?? '', issueDate: d.issueDate, serviceFrom: d.serviceFrom ?? '', serviceTo: d.serviceTo ?? '', dueDate: d.dueDate ?? '', title: d.title, reference: d.reference, intro: d.intro, outro: d.outro });
     setItems(d.items.map((i) => toEdit(i, services.data.find((s) => s.id === i.serviceId))));
     setDirty(false);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- nur bei neuem Stand vom Server
   }, [inv.data, services.data]);
 
   const draft = inv.data?.status === 'draft';
+  /** Kleinunternehmer gilt für die ganze Firma (Einstellungen), nicht je Rechnung; abgeschlossene Rechnungen behalten ihren Stand */
+  const small = draft ? !!settings.data?.defaults.smallBusiness : !!inv.data?.smallBusiness;
   const dtoItems = useMemo(() => items.map((i) => fromEdit(i, tables.data)), [items, tables.data]);
-  const tot = useMemo(() => totals(dtoItems, !!f?.small), [dtoItems, f?.small]);
+  const tot = useMemo(() => totals(dtoItems, small), [dtoItems, small]);
   const set = <K extends keyof NonNullable<typeof f>>(k: K, v: NonNullable<typeof f>[K]) => { setF((s) => (s ? { ...s, [k]: v } : s)); setDirty(true); };
   const setItem = (key: string, patch: Partial<EditItem>) => { setItems((l) => l.map((i) => (i.key === key ? { ...i, ...patch } : i))); setDirty(true); };
   const setStbvv = (key: string, patch: Partial<NonNullable<EditItem['stbvv']>>) => { setItems((l) => l.map((i) => (i.key === key && i.stbvv ? { ...i, stbvv: { ...i.stbvv, ...patch } } : i))); setDirty(true); };
 
   const body = () => ({
     customerId: f!.customerId || null, issueDate: f!.issueDate, serviceFrom: f!.serviceFrom || null, serviceTo: f!.serviceTo || null, dueDate: f!.dueDate || null,
-    title: f!.title, reference: f!.reference, intro: f!.intro, outro: f!.outro, smallBusiness: f!.small, items: dtoItems,
+    title: f!.title, reference: f!.reference, intro: f!.intro, outro: f!.outro, smallBusiness: small, items: dtoItems,
   });
   const refresh = () => { void qc.invalidateQueries({ queryKey: ['invoice', id] }); void qc.invalidateQueries({ queryKey: ['invoices'] }); void qc.invalidateQueries({ queryKey: ['inv-summary'] }); };
   const save = async (quiet = false) => {
@@ -200,7 +202,6 @@ export function InvoiceEditor({ me: _me }: { me: Me }) {
             <div className="field"><span>Leistungszeitraum von</span><DateField value={f.serviceFrom} onChange={(v) => set('serviceFrom', v)} label="Leistungszeitraum von" /></div>
             <div className="field"><span>Leistungszeitraum bis</span><DateField value={f.serviceTo} onChange={(v) => set('serviceTo', v)} label="Leistungszeitraum bis" /></div>
             <label className="field"><span>Ihr Zeichen / Referenz</span><input value={f.reference} onChange={(e) => set('reference', e.target.value)} maxLength={120} /></label>
-            <label className="switch" style={{ alignSelf: 'end' }}><input type="checkbox" checked={f.small} onChange={(e) => set('small', e.target.checked)} /><span>Kleinunternehmer (§ 19 UStG)<small>keine Umsatzsteuer</small></span></label>
             <label className="field" style={{ gridColumn: '1 / -1' }}><span>Einleitung</span><textarea rows={3} value={f.intro} onChange={(e) => set('intro', e.target.value)} maxLength={3000} /></label>
           </div>
 
@@ -245,7 +246,7 @@ export function InvoiceEditor({ me: _me }: { me: Me }) {
                       <label className="field"><span>Einzelpreis netto (€)</span><input value={it.price} inputMode="decimal" onChange={(e) => setItem(it.key, { price: e.target.value })} aria-label={`Einzelpreis Position ${k + 1}`} /></label>
                     </>}
                     <label className="field"><span>Rabatt (%)</span><input value={it.discount} inputMode="decimal" onChange={(e) => setItem(it.key, { discount: e.target.value })} placeholder="0" /></label>
-                    {!f.small && <label className="field"><span>USt. (%)</span><input value={it.tax} inputMode="decimal" onChange={(e) => setItem(it.key, { tax: e.target.value })} /></label>}
+                    {!small && <label className="field"><span>USt. (%)</span><input value={it.tax} inputMode="decimal" onChange={(e) => setItem(it.key, { tax: e.target.value })} /></label>}
                     <div className="calc-out right"><div className="muted small">Netto</div><strong>{eur(itemNet(dto))}</strong></div>
                   </div>
                   <textarea className="inv-desc" rows={2} value={it.description} onChange={(e) => setItem(it.key, { description: e.target.value })} placeholder="Beschreibung (optional)" aria-label={`Beschreibung Position ${k + 1}`} maxLength={3000} />
@@ -261,7 +262,7 @@ export function InvoiceEditor({ me: _me }: { me: Me }) {
 
           <div className="inv-totals">
             <div><span>Netto</span><span>{eur(tot.netCents)}</span></div>
-            {!f.small && tot.breakdown.map((t) => <div key={t.rate}><span>USt. {fmtNum(t.rate)} %</span><span>{eur(t.taxCents)}</span></div>)}
+            {!small && tot.breakdown.map((t) => <div key={t.rate}><span>USt. {fmtNum(t.rate)} %</span><span>{eur(t.taxCents)}</span></div>)}
             <div className="grand"><span>Rechnungsbetrag</span><span>{eur(tot.grossCents)}</span></div>
           </div>
           <label className="field"><span>Schlusstext</span><textarea rows={4} value={f.outro} onChange={(e) => set('outro', e.target.value)} maxLength={3000} /></label>

@@ -259,9 +259,10 @@ export function invoicingRoutes(db: Db) {
       const body = invoiceBody.parse(req.body);
       const customer = body.customerId ? (await db.select().from(invoiceCustomers).where(eq(invoiceCustomers.id, body.customerId)))[0] : undefined;
       if (body.customerId && !customer) throw new HttpError(404, 'Kunde nicht gefunden');
-      const { rows, totals } = prepareItems(body.items, body.smallBusiness, (await getActive(db)).tables);
+      const sb = (await getInvoiceSettings(db)).defaults.smallBusiness;
+      const { rows, totals } = prepareItems(body.items, sb, (await getActive(db)).tables);
       await db.transaction(async (tx) => {
-        await tx.update(invoices).set({ customerId: customer?.id ?? null, customer: customer ? customerSnap(customer) : { name: '' }, issueDate: body.issueDate, serviceFrom: body.serviceFrom ?? null, serviceTo: body.serviceTo ?? null, dueDate: body.dueDate ?? null, title: body.title, reference: body.reference, intro: body.intro, outro: body.outro, smallBusiness: body.smallBusiness, netCents: totals.netCents, taxCents: totals.taxCents, grossCents: totals.grossCents, taxBreakdown: totals.breakdown, updatedAt: new Date() }).where(eq(invoices.id, id));
+        await tx.update(invoices).set({ customerId: customer?.id ?? null, customer: customer ? customerSnap(customer) : { name: '' }, issueDate: body.issueDate, serviceFrom: body.serviceFrom ?? null, serviceTo: body.serviceTo ?? null, dueDate: body.dueDate ?? null, title: body.title, reference: body.reference, intro: body.intro, outro: body.outro, smallBusiness: sb, netCents: totals.netCents, taxCents: totals.taxCents, grossCents: totals.grossCents, taxBreakdown: totals.breakdown, updatedAt: new Date() }).where(eq(invoices.id, id));
         await tx.delete(invoiceItems).where(eq(invoiceItems.invoiceId, id));
         if (rows.length) await tx.insert(invoiceItems).values(rows.map((r) => ({ ...r, invoiceId: id })));
       });
@@ -289,6 +290,10 @@ export function invoicingRoutes(db: Db) {
         const [row] = await tx.select().from(invoiceSettings).where(eq(invoiceSettings.id, 1)).for('update');
         const settings = settingsSchema.parse(row?.data ?? {});
         if (!settings.company.name.trim()) throw new HttpError(400, 'Bitte zuerst unter Einstellungen → Rechnungen die Firmendaten eintragen.', 'validation');
+        if (cur.smallBusiness !== settings.defaults.smallBusiness) {
+          const t = invoiceTotals(items, settings.defaults.smallBusiness);
+          await tx.update(invoices).set({ smallBusiness: settings.defaults.smallBusiness, netCents: t.netCents, taxCents: t.taxCents, grossCents: t.grossCents, taxBreakdown: t.breakdown }).where(eq(invoices.id, id));
+        }
         const key = counterKey(settings.numbering.pattern, cur.issueDate);
         const counter = (settings.numbering.counters[key] ?? 0) + 1;
         settings.numbering.counters[key] = counter;
