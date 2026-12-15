@@ -171,3 +171,9 @@ Ein Menüpunkt, sieben Reiter (neu: API-Schlüssel) (`/einstellungen/…`).
 
 ### UC-70 Clockodo-Abgleich (nur Server/n8n, nicht in der App)
 - Ein n8n-Workflow spiegelt Zeiten aus Clockodo in das Portal (`POST /time/sync`). Doku und Workflow: [`n8n/`](n8n/).
+
+### UC-80 Rechnung schreiben (Recht „Rechnungen“)
+Rechnungen → Neue Rechnung → Kunde wählen (oder neu anlegen) → Leistungen aus dem Katalog hinzufügen (bei StBVV-Leistungen Gegenstandswert und Zehntelsatz, z. B. 3/10, die Gebühr wird berechnet) → Speichern → Abschließen (vergibt die Nummer, danach unveränderbar) → PDF ansehen → später „Als bezahlt markieren“.
+
+### UC-81 Rechnungsdesign und Firmendaten
+Einstellungen → Rechnungen: Firmendaten, USt-IdNr., Bank, Nummernmuster und der Design-Generator (Farbe, Schrift, Logo, Kopf-/Fußzeile, Tabellenstil) mit Live-PDF-Vorschau.

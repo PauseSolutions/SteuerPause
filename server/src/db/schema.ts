@@ -326,3 +326,114 @@ export const cardAssignees = pgTable(
   },
   (t) => [primaryKey({ columns: [t.cardId, t.userId] }), index('card_assignees_user_idx').on(t.userId)],
 );
+
+/* ------------------------------------------------------------------ Rechnungen */
+
+/** Einstellungen der Rechnungsstellung (genau eine Zeile): Firmendaten, Nummernkreis, Texte, Design – als geprüftes JSON */
+export const invoiceSettings = pgTable('invoice_settings', {
+  id: integer('id').primaryKey().default(1),
+  data: jsonb('data').notNull().default({}),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const invoiceCustomers = pgTable('invoice_customers', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  /** Kundennummer (frei vergebbar) */
+  number: text('number').notNull().default(''),
+  name: text('name').notNull(),
+  contact: text('contact').notNull().default(''),
+  street: text('street').notNull().default(''),
+  zip: text('zip').notNull().default(''),
+  city: text('city').notNull().default(''),
+  country: text('country').notNull().default('Deutschland'),
+  email: text('email').notNull().default(''),
+  phone: text('phone').notNull().default(''),
+  vatId: text('vat_id').notNull().default(''),
+  notes: text('notes').notNull().default(''),
+  archived: boolean('archived').notNull().default(false),
+  createdAt: createdAt(),
+});
+
+/** Leistungskatalog: eigene Leistungen und aus dem Standard (z. B. StBVV) übernommene */
+export const invoiceServices = pgTable('invoice_services', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  description: text('description').notNull().default(''),
+  /** Bereich/Kategorie (z. B. „Steuererklärungen“, „Buchführung“) */
+  area: text('area').notNull().default(''),
+  /** 'fixed' = Festpreis/Betrag, 'hourly' = Zeitgebühr (Stunden), 'stbvv' = Gebühr nach Gegenstandswert, Tabelle und Zehntelsatz */
+  kind: text('kind').notNull().default('fixed'),
+  unit: text('unit').notNull().default('Stk.'),
+  unitPriceCents: integer('unit_price_cents').notNull().default(0),
+  taxRate: doublePrecision('tax_rate').notNull().default(19),
+  /** StBVV: Tabelle 'A' | 'B' | 'C' und Rahmen in Zehnteln (z. B. 1/10 bis 6/10, Vorschlag 3/10) */
+  stbvvTable: text('stbvv_table'),
+  tenthFrom: doublePrecision('tenth_from'),
+  tenthTo: doublePrecision('tenth_to'),
+  tenthDefault: doublePrecision('tenth_default'),
+  /** Bezeichnung des Gegenstandswerts (z. B. „Summe der positiven Einkünfte“) und Mindestgegenstandswert in Euro */
+  valueLabel: text('value_label').notNull().default(''),
+  valueMin: doublePrecision('value_min'),
+  /** Fundstelle, z. B. „§ 24 Abs. 1 Nr. 1 StBVV“ */
+  paragraph: text('paragraph').notNull().default(''),
+  /** 'custom' = selbst angelegt, 'standard' = aus dem Standardkatalog übernommen */
+  source: text('source').notNull().default('custom'),
+  standardKey: text('standard_key'),
+  active: boolean('active').notNull().default(true),
+  createdAt: createdAt(),
+});
+
+export const invoices = pgTable(
+  'invoices',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** Rechnungsnummer – erst beim Abschließen vergeben (lückenlos je Nummernkreis) */
+    number: text('number').unique(),
+    /** 'draft' | 'open' (gestellt) | 'paid' | 'cancelled' */
+    status: text('status').notNull().default('draft'),
+    customerId: uuid('customer_id').references(() => invoiceCustomers.id, { onDelete: 'set null' }),
+    /** Kundendaten zum Zeitpunkt der Rechnung (bleiben bei späteren Änderungen unverändert) */
+    customer: jsonb('customer').notNull().default({}),
+    /** Absenderdaten zum Zeitpunkt des Abschließens */
+    seller: jsonb('seller'),
+    issueDate: date('issue_date', { mode: 'string' }).notNull(),
+    serviceFrom: date('service_from', { mode: 'string' }),
+    serviceTo: date('service_to', { mode: 'string' }),
+    dueDate: date('due_date', { mode: 'string' }),
+    title: text('title').notNull().default('Rechnung'),
+    reference: text('reference').notNull().default(''),
+    intro: text('intro').notNull().default(''),
+    outro: text('outro').notNull().default(''),
+    smallBusiness: boolean('small_business').notNull().default(false),
+    netCents: integer('net_cents').notNull().default(0),
+    taxCents: integer('tax_cents').notNull().default(0),
+    grossCents: integer('gross_cents').notNull().default(0),
+    taxBreakdown: jsonb('tax_breakdown').notNull().default([]),
+    paidAt: date('paid_at', { mode: 'string' }),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('invoices_status_idx').on(t.status), index('invoices_customer_idx').on(t.customerId)],
+);
+
+export const invoiceItems = pgTable(
+  'invoice_items',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    invoiceId: uuid('invoice_id').notNull().references(() => invoices.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull().default(0),
+    serviceId: uuid('service_id').references(() => invoiceServices.id, { onDelete: 'set null' }),
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    quantity: doublePrecision('quantity').notNull().default(1),
+    unit: text('unit').notNull().default('Stk.'),
+    unitPriceCents: integer('unit_price_cents').notNull().default(0),
+    discountPct: doublePrecision('discount_pct').notNull().default(0),
+    taxRate: doublePrecision('tax_rate').notNull().default(19),
+    netCents: integer('net_cents').notNull().default(0),
+    /** StBVV-Angaben (Tabelle, Gegenstandswert, Zehntel, Fundstelle) – nur bei Gebühren nach Gegenstandswert */
+    stbvv: jsonb('stbvv'),
+  },
+  (t) => [index('invoice_items_invoice_idx').on(t.invoiceId)],
+);

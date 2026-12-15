@@ -2625,3 +2625,28 @@ Die Verwaltung der Schlüssel ist **nur mit einer Anmeldung** möglich, nicht mi
 ## Arbeitsvertrag ohne Zeitbindung (Provision)
 
 Personen mit Provisions-Vertrag haben **`timeBinding: false`** (Standard `true`). Sie erfassen weiterhin Zeiten (gesetzliche bzw. interne Pflicht; Pausen- und Höchstarbeitszeit-Prüfung gilt weiter), es gibt aber **kein Soll und keine Überstunden**. Das Merkmal steht in `GET /users`, `POST/PATCH /users/{id}` (`timeBinding`), `GET /auth/me` und Token-Login (`timeBinding`), `GET /overview/team` (je Benutzer) und `GET /reports/overtime` (`timeBinding`). Clients zeigen Überstunden bei `timeBinding: false` **ausgegraut mit Info-Symbol** statt Zahlen (Text: „Arbeitsvertrag ohne Zeitbindung (z. B. Provision) …“); die Zahlen im Bericht sind dann nicht aussagekräftig.
+
+## Rechnungen (Recht `invoices`)
+
+Alle Endpunkte unter `/api/invoicing/…` erfordern das Recht **Rechnungen** (Einstellungen → Rechte). Einstellungen speichern und Vorschau sind nur für Chefs.
+
+| Methode | Pfad | Zweck |
+|---|---|---|
+| GET/PUT | `/invoicing/settings` | Firmendaten, Bank, Nummernmuster, Standardwerte, Design (Zähler bleiben serverseitig) |
+| POST | `/invoicing/preview-pdf` | PDF-Vorschau mit `{design?, settings?}` |
+| GET/POST/PATCH/DELETE | `/invoicing/customers[/:id]` | Kunden (Nummer K-1001 …; Löschen → 409, wenn Rechnungen existieren) |
+| GET/POST/PATCH/DELETE | `/invoicing/services[/:id]` | Leistungen: `fixed`, `hourly`, `stbvv` (Tabelle A/B/C, Zehntel von/bis/Standard, Gegenstandswert-Bezeichnung, Mindestwert) |
+| GET | `/invoicing/standard-services` | Standardkatalog nach StBVV (Steuererklärungen, Buchführung, Lohn, Jahresabschluss, Auslagen, Vorlagen wie BWA) |
+| POST | `/invoicing/services/import-standard` | `{keys?}` in die eigenen Leistungen übernehmen (idempotent) |
+| GET | `/invoicing/stbvv/fee?table=A&value=50000&tenth=3` | Gebühr in Cent (volle Gebühr 10/10 × Zehntel) |
+| GET | `/invoicing/stbvv/tables` | Gebührentabellen A, B, C |
+| GET | `/invoicing/summary` | Kennzahlen (offen, überfällig, bezahlt) |
+| GET | `/invoicing/invoices?status&q&customerId&year` | Liste (`status=overdue` möglich) |
+| POST | `/invoicing/invoices` | neuer Entwurf mit Standardwerten |
+| GET/PUT/DELETE | `/invoicing/invoices/:id` | lesen; ändern und löschen nur im Entwurf |
+| POST | `/invoicing/invoices/:id/finalize` | abschließen: lückenlose Nummer, Absender-Schnappschuss, unveränderbar |
+| POST | `/invoicing/invoices/:id/paid` | `{paid, paidAt?}` |
+| POST | `/invoicing/invoices/:id/cancel` / `duplicate` | stornieren / als Entwurf kopieren |
+| GET | `/invoicing/invoices/:id/pdf` | Rechnung als PDF |
+
+Gebühren nach StBVV werden serverseitig neu berechnet (außer bei `priceOverride`). Tabellen: Anlagen 1–3 StBVV, Fassung BGBl. 2025 I Nr. 105 (Quelle: gesetze-im-internet.de/stbgebv). Nicht enthalten: Tabelle D (Landwirtschaft, § 39).

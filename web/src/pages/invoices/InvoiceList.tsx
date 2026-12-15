@@ -1,0 +1,68 @@
+import { useQuery } from '@tanstack/react-query';
+import { Plus } from 'lucide-react';
+import { Link, useNavigate } from 'react-router';
+import { api, dateDE } from '../../api';
+import { useToast } from '../../ui';
+import { useUrlParam } from '../../urlState';
+import { eur, statusLabel, type InvoiceRow, type Summary } from './shared';
+
+const FILTERS = [['alle', 'Alle'], ['draft', 'Entwürfe'], ['open', 'Offen'], ['overdue', 'Überfällig'], ['paid', 'Bezahlt'], ['cancelled', 'Storniert']] as const;
+
+export function InvoiceList() {
+  const navigate = useNavigate();
+  const toast = useToast();
+  const [status, setStatus] = useUrlParam('status', 'alle');
+  const [q, setQ] = useUrlParam('q', '');
+  const sum = useQuery({ queryKey: ['inv-summary'], queryFn: () => api<Summary>('/invoicing/summary') });
+  const list = useQuery({ queryKey: ['invoices', status, q], queryFn: () => api<InvoiceRow[]>(`/invoicing/invoices?${status !== 'alle' ? `status=${status}&` : ''}${q ? `q=${encodeURIComponent(q)}` : ''}`) });
+  const create = async () => {
+    try { const inv = await api<{ id: string }>('/invoicing/invoices', { method: 'POST', body: {} }); navigate(`/rechnungen/${inv.id}`); } catch (e) { toast((e as Error).message, 'error'); }
+  };
+  const s = sum.data;
+  return (
+    <>
+      <div className="abs-toolbar">
+        <div className="abs-title"><h2>Rechnungen</h2><span className="muted small">Rechnungen schreiben, abschließen und als PDF versenden</span></div>
+        <button type="button" className="btn primary" onClick={() => void create()}><Plus size={17} /> Neue Rechnung</button>
+      </div>
+      <div className="abs-kpis inv-kpis">
+        <div className="kpi"><div className="muted small">Offen</div><div className="big">{eur(s?.openCents ?? 0)}</div><div className="muted small">{s?.openCount ?? 0} Rechnungen</div></div>
+        <div className="kpi"><div className="muted small">Überfällig</div><div className={`big ${s?.overdueCount ? 'neg' : ''}`}>{eur(s?.overdueCents ?? 0)}</div><div className="muted small">{s?.overdueCount ?? 0} Rechnungen</div></div>
+        <div className="kpi"><div className="muted small">Umsatz {new Date().getFullYear()} (netto)</div><div className="big">{eur(s?.yearNetCents ?? 0)}</div><div className="muted small">brutto {eur(s?.yearGrossCents ?? 0)}</div></div>
+        <div className="kpi"><div className="muted small">Entwürfe</div><div className="big">{s?.draftCount ?? 0}</div></div>
+      </div>
+      <section className="card">
+        <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: '0.8rem' }}>
+          <div className="abs-filter" role="group" aria-label="Status filtern" style={{ margin: 0 }}>
+            {FILTERS.map(([k, l]) => <button key={k} type="button" className={status === k ? 'on' : ''} aria-pressed={status === k} onClick={() => setStatus(k)}>{l}</button>)}
+          </div>
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Suchen: Nummer, Kunde, Zeichen …" aria-label="Rechnungen suchen" style={{ minWidth: '16rem' }} />
+        </div>
+        {list.data && list.data.length === 0 ? (
+          <div className="empty"><strong>Keine Rechnungen gefunden</strong><span>Lege mit „Neue Rechnung“ die erste an.</span></div>
+        ) : (
+          <div className="table-wrap">
+            <table className="abs-table inv-table">
+              <thead><tr><th>Nummer</th><th>Kunde</th><th>Datum</th><th>Fällig</th><th className="num">Betrag</th><th>Status</th></tr></thead>
+              <tbody>
+                {(list.data ?? []).map((r) => {
+                  const st = r.overdue ? 'overdue' : r.status;
+                  return (
+                    <tr key={r.id}>
+                      <td><Link className="link" to={`/rechnungen/${r.id}`}><strong>{r.number ?? 'Entwurf'}</strong></Link></td>
+                      <td>{r.customerName || <span className="muted">–</span>}{r.reference && <div className="muted small">{r.reference}</div>}</td>
+                      <td>{dateDE(r.issueDate)}</td>
+                      <td>{r.dueDate ? dateDE(r.dueDate) : '–'}</td>
+                      <td className="num"><strong>{eur(r.grossCents)}</strong></td>
+                      <td><span className={`badge inv-${st}`}>{statusLabel[st]}</span></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </>
+  );
+}

@@ -3,6 +3,7 @@ import type { Role } from './auth.js';
 /** Rechte, die zusätzlich zur Rolle einzeln vergeben werden können. Die Rolle „chef“ (Teamleitung) hat standardmäßig alle, einzelne lassen sich aber abschalten. */
 export const PERMISSIONS = [
   { key: 'boards', label: 'Aufgaben-Boards', description: 'Darf die Aufgaben-Seite nutzen, eigene Boards anlegen und an Boards mitarbeiten, auf die er Zugriff hat.' },
+  { key: 'invoices', label: 'Rechnungen', description: 'Darf die Rechnungs-Seite nutzen: Kunden und Leistungen verwalten, Rechnungen anlegen, abschließen und als PDF laden.' },
 ] as const;
 export type PermissionKey = (typeof PERMISSIONS)[number]['key'];
 export const PERMISSION_KEYS: string[] = PERMISSIONS.map((p) => p.key);

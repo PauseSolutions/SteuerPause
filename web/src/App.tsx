@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarOff, CircleCheckBig, Clock, KanbanSquare, KeyRound, LayoutDashboard, LogOut, Menu, Monitor, Moon, Settings, ShieldCheck, Sun, UsersRound, X } from 'lucide-react';
+import { CalendarOff, CircleCheckBig, Clock, KanbanSquare, KeyRound, Receipt, LayoutDashboard, LogOut, Menu, Monitor, Moon, Settings, ShieldCheck, Sun, UsersRound, X } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router';
 import { api, ApiError, isPriv, roleLabel, type Absence, type Me, type Settings as AppSettings, type SickTodo, type Theme } from './api';
@@ -17,6 +17,7 @@ import { Card, ErrorMsg, Field, formData, post, useApiMutation, useToast } from 
 // Seltener genutzte, schwere Seiten werden erst bei Bedarf geladen (kleineres Start-Paket; FullCalendar nur in der Zeiterfassung)
 const TimePage = lazy(() => import('./pages/time').then((m) => ({ default: m.TimePage })));
 const BoardsRoutes = lazy(() => import('./pages/boards').then((m) => ({ default: m.BoardsRoutes })));
+const InvoicesRoutes = lazy(() => import('./pages/invoices').then((m) => ({ default: m.InvoicesRoutes })));
 const AdminPage = lazy(() => import('./pages/admin').then((m) => ({ default: m.AdminPage })));
 
 const titles: Record<string, [string, string]> = {
@@ -34,6 +35,8 @@ const titles: Record<string, [string, string]> = {
   '/einstellungen/projekte': ['Einstellungen', 'Projekte für die Zeiterfassung'],
   '/einstellungen/feiertage': ['Einstellungen', 'Gesetzliche Feiertage je Bundesland und betriebliche freie Tage'],
   '/einstellungen/benachrichtigungen': ['Einstellungen', 'E-Mail-Benachrichtigungen an/aus, Absender und Testversand'],
+  '/rechnungen': ['Rechnungen', 'Rechnungen schreiben, Kunden und Leistungen verwalten'],
+  '/einstellungen/rechnungen': ['Einstellungen', 'Firmendaten, Nummernkreis, Texte und Design der Rechnungen'],
   '/einstellungen/api': ['Einstellungen', 'API-Schlüssel für Automatisierungen (z. B. n8n)'],
   '/einstellungen/office365': ['Einstellungen', 'Abwesenheiten in den Office-365-Kalender schreiben'],
   '/einstellungen/allgemein': ['Einstellungen', 'Firma, Sperren und Krankmeldung (AU)'],
@@ -87,7 +90,7 @@ export function App() {
     qc.setQueryData(['me'], null);
     setMenuOpen(false);
   };
-  const [title, subtitle] = titles[loc.pathname] ?? (loc.pathname.startsWith('/team/') ? ['Mitarbeiter', 'Alle Informationen auf einer Seite'] : loc.pathname.startsWith('/aufgaben/') ? ['Aufgaben', ''] : ['', '']);
+  const [title, subtitle] = titles[loc.pathname] ?? (loc.pathname.startsWith('/team/') ? ['Mitarbeiter', 'Alle Informationen auf einer Seite'] : loc.pathname.startsWith('/aufgaben/') ? ['Aufgaben', ''] : loc.pathname.startsWith('/rechnungen') ? ['Rechnungen', 'Rechnungen schreiben, Kunden und Leistungen verwalten'] : ['', '']);
   type NavItem = { to: string; label: string; icon: typeof Clock; badge?: number };
   // Mitarbeiter sehen nur das, was sie selbst betrifft: Übersicht, Zeiterfassung, Abwesenheiten.
   const main: NavItem[] = [
@@ -95,6 +98,7 @@ export function App() {
     { to: '/zeit', label: 'Zeiterfassung', icon: Clock },
     { to: '/abwesenheiten', label: 'Abwesenheiten', icon: CalendarOff },
     ...(user.permissions?.includes('boards') ? [{ to: '/aufgaben', label: 'Aufgaben', icon: KanbanSquare }] : []),
+    ...(user.permissions?.includes('invoices') ? [{ to: '/rechnungen', label: 'Rechnungen', icon: Receipt }] : []),
   ];
   // Teamleitung (nur Chef): Anträge bearbeiten und Auswertungen
   const teamlead: NavItem[] = isPriv(user)
@@ -155,6 +159,7 @@ export function App() {
             <Route path="/zeit" element={<TimePage me={user} />} />
             <Route path="/abwesenheiten" element={<AbsencesPage me={user} />} />
             <Route path="/aufgaben/*" element={<BoardsRoutes me={user} />} />
+            <Route path="/rechnungen/*" element={<InvoicesRoutes me={user} />} />
             <Route path="/urlaub" element={<Navigate to="/abwesenheiten" replace />} />
             {isPriv(user) && <Route path="/genehmigungen" element={<ApprovalsPage />} />}
             {isPriv(user) && <Route path="/team" element={<TeamPage me={user} />} />}

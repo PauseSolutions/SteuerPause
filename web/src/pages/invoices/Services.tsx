@@ -1,0 +1,168 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { BookDown, Calculator, Pencil, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { Me } from '../../api';
+import { api } from '../../api';
+import { Card, ConfirmDialog, ErrorMsg, Field, useToast } from '../../ui';
+import { centsFromInput, eur, fmtNum, feeCents, fullFeeCents, inputFromCents, numFromInput, tenthOptions, type Service, type ServiceKind, type StandardService, type Tables } from './shared';
+
+const KIND_LABEL: Record<ServiceKind, string> = { fixed: 'Festbetrag', hourly: 'Zeitgebühr / Stunden', stbvv: 'Gebühr nach Gegenstandswert (StBVV)' };
+export const useTables = () => useQuery({ queryKey: ['stbvv-tables'], queryFn: () => api<Tables>('/invoicing/stbvv/tables'), staleTime: Infinity });
+const rate = (s: { tenthFrom: number | null; tenthTo: number | null }) => (s.tenthFrom != null && s.tenthTo != null ? `${fmtNum(s.tenthFrom)}/10 – ${fmtNum(s.tenthTo)}/10` : '');
+
+function ServiceDialog({ service, onClose, onSaved }: { service?: Service; onClose: () => void; onSaved: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => { ref.current?.showModal(); }, []);
+  const [f, setF] = useState({
+    name: service?.name ?? '', description: service?.description ?? '', area: service?.area ?? '', kind: (service?.kind ?? 'fixed') as ServiceKind, unit: service?.unit ?? 'Stk.',
+    price: inputFromCents(service?.unitPriceCents ?? 0), taxRate: String(service?.taxRate ?? 19), table: (service?.stbvvTable ?? 'A') as 'A' | 'B' | 'C',
+    from: String(service?.tenthFrom ?? 1), to: String(service?.tenthTo ?? 10), def: String(service?.tenthDefault ?? 5), valueLabel: service?.valueLabel ?? '', valueMin: service?.valueMin != null ? String(service.valueMin) : '', paragraph: service?.paragraph ?? '',
+  });
+  const [error, setError] = useState<unknown>(null);
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF((s) => ({ ...s, [k]: e.target.value }));
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault(); setError(null);
+    const body = { name: f.name, description: f.description, area: f.area, kind: f.kind, unit: f.kind === 'stbvv' ? 'Stk.' : f.unit, unitPriceCents: f.kind === 'stbvv' ? 0 : centsFromInput(f.price), taxRate: numFromInput(f.taxRate, 19),
+      stbvvTable: f.kind === 'stbvv' ? f.table : null, tenthFrom: f.kind === 'stbvv' ? numFromInput(f.from, 1) : null, tenthTo: f.kind === 'stbvv' ? numFromInput(f.to, 10) : null, tenthDefault: f.kind === 'stbvv' ? numFromInput(f.def, 5) : null,
+      valueLabel: f.valueLabel, valueMin: f.kind === 'stbvv' && f.valueMin ? numFromInput(f.valueMin) : null, paragraph: f.paragraph };
+    try { await api(service ? `/invoicing/services/${service.id}` : '/invoicing/services', { method: service ? 'PATCH' : 'POST', body }); onSaved(); } catch (er) { setError(er); }
+  };
+  return (
+    <dialog ref={ref} className="modal card-modal" aria-label={service ? 'Leistung bearbeiten' : 'Neue Leistung'} onClose={onClose} onClick={(e) => e.target === ref.current && ref.current?.close()}>
+      <h2>{service ? 'Leistung bearbeiten' : 'Neue Leistung'}</h2>
+      <form className="form two" onSubmit={save}>
+        <Field label="Bezeichnung"><input value={f.name} onChange={set('name')} required autoFocus maxLength={200} /></Field>
+        <Field label="Bereich (zum Gruppieren)"><input value={f.area} onChange={set('area')} placeholder="z. B. Buchführung" maxLength={100} list="areas" /></Field>
+        <Field label="Art der Abrechnung">
+          <select value={f.kind} onChange={set('kind')}>{(Object.keys(KIND_LABEL) as ServiceKind[]).map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}</select>
+        </Field>
+        <Field label="USt.-Satz (%)"><input value={f.taxRate} onChange={set('taxRate')} inputMode="decimal" /></Field>
+        {f.kind !== 'stbvv' ? <>
+          <Field label={f.kind === 'hourly' ? 'Preis je Einheit (netto, €)' : 'Betrag (netto, €)'}><input value={f.price} onChange={set('price')} inputMode="decimal" /></Field>
+          <Field label="Einheit"><input value={f.unit} onChange={set('unit')} placeholder={f.kind === 'hourly' ? 'Std.' : 'Stk.'} maxLength={30} /></Field>
+        </> : <>
+          <Field label="Gebührentabelle"><select value={f.table} onChange={set('table')}><option value="A">Tabelle A (Beratung)</option><option value="B">Tabelle B (Abschluss)</option><option value="C">Tabelle C (Buchführung)</option></select></Field>
+          <Field label="Fundstelle"><input value={f.paragraph} onChange={set('paragraph')} placeholder="§ 24 Abs. 1 Nr. 1 StBVV" maxLength={100} /></Field>
+          <Field label="Rahmen von (Zehntel)"><input value={f.from} onChange={set('from')} inputMode="decimal" /></Field>
+          <Field label="Rahmen bis (Zehntel)"><input value={f.to} onChange={set('to')} inputMode="decimal" /></Field>
+          <Field label="Vorschlag (Zehntel)"><input value={f.def} onChange={set('def')} inputMode="decimal" /></Field>
+          <Field label="Mindest-Gegenstandswert (€)"><input value={f.valueMin} onChange={set('valueMin')} inputMode="decimal" /></Field>
+          <label className="field" style={{ gridColumn: '1 / -1' }}><span>Bezeichnung des Gegenstandswerts</span><input value={f.valueLabel} onChange={set('valueLabel')} placeholder="z. B. Summe der positiven Einkünfte" maxLength={200} /></label>
+        </>}
+        <label className="field" style={{ gridColumn: '1 / -1' }}><span>Beschreibung (erscheint auf der Rechnung)</span><textarea rows={3} value={f.description} onChange={set('description')} maxLength={2000} /></label>
+        <div style={{ gridColumn: '1 / -1' }}><ErrorMsg error={error} /></div>
+        <div className="row" style={{ gridColumn: '1 / -1', justifyContent: 'flex-end' }}>
+          <button type="button" className="btn" onClick={() => ref.current?.close()}>Abbrechen</button><button className="btn primary">Speichern</button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
+/** Standardkatalog (StBVV): ansehen und in den eigenen Katalog übernehmen */
+function StandardDialog({ onClose, onImported }: { onClose: () => void; onImported: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => { ref.current?.showModal(); }, []);
+  const toast = useToast();
+  const std = useQuery({ queryKey: ['std-services'], queryFn: () => api<StandardService[]>('/invoicing/standard-services') });
+  const tables = useTables();
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [q, setQ] = useState('');
+  const groups = useMemo(() => {
+    const m = new Map<string, StandardService[]>();
+    for (const s of (std.data ?? []).filter((x) => !q || `${x.name} ${x.paragraph} ${x.area}`.toLowerCase().includes(q.toLowerCase()))) m.set(s.area, [...(m.get(s.area) ?? []), s]);
+    return [...m.entries()];
+  }, [std.data, q]);
+  const todo = (std.data ?? []).filter((s) => !s.imported);
+  const toggle = (k: string) => setSel((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+  const run = async (keys?: string[]) => {
+    try { const r = await api<{ imported: number }>('/invoicing/services/import-standard', { method: 'POST', body: keys ? { keys } : {} }); toast(`${r.imported} Leistungen übernommen.`); onImported(); } catch (e) { toast((e as Error).message, 'error'); }
+  };
+  return (
+    <dialog ref={ref} className="modal card-modal std-modal" aria-label="Standard-Leistungen" onClose={onClose} onClick={(e) => e.target === ref.current && ref.current?.close()}>
+      <h2>Standard-Leistungen</h2>
+      <p className="muted small">Gebühren nach der Steuerberatervergütungsverordnung (StBVV){tables.data && <> – {tables.data.source.fassung}, Quelle: gesetze-im-internet.de</>}. Übernommene Leistungen landen in deinem Katalog und lassen sich dort anpassen.</p>
+      <div className="row" style={{ flexWrap: 'wrap', margin: '0.5rem 0' }}>
+        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Suchen: Einkommensteuer, § 24, Buchführung …" aria-label="Standard-Leistungen suchen" style={{ flex: 1, minWidth: '14rem' }} />
+        <button type="button" className="btn" disabled={!sel.size} onClick={() => void run([...sel])}>{sel.size} ausgewählte übernehmen</button>
+        <button type="button" className="btn primary" disabled={!todo.length} onClick={() => void run()}>Alle {todo.length} übernehmen</button>
+      </div>
+      <div className="std-list">
+        {groups.map(([area, list]) => (
+          <section key={area}>
+            <h3 className="sub">{area}</h3>
+            {list.map((s) => (
+              <label key={s.key} className={`std-row ${s.imported ? 'done' : ''}`}>
+                <input type="checkbox" disabled={s.imported} checked={s.imported || sel.has(s.key)} onChange={() => toggle(s.key)} />
+                <span><strong>{s.name}</strong><span className="muted small"> {s.paragraph}{s.kind === 'stbvv' && s.stbvvTable ? ` · Tabelle ${s.stbvvTable} · ${rate({ tenthFrom: s.tenthFrom ?? null, tenthTo: s.tenthTo ?? null })}` : s.kind === 'hourly' ? ' · nach Zeitaufwand' : s.unitPriceCents ? ` · ${eur(s.unitPriceCents)}` : ''}{s.valueMin ? ` · Mindestwert ${eur(s.valueMin * 100)}` : ''}</span>{s.imported && <span className="badge approved" style={{ marginLeft: '0.4rem' }}>übernommen</span>}</span>
+              </label>
+            ))}
+          </section>
+        ))}
+      </div>
+      <div className="row" style={{ justifyContent: 'flex-end', marginTop: '0.8rem' }}><button type="button" className="btn" onClick={() => ref.current?.close()}>Schließen</button></div>
+    </dialog>
+  );
+}
+
+/** Gebührenrechner (StBVV): Tabelle, Gegenstandswert, Zehntel → Gebühr */
+function Calculator_() {
+  const tables = useTables();
+  const [table, setTable] = useState<'A' | 'B' | 'C'>('A');
+  const [value, setValue] = useState('50000');
+  const [tenth, setTenth] = useState(3);
+  const t = tables.data?.tables[table];
+  const v = numFromInput(value.replace(/\./g, ''));
+  const full = t ? fullFeeCents(t, v) : 0;
+  return (
+    <Card title="Gebührenrechner (StBVV)">
+      <div className="form two">
+        <Field label="Tabelle"><select value={table} onChange={(e) => setTable(e.target.value as 'A' | 'B' | 'C')}><option value="A">A – Beratung</option><option value="B">B – Abschluss</option><option value="C">C – Buchführung</option></select></Field>
+        <Field label="Gegenstandswert (€)"><input value={value} onChange={(e) => setValue(e.target.value)} inputMode="decimal" /></Field>
+        <Field label="Zehntel"><select value={tenth} onChange={(e) => setTenth(Number(e.target.value))}>{tenthOptions(0.5, 30, tenth).map((x) => <option key={x} value={x}>{fmtNum(x)}/10</option>)}</select></Field>
+        <div className="calc-out"><div className="muted small">Volle Gebühr (10/10)</div><strong>{eur(full)}</strong><div className="muted small" style={{ marginTop: '0.4rem' }}>Gebühr bei {fmtNum(tenth)}/10</div><strong className="big">{t ? eur(feeCents(t, v, tenth)) : '–'}</strong></div>
+      </div>
+    </Card>
+  );
+}
+
+export function ServicesPage({ me: _me }: { me: Me }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const list = useQuery({ queryKey: ['services'], queryFn: () => api<Service[]>('/invoicing/services') });
+  const [edit, setEdit] = useState<Service | 'new' | null>(null);
+  const [std, setStd] = useState(false);
+  const [del, setDel] = useState<Service | null>(null);
+  const refresh = () => { void qc.invalidateQueries({ queryKey: ['services'] }); void qc.invalidateQueries({ queryKey: ['std-services'] }); };
+  const groups = useMemo(() => { const m = new Map<string, Service[]>(); for (const s of list.data ?? []) m.set(s.area || 'Ohne Bereich', [...(m.get(s.area || 'Ohne Bereich') ?? []), s]); return [...m.entries()]; }, [list.data]);
+  const remove = async (s: Service) => { try { await api(`/invoicing/services/${s.id}`, { method: 'DELETE' }); setDel(null); refresh(); } catch (e) { setDel(null); toast((e as Error).message, 'error'); } };
+  return (
+    <>
+      <div className="abs-toolbar">
+        <div className="abs-title"><h2>Leistungen</h2><span className="muted small">Eigener Katalog – Festbeträge, Zeitgebühren und Gebühren nach Gegenstandswert (StBVV)</span></div>
+        <div className="row"><button type="button" className="btn" onClick={() => setStd(true)}><BookDown size={16} /> Standard-Leistungen</button><button type="button" className="btn primary" onClick={() => setEdit('new')}><Plus size={17} /> Neue Leistung</button></div>
+      </div>
+      <Card>
+        {list.data && list.data.length === 0 ? <div className="empty"><strong>Noch keine Leistungen</strong><span>Lege eigene Leistungen an oder übernimm die Standard-Leistungen nach StBVV.</span><button type="button" className="btn primary" onClick={() => setStd(true)}><BookDown size={16} /> Standard-Leistungen ansehen</button></div> : groups.map(([area, items]) => (
+          <section key={area} className="svc-group">
+            <h3 className="sub">{area}</h3>
+            <div className="table-wrap"><table className="abs-table"><tbody>
+              {items.map((s) => (
+                <tr key={s.id} className={s.active ? '' : 'dim'}>
+                  <td><strong>{s.name}</strong>{s.source === 'standard' && <span className="badge brand" style={{ marginLeft: '0.4rem' }}>Standard</span>}{s.paragraph && <div className="muted small">{s.paragraph}</div>}</td>
+                  <td>{s.kind === 'stbvv' ? <span>Tabelle {s.stbvvTable} · {rate(s)}{s.valueMin ? <div className="muted small">ab {eur(s.valueMin * 100)} Gegenstandswert</div> : null}</span> : s.kind === 'hourly' ? `${eur(s.unitPriceCents)} / ${s.unit}` : eur(s.unitPriceCents)}</td>
+                  <td className="num nowrap"><button type="button" className="icon-btn" aria-label={`${s.name} bearbeiten`} onClick={() => setEdit(s)}><Pencil size={16} /></button><button type="button" className="icon-btn" aria-label={`${s.name} löschen`} onClick={() => setDel(s)}><Trash2 size={16} /></button></td>
+                </tr>
+              ))}
+            </tbody></table></div>
+          </section>
+        ))}
+      </Card>
+      <Calculator_ />
+      {edit && <ServiceDialog service={edit === 'new' ? undefined : edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); refresh(); }} />}
+      {std && <StandardDialog onClose={() => setStd(false)} onImported={() => { setStd(false); refresh(); }} />}
+      {del && <ConfirmDialog title={`Leistung „${del.name}“ löschen?`} onCancel={() => setDel(null)} onConfirm={() => void remove(del)}><p>Bereits geschriebene Rechnungen bleiben unverändert.</p></ConfirmDialog>}
+      <span hidden><Calculator size={1} /></span>
+    </>
+  );
+}

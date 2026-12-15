@@ -1,0 +1,69 @@
+export interface Customer {
+  id: string; number: string; name: string; contact: string; street: string; zip: string; city: string; country: string; email: string; phone: string; vatId: string; notes: string; archived: boolean;
+}
+export type ServiceKind = 'fixed' | 'hourly' | 'stbvv';
+export interface Service {
+  id: string; name: string; description: string; area: string; kind: ServiceKind; unit: string; unitPriceCents: number; taxRate: number;
+  stbvvTable: 'A' | 'B' | 'C' | null; tenthFrom: number | null; tenthTo: number | null; tenthDefault: number | null; valueLabel: string; valueMin: number | null; paragraph: string;
+  source: 'custom' | 'standard'; standardKey: string | null; active: boolean;
+}
+export interface StandardService {
+  key: string; name: string; description: string; area: string; kind: ServiceKind; unit: string; unitPriceCents?: number; stbvvTable?: 'A' | 'B' | 'C';
+  tenthFrom?: number; tenthTo?: number; tenthDefault?: number; valueLabel?: string; valueMin?: number; paragraph: string; imported: boolean;
+}
+export interface StbvvInfo { table: 'A' | 'B' | 'C'; value: number; tenth: number; paragraph: string; valueLabel: string }
+export interface ItemDto {
+  id?: string; serviceId: string | null; title: string; description: string; quantity: number; unit: string; unitPriceCents: number; discountPct: number; taxRate: number; netCents?: number;
+  stbvv: StbvvInfo | null;
+}
+export type InvoiceStatus = 'draft' | 'open' | 'paid' | 'cancelled';
+export interface InvoiceDto {
+  id: string; number: string | null; status: InvoiceStatus; customerId: string | null; customer: { name?: string; number?: string };
+  issueDate: string; serviceFrom: string | null; serviceTo: string | null; dueDate: string | null; title: string; reference: string; intro: string; outro: string; smallBusiness: boolean;
+  netCents: number; taxCents: number; grossCents: number; taxBreakdown: { rate: number; netCents: number; taxCents: number }[]; paidAt: string | null; items: ItemDto[]; updatedAt?: string; updatedAtKey?: string;
+}
+export interface InvoiceRow { id: string; number: string | null; status: InvoiceStatus; customerName: string; customerId: string | null; issueDate: string; dueDate: string | null; grossCents: number; netCents: number; paidAt: string | null; overdue: boolean; reference: string }
+export interface Summary { draftCount: number; openCount: number; openCents: number; overdueCount: number; overdueCents: number; yearNetCents: number; yearGrossCents: number; paidYearCents: number }
+export interface FeeStep { ueber: number | null; bis: number | null; je: number; gebuehr: number }
+export interface Tables { source: { quelle: string; fassung: string; abgerufen: string }; names: Record<string, string>; tables: Record<'A' | 'B' | 'C', { rows: [number, number][]; steps: FeeStep[] }> }
+
+export const eur = (cents: number) => (cents / 100).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
+export const inputFromCents = (c: number) => (c / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** „1.234,56“ oder „1234.56“ → Cent */
+export function centsFromInput(s: string): number {
+  const t = s.trim().replace(/\s|€/g, '');
+  const n = /,/.test(t) ? Number(t.replace(/\./g, '').replace(',', '.')) : Number(t);
+  return Number.isFinite(n) ? Math.round(n * 100) : 0;
+}
+export const numFromInput = (s: string, def = 0) => { const n = Number(s.trim().replace(',', '.')); return Number.isFinite(n) ? n : def; };
+export const fmtNum = (n: number) => n.toLocaleString('de-DE', { maximumFractionDigits: 3 });
+
+/** Gleiche Berechnung wie am Server (nur zur Live-Anzeige; verbindlich ist der Server) */
+export function fullFeeCents(t: Tables['tables']['A'], value: number): number {
+  const v = Math.max(0, value);
+  for (const [limit, fee] of t.rows) if (v <= limit) return Math.round(fee * 100);
+  const [lastLimit, lastFee] = t.rows[t.rows.length - 1]!;
+  let fee = lastFee;
+  for (const s of t.steps) {
+    const start = s.ueber ?? lastLimit; const end = s.bis ?? Infinity;
+    if (v > start) fee += Math.ceil((Math.min(v, end) - start) / s.je - 1e-9) * s.gebuehr;
+  }
+  return Math.round(fee * 100);
+}
+export const feeCents = (t: Tables['tables']['A'], value: number, tenth: number) => Math.round((fullFeeCents(t, value) * tenth) / 10);
+export const itemNet = (i: { quantity: number; unitPriceCents: number; discountPct: number }) => Math.round(i.quantity * i.unitPriceCents * (1 - (i.discountPct || 0) / 100));
+export function totals(items: { quantity: number; unitPriceCents: number; discountPct: number; taxRate: number }[], small: boolean) {
+  const by = new Map<number, number>();
+  for (const i of items) { const r = small ? 0 : i.taxRate; by.set(r, (by.get(r) ?? 0) + itemNet(i)); }
+  const breakdown = [...by.entries()].sort((a, b) => b[0] - a[0]).map(([rate, net]) => ({ rate, netCents: net, taxCents: Math.round((net * rate) / 100) }));
+  const net = breakdown.reduce((s, l) => s + l.netCents, 0); const tax = breakdown.reduce((s, l) => s + l.taxCents, 0);
+  return { netCents: net, taxCents: tax, grossCents: net + tax, breakdown };
+}
+export const statusLabel: Record<InvoiceStatus | 'overdue', string> = { draft: 'Entwurf', open: 'Offen', paid: 'Bezahlt', cancelled: 'Storniert', overdue: 'Überfällig' };
+/** Zehntel-Auswahl innerhalb des Gebührenrahmens in halben Schritten (z. B. 1; 1,5; 2 … 6) */
+export function tenthOptions(from: number | null, to: number | null, current: number): number[] {
+  const a = from ?? 1, b = to ?? 10; const out: number[] = [];
+  for (let x = a; x <= b + 1e-9; x += 0.5) out.push(Math.round(x * 100) / 100);
+  if (!out.includes(current)) out.push(current);
+  return out.sort((x, y) => x - y);
+}

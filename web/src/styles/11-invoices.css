@@ -1,0 +1,49 @@
+/* ===== Rechnungen ===== */
+.inv-kpis { grid-template-columns: repeat(4, minmax(150px, 1fr)); }
+.badge.inv-draft { background: var(--surface-2); color: var(--muted); }
+.badge.inv-open { background: var(--warn-soft); color: var(--warn); }
+.badge.inv-paid { background: var(--success-soft); color: var(--success); }
+.badge.inv-cancelled { background: var(--surface-2); color: var(--muted); text-decoration: line-through; }
+.badge.inv-overdue { background: var(--danger-soft); color: var(--danger); }
+.inv-table td.num, .inv-table th.num { text-align: right; }
+
+.inv-editor { display: grid; gap: 0.9rem; }
+.inv-form { display: grid; gap: 0.8rem; }
+.inv-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0.6rem 1.2rem; margin: 0 0 0.8rem; }
+.inv-facts dt { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
+.inv-facts dd { margin: 0; font-weight: 600; }
+.inv-final { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.9rem; align-items: start; }
+.inv-preview iframe { width: 100%; height: 78vh; border: 0; border-radius: 8px; background: var(--surface-2); }
+@media (max-width: 1100px) { .inv-final { grid-template-columns: 1fr; } }
+
+.inv-items { display: grid; gap: 0.7rem; }
+.inv-item { border: 1px solid var(--border); border-radius: 12px; padding: 0.7rem 0.8rem; background: var(--surface); display: grid; gap: 0.5rem; }
+.inv-item-head { display: flex; align-items: center; gap: 0.5rem; }
+.inv-item-head .n { width: 1.7rem; height: 1.7rem; border-radius: 50%; background: var(--primary-soft); color: var(--primary-ink); display: grid; place-items: center; font-size: 0.8rem; font-weight: 700; flex: none; }
+.inv-item-head input { font-weight: 650; }
+.inv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0.6rem; align-items: end; }
+.inv-stbvv { display: grid; gap: 0.4rem; padding: 0.6rem; background: var(--surface-2); border-radius: 10px; }
+.calc-out { display: grid; gap: 0.1rem; align-content: end; }
+.calc-out.right { text-align: right; }
+.calc-out strong { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.calc-out strong.big { font-size: 1.4rem; }
+.inv-desc { width: 100%; resize: vertical; font-size: 0.9rem; }
+.inv-totals { margin-left: auto; width: min(360px, 100%); display: grid; gap: 0.25rem; padding-top: 0.6rem; font-variant-numeric: tabular-nums; }
+.inv-totals > div { display: flex; justify-content: space-between; gap: 1rem; }
+.inv-totals .grand { border-top: 2px solid var(--primary); padding-top: 0.4rem; margin-top: 0.2rem; font-weight: 800; font-size: 1.1rem; }
+
+.std-modal { width: min(820px, 96vw); }
+.std-list { max-height: 55vh; overflow-y: auto; display: grid; gap: 0.4rem; padding-right: 0.2rem; }
+.std-row { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.45rem 0.5rem; border-radius: 10px; cursor: pointer; text-align: left; border: 0; background: none; color: inherit; font: inherit; width: 100%; }
+.std-row:hover { background: var(--surface-2); }
+.std-row.done { opacity: 0.55; }
+.std-row.pick { border: 1px solid var(--border); margin-bottom: 0.3rem; }
+.svc-group { margin-bottom: 0.8rem; }
+
+/* Einstellungen → Rechnungen: Formular links, Live-Vorschau rechts */
+.inv-settings { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(360px, 0.85fr); gap: 1rem; align-items: start; }
+.inv-settings-form { display: grid; gap: 1rem; min-width: 0; }
+.inv-settings-preview { position: sticky; top: 4.5rem; }
+.inv-settings-preview iframe { width: 100%; height: 76vh; border: 0; border-radius: 8px; background: var(--surface-2); }
+@media (max-width: 1100px) { .inv-settings { grid-template-columns: 1fr; } .inv-settings-preview { position: static; } .inv-settings-preview iframe { height: 60vh; } }
+@media (max-width: 720px) { .inv-kpis { grid-template-columns: 1fr 1fr; } }

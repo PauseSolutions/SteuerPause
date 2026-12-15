@@ -1424,6 +1424,57 @@ describe('Rechte und Aufgaben-Boards', () => {
   const as = (email: string) => login(email).then((r) => r.headers);
   const mk = async (chef: Record<string, string>, email: string) => (await app.inject({ method: 'POST', url: '/api/users', headers: chef, payload: { email, name: email.split('@')[0], role: 'ma', state: null, employmentStart: '2026-01-05', weeklyHours: 40, password: 'passwort-12345' } })).json() as { id: string };
 
+  it('Rechnungen: StBVV-Gebühren, Kunden, Leistungen, Nummernkreis, Entwurf → abgeschlossen, PDF, Rechte', async () => {
+    const chef = await as('admin@t.de');
+    const ma = await as('emp@t.de');
+    expect((await app.inject({ url: '/api/invoicing/invoices', headers: ma })).statusCode).toBe(403); // ohne Recht
+    // Gebührenrechner (Tabelle A: 50.000 € → 1.304 €; 3/10 davon = 391,20 €; oberhalb der Tabelle mit Zuschlägen)
+    const fee = (await app.inject({ url: '/api/invoicing/stbvv/fee?table=A&value=50000&tenth=3', headers: chef })).json();
+    expect(fee.fullFeeCents).toBe(130400); expect(fee.feeCents).toBe(39120);
+    expect((await app.inject({ url: '/api/invoicing/stbvv/fee?table=A&value=700000&tenth=10', headers: chef })).json().fullFeeCents).toBe(340400 + 2 * 14900);
+    expect((await app.inject({ url: '/api/invoicing/stbvv/fee?table=C&value=520000&tenth=10', headers: chef })).json().fullFeeCents).toBe(51200 + 3600);
+    // Rechte: Recht „invoices“ für den Mitarbeiter
+    await app.inject({ method: 'PUT', url: `/api/users/${(await app.inject({ url: '/api/auth/me', headers: ma })).json().id}/permissions`, headers: chef, payload: { permissions: ['invoices'] } });
+    expect((await app.inject({ url: '/api/invoicing/invoices', headers: ma })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'PUT', url: '/api/invoicing/settings', headers: ma, payload: {} })).statusCode).toBe(403); // Einstellungen nur Chef
+    // Einstellungen, Kunde, Standardkatalog
+    const st = await app.inject({ method: 'PUT', url: '/api/invoicing/settings', headers: chef, payload: { company: { name: 'Steuer-Pause GmbH', street: 'Weg 1', zip: '10115', city: 'Berlin', vatId: 'DE123456789' }, bank: { iban: 'DE02120300000000202051', bic: 'BYLADEM1001' } } });
+    expect(st.statusCode).toBe(200);
+    const cust = (await app.inject({ method: 'POST', url: '/api/invoicing/customers', headers: ma, payload: { name: 'Müller GmbH', street: 'Hauptstr. 5', zip: '50667', city: 'Köln' } })).json();
+    expect(cust.number).toMatch(/^K-/);
+    const std = (await app.inject({ url: '/api/invoicing/standard-services', headers: chef })).json();
+    expect(std.length).toBeGreaterThan(60);
+    expect((await app.inject({ method: 'POST', url: '/api/invoicing/services/import-standard', headers: chef, payload: { keys: ['24-1', '33-1'] } })).json().imported).toBe(2);
+    expect((await app.inject({ method: 'POST', url: '/api/invoicing/services/import-standard', headers: chef, payload: { keys: ['24-1'] } })).json().imported).toBe(0); // nicht doppelt
+    // Rechnung als Entwurf: StBVV-Position wird serverseitig berechnet
+    const draft = (await app.inject({ method: 'POST', url: '/api/invoicing/invoices', headers: ma, payload: {
+      customerId: cust.id, issueDate: '2026-12-15',
+      items: [{ title: 'Einkommensteuererklärung 2025', stbvv: { table: 'A', value: 50000, tenth: 3, paragraph: '§ 24 Abs. 1 Nr. 1 StBVV', valueLabel: 'Summe der positiven Einkünfte' }, taxRate: 19 }, { title: 'Beratung', quantity: 2, unit: 'Std.', unitPriceCents: 15000, discountPct: 10, taxRate: 19 }],
+    } })).json();
+    expect(draft.status).toBe('draft'); expect(draft.number).toBeNull();
+    expect(draft.items[0].unitPriceCents).toBe(39120);
+    expect(draft.netCents).toBe(39120 + 27000); expect(draft.taxCents).toBe(Math.round((39120 + 27000) * 0.19)); expect(draft.grossCents).toBe(draft.netCents + draft.taxCents);
+    expect((await app.inject({ url: `/api/invoicing/invoices/${draft.id}/pdf`, headers: ma })).headers['content-type']).toBe('application/pdf'); // Entwurfs-PDF
+    // Abschließen: Nummer lückenlos, danach unveränderlich
+    const fin = (await app.inject({ method: 'POST', url: `/api/invoicing/invoices/${draft.id}/finalize`, headers: ma })).json();
+    expect(fin.status).toBe('open'); expect(fin.number).toBe('RE-2026-0001');
+    expect((await app.inject({ method: 'PUT', url: `/api/invoicing/invoices/${draft.id}`, headers: ma, payload: { issueDate: '2026-12-15', items: [] } })).statusCode).toBe(409);
+    const d2 = (await app.inject({ method: 'POST', url: '/api/invoicing/invoices', headers: ma, payload: { customerId: cust.id, issueDate: '2026-12-16', items: [{ title: 'X', unitPriceCents: 1000, taxRate: 7 }] } })).json();
+    expect((await app.inject({ method: 'POST', url: `/api/invoicing/invoices/${d2.id}/finalize`, headers: ma })).json().number).toBe('RE-2026-0002');
+    const pdf = await app.inject({ url: `/api/invoicing/invoices/${draft.id}/pdf`, headers: ma });
+    expect(pdf.statusCode).toBe(200); expect(pdf.rawPayload.subarray(0, 5).toString()).toBe('%PDF-');
+    // bezahlt, Zusammenfassung, ohne Kunde nicht abschließbar, Entwurf löschen
+    expect((await app.inject({ method: 'POST', url: `/api/invoicing/invoices/${draft.id}/paid`, headers: ma, payload: { paid: true } })).json().status).toBe('paid');
+    const sum = (await app.inject({ url: '/api/invoicing/summary', headers: ma })).json();
+    expect(sum.openCount).toBe(1);
+    const d3 = (await app.inject({ method: 'POST', url: '/api/invoicing/invoices', headers: ma, payload: {} })).json();
+    expect((await app.inject({ method: 'POST', url: `/api/invoicing/invoices/${d3.id}/finalize`, headers: ma })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'DELETE', url: `/api/invoicing/invoices/${d3.id}`, headers: ma })).statusCode).toBe(200);
+    // Vorschau mit Design (Chef)
+    const prev = await app.inject({ method: 'POST', url: '/api/invoicing/preview-pdf', headers: chef, payload: { design: { accent: '#0055aa', font: 'Times-Roman', tableStyle: 'zebra' } } });
+    expect(prev.statusCode).toBe(200); expect(prev.headers['content-type']).toBe('application/pdf');
+  });
+
   it('Ohne Zeitbindung (Provision): Merkmal an Benutzer, Übersicht, Überstunden und /auth/me; umschaltbar', async () => {
     const chef = await as('admin@t.de');
     const made = await app.inject({ method: 'POST', url: '/api/users', headers: chef, payload: { email: 'prov@t.de', name: 'Pia Provision', role: 'ma', state: null, employmentStart: '2026-01-05', weeklyHours: 0, timeBinding: false, password: 'passwort-12345' } });
@@ -1473,7 +1524,7 @@ describe('Rechte und Aufgaben-Boards', () => {
     expect(typeof info.json().companyName).toBe('string');
     const res = await app.inject({ method: 'POST', url: '/api/auth/token', payload: { email: 'admin@t.de', password: 'passwort-12345', deviceName: 'iPhone' } });
     expect(res.statusCode).toBe(200);
-    expect(res.json().user.permissions).toEqual(['boards']);
+    expect(res.json().user.permissions).toEqual(['boards', 'invoices']);
     expect(res.json().user.role).toBe('chef');
   });
 

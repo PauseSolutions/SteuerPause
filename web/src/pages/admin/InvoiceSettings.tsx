@@ -1,0 +1,157 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ImagePlus, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { api } from '../../api';
+import { Card, ErrorMsg, Field, SaveBar, useToast } from '../../ui';
+
+interface Design {
+  accent: string; font: 'Helvetica' | 'Times-Roman' | 'Courier'; fontSize: number; logo: string | null; logoAlign: 'left' | 'right'; logoWidthMm: number; showHeaderText: boolean; showSenderLine: boolean;
+  tableStyle: 'lines' | 'zebra' | 'minimal'; headerBand: boolean; marginsMm: { top: number; bottom: number; left: number; right: number }; titleSize: number; footerAuto: boolean; footerTexts: string[]; showPageNumbers: boolean; draftWatermark: boolean;
+}
+interface Settings {
+  company: { name: string; legalForm: string; street: string; zip: string; city: string; country: string; email: string; phone: string; website: string; vatId: string; taxNumber: string; managingDirector: string; register: string; chamber: string };
+  bank: { holder: string; iban: string; bic: string; bankName: string };
+  numbering: { pattern: string; counters: Record<string, number> };
+  defaults: { paymentDays: number; taxRate: number; smallBusiness: boolean; title: string; intro: string; outro: string };
+  design: Design;
+}
+const COLORS = ['#8a100f', '#1d4ed8', '#0f766e', '#7c3aed', '#c2410c', '#111827'];
+
+/** Einstellungen → Rechnungen: Firmendaten, Nummernkreis, Texte und Design-Generator mit Live-Vorschau */
+export function InvoiceSettingsTab() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const q = useQuery({ queryKey: ['inv-settings'], queryFn: () => api<Settings>('/invoicing/settings') });
+  const [s, setS] = useState<Settings | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [saving, setSaving] = useState(false);
+  const [pdfUrl, setPdfUrl] = useState<string | null>(null);
+  const [previewErr, setPreviewErr] = useState('');
+  useEffect(() => { if (q.data && !s) setS(q.data); }, [q.data, s]);
+
+  /* Live-Vorschau: jede Änderung rendert (verzögert) ein Beispiel-PDF vom Server */
+  const reqId = useRef(0);
+  useEffect(() => {
+    if (!s) return;
+    const id = ++reqId.current;
+    const t = setTimeout(async () => {
+      try {
+        const res = await fetch('/api/invoicing/preview-pdf', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'include', body: JSON.stringify({ design: s.design, settings: s }) });
+        if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? 'Vorschau nicht möglich');
+        const url = URL.createObjectURL(await res.blob());
+        if (id === reqId.current) { setPdfUrl((old) => { if (old) URL.revokeObjectURL(old); return url; }); setPreviewErr(''); } else URL.revokeObjectURL(url);
+      } catch (e) { if (id === reqId.current) setPreviewErr((e as Error).message); }
+    }, 700);
+    return () => clearTimeout(t);
+  }, [s]);
+
+  if (!s) return <p className="center">Lädt …</p>;
+  const upd = (fn: (x: Settings) => Settings) => { setS((cur) => (cur ? fn(structuredClone(cur)) : cur)); setDirty(true); };
+  const co = (k: keyof Settings['company']) => (e: React.ChangeEvent<HTMLInputElement>) => upd((x) => { x.company[k] = e.target.value; return x; });
+  const bk = (k: keyof Settings['bank']) => (e: React.ChangeEvent<HTMLInputElement>) => upd((x) => { x.bank[k] = e.target.value; return x; });
+  const ds = <K extends keyof Design>(k: K, v: Design[K]) => upd((x) => { x.design[k] = v; return x; });
+  const save = async () => {
+    setSaving(true); setError(null);
+    try { await api('/invoicing/settings', { method: 'PUT', body: s }); setDirty(false); void qc.invalidateQueries({ queryKey: ['inv-settings'] }); toast('Einstellungen gespeichert.'); } catch (e) { setError(e); } finally { setSaving(false); }
+  };
+  const onLogo = (f?: File) => {
+    if (!f) return;
+    if (!/^image\/(png|jpeg)$/.test(f.type)) { toast('Bitte ein PNG- oder JPEG-Bild wählen.', 'error'); return; }
+    if (f.size > 1_000_000) { toast('Das Logo ist größer als 1 MB – bitte verkleinern.', 'error'); return; }
+    const r = new FileReader(); r.onload = () => ds('logo', String(r.result)); r.readAsDataURL(f);
+  };
+  const D = s.design;
+
+  return (
+    <div className="inv-settings">
+      <div className="inv-settings-form">
+        <Card title="Firmendaten (Absender)">
+          <div className="form two">
+            <Field label="Firmenname"><input value={s.company.name} onChange={co('name')} maxLength={200} /></Field>
+            <Field label="Rechtsform / Zusatz"><input value={s.company.legalForm} onChange={co('legalForm')} placeholder="z. B. Steuerberatungsgesellschaft mbH" maxLength={60} /></Field>
+            <Field label="Straße und Hausnummer"><input value={s.company.street} onChange={co('street')} /></Field>
+            <Field label="PLZ"><input value={s.company.zip} onChange={co('zip')} maxLength={20} /></Field>
+            <Field label="Ort"><input value={s.company.city} onChange={co('city')} /></Field>
+            <Field label="Land"><input value={s.company.country} onChange={co('country')} /></Field>
+            <Field label="E-Mail"><input type="email" value={s.company.email} onChange={co('email')} /></Field>
+            <Field label="Telefon"><input value={s.company.phone} onChange={co('phone')} /></Field>
+            <Field label="Website"><input value={s.company.website} onChange={co('website')} /></Field>
+            <Field label="USt-IdNr."><input value={s.company.vatId} onChange={co('vatId')} placeholder="DE123456789" maxLength={30} /></Field>
+            <Field label="Steuernummer"><input value={s.company.taxNumber} onChange={co('taxNumber')} maxLength={40} /></Field>
+            <Field label="Geschäftsführung"><input value={s.company.managingDirector} onChange={co('managingDirector')} /></Field>
+            <Field label="Handelsregister"><input value={s.company.register} onChange={co('register')} placeholder="z. B. AG Berlin HRB 12345" /></Field>
+            <Field label="Steuerberaterkammer / Aufsicht"><input value={s.company.chamber} onChange={co('chamber')} /></Field>
+          </div>
+        </Card>
+        <Card title="Bankverbindung">
+          <div className="form two">
+            <Field label="Kontoinhaber"><input value={s.bank.holder} onChange={bk('holder')} /></Field>
+            <Field label="Bank"><input value={s.bank.bankName} onChange={bk('bankName')} /></Field>
+            <Field label="IBAN"><input value={s.bank.iban} onChange={bk('iban')} maxLength={40} /></Field>
+            <Field label="BIC"><input value={s.bank.bic} onChange={bk('bic')} maxLength={20} /></Field>
+          </div>
+        </Card>
+        <Card title="Rechnungsnummern und Standardwerte">
+          <div className="form two">
+            <Field label="Nummernmuster"><input value={s.numbering.pattern} onChange={(e) => upd((x) => { x.numbering.pattern = e.target.value; return x; })} maxLength={60} /></Field>
+            <div className="muted small" style={{ alignSelf: 'end' }}>{'{JJJJ}'} Jahr · {'{JJ}'} Jahr kurz · {'{MM}'} Monat · {'{NNNN}'} laufende Nummer (Zahl der N = Stellen). Der Zähler beginnt je Jahr bei 1; bisher vergeben: {Object.entries(s.numbering.counters).map(([k, v]) => `${k}: ${v}`).join(', ') || 'noch keine'}.</div>
+            <Field label="Zahlungsziel (Tage)"><input type="number" min={0} max={365} value={s.defaults.paymentDays} onChange={(e) => upd((x) => { x.defaults.paymentDays = Number(e.target.value); return x; })} /></Field>
+            <Field label="Standard-USt.-Satz (%)"><input type="number" min={0} max={100} step={0.5} value={s.defaults.taxRate} onChange={(e) => upd((x) => { x.defaults.taxRate = Number(e.target.value); return x; })} /></Field>
+            <Field label="Standardtitel"><input value={s.defaults.title} onChange={(e) => upd((x) => { x.defaults.title = e.target.value; return x; })} maxLength={80} /></Field>
+            <label className="switch"><input type="checkbox" checked={s.defaults.smallBusiness} onChange={(e) => upd((x) => { x.defaults.smallBusiness = e.target.checked; return x; })} /><span>Kleinunternehmer (§ 19 UStG)<small>Rechnungen ohne Umsatzsteuer</small></span></label>
+            <label className="field" style={{ gridColumn: '1 / -1' }}><span>Einleitungstext (Vorgabe)</span><textarea rows={3} value={s.defaults.intro} onChange={(e) => upd((x) => { x.defaults.intro = e.target.value; return x; })} /></label>
+            <label className="field" style={{ gridColumn: '1 / -1' }}><span>Schlusstext (Vorgabe) – Platzhalter {'{Rechnungsnummer}'}, {'{Fälligkeit}'}, {'{Betrag}'}, {'{Datum}'}, {'{Kunde}'}</span><textarea rows={4} value={s.defaults.outro} onChange={(e) => upd((x) => { x.defaults.outro = e.target.value; return x; })} /></label>
+          </div>
+        </Card>
+        <Card title="Design-Generator">
+          <div className="form two">
+            <div className="field" style={{ gridColumn: '1 / -1' }}><span>Akzentfarbe</span>
+              <span className="row" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
+                {COLORS.map((c) => <button key={c} type="button" className={`color-dot ${D.accent === c ? 'on' : ''}`} style={{ background: c }} aria-label={`Farbe ${c}`} aria-pressed={D.accent === c} onClick={() => ds('accent', c)} />)}
+                <input type="color" value={D.accent} onChange={(e) => ds('accent', e.target.value)} aria-label="Eigene Farbe" style={{ width: 44, height: 32, padding: 0 }} />
+                <code className="small">{D.accent}</code>
+              </span>
+            </div>
+            <Field label="Schriftart"><select value={D.font} onChange={(e) => ds('font', e.target.value as Design['font'])}><option value="Helvetica">Sans-Serif (Helvetica)</option><option value="Times-Roman">Serife (Times)</option><option value="Courier">Schreibmaschine (Courier)</option></select></Field>
+            <Field label={`Schriftgröße: ${D.fontSize} pt`}><input type="range" min={8} max={12} step={0.5} value={D.fontSize} onChange={(e) => ds('fontSize', Number(e.target.value))} /></Field>
+            <Field label={`Titelgröße: ${D.titleSize} pt`}><input type="range" min={12} max={28} value={D.titleSize} onChange={(e) => ds('titleSize', Number(e.target.value))} /></Field>
+            <Field label="Tabellenstil"><select value={D.tableStyle} onChange={(e) => ds('tableStyle', e.target.value as Design['tableStyle'])}><option value="lines">Linien</option><option value="zebra">Zebra</option><option value="minimal">Schlicht</option></select></Field>
+            <div className="field" style={{ gridColumn: '1 / -1' }}><span>Logo (PNG oder JPEG, bis 1 MB)</span>
+              <span className="row" style={{ flexWrap: 'wrap' }}>
+                <label className="btn"><ImagePlus size={16} /> Logo wählen<input type="file" accept="image/png,image/jpeg" hidden onChange={(e) => onLogo(e.target.files?.[0])} /></label>
+                {D.logo && <><img src={D.logo} alt="Logo" style={{ height: 36 }} /><button type="button" className="btn ghost-danger sm" onClick={() => ds('logo', null)}><X size={14} /> Entfernen</button></>}
+              </span>
+            </div>
+            {D.logo && <>
+              <Field label="Logo-Position"><select value={D.logoAlign} onChange={(e) => ds('logoAlign', e.target.value as 'left' | 'right')}><option value="right">rechts</option><option value="left">links</option></select></Field>
+              <Field label={`Logo-Breite: ${D.logoWidthMm} mm`}><input type="range" min={15} max={90} value={D.logoWidthMm} onChange={(e) => ds('logoWidthMm', Number(e.target.value))} /></Field>
+            </>}
+            <label className="switch"><input type="checkbox" checked={D.showHeaderText} onChange={(e) => ds('showHeaderText', e.target.checked)} /><span>Firmenname und Anschrift im Briefkopf</span></label>
+            <label className="switch"><input type="checkbox" checked={D.headerBand} onChange={(e) => ds('headerBand', e.target.checked)} /><span>Farbiger Balken am oberen Rand</span></label>
+            <label className="switch"><input type="checkbox" checked={D.showSenderLine} onChange={(e) => ds('showSenderLine', e.target.checked)} /><span>Absenderzeile über der Anschrift</span></label>
+            <label className="switch"><input type="checkbox" checked={D.showPageNumbers} onChange={(e) => ds('showPageNumbers', e.target.checked)} /><span>Seitenzahlen</span></label>
+            <label className="switch"><input type="checkbox" checked={D.draftWatermark} onChange={(e) => ds('draftWatermark', e.target.checked)} /><span>„ENTWURF“ bei Entwürfen</span></label>
+            <div className="field" style={{ gridColumn: '1 / -1' }}><span>Seitenränder (mm)</span>
+              <span className="row" style={{ flexWrap: 'wrap' }}>
+                {(['top', 'bottom', 'left', 'right'] as const).map((k) => <label key={k} className="row" style={{ gap: '0.3rem' }}>{({ top: 'oben', bottom: 'unten', left: 'links', right: 'rechts' })[k]}<input type="number" style={{ width: '4.5rem' }} min={10} max={40} value={D.marginsMm[k]} onChange={(e) => upd((x) => { x.design.marginsMm[k] = Number(e.target.value); return x; })} /></label>)}
+              </span>
+            </div>
+            <label className="switch" style={{ gridColumn: '1 / -1' }}><input type="checkbox" checked={D.footerAuto} onChange={(e) => ds('footerAuto', e.target.checked)} /><span>Fußzeile automatisch aus den Firmen- und Bankdaten<small>Aus: eigene Texte (bis zu 4 Spalten). Platzhalter: {'{Firma} {Strasse} {PLZ} {Ort} {IBAN} {BIC} {Bank} {USt-IdNr} {Steuernummer} {Telefon} {E-Mail} {Web}'}</small></span></label>
+            {!D.footerAuto && [0, 1, 2, 3].map((i) => <label key={i} className="field"><span>Fußzeile Spalte {i + 1}</span><textarea rows={3} value={D.footerTexts[i] ?? ''} onChange={(e) => upd((x) => { const t = [...x.design.footerTexts]; while (t.length <= i) t.push(''); t[i] = e.target.value; x.design.footerTexts = t.filter((v, j) => v || j < i); return x; })} /></label>)}
+          </div>
+        </Card>
+        <ErrorMsg error={error} />
+        <SaveBar dirty={dirty} pending={saving} error={null} onReset={() => { setS(q.data ?? null); setDirty(false); }} onSave={() => void save()} />
+      </div>
+      <aside className="inv-settings-preview" aria-label="Vorschau">
+        <div className="card">
+          <header className="card-head"><h2>Live-Vorschau</h2></header>
+          {previewErr && <p className="error">{previewErr}</p>}
+          {pdfUrl ? <iframe title="Rechnungsvorschau" src={`${pdfUrl}#toolbar=0&navpanes=0`} /> : <p className="muted">Vorschau wird erstellt …</p>}
+          <p className="muted small">Beispielrechnung mit deinen Daten – ändert sich mit jeder Einstellung.</p>
+        </div>
+      </aside>
+    </div>
+  );
+}

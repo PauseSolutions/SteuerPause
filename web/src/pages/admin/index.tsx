@@ -1,4 +1,4 @@
-import { Bell, CalendarDays, Cloud, FolderKanban, KeyRound, KeySquare, Settings as SettingsIcon } from 'lucide-react';
+import { Bell, CalendarDays, Cloud, FolderKanban, KeyRound, KeySquare, Receipt, Settings as SettingsIcon } from 'lucide-react';
 import { Navigate, Route, Routes } from 'react-router';
 import { SubNav } from '../../ui';
 import { Holidays } from './Holidays';
@@ -6,12 +6,14 @@ import { NotificationsTab } from './Notifications';
 import { M365Tab } from './M365';
 import { Projects } from './Projects';
 import { ApiKeysTab } from './ApiKeys';
+import { InvoiceSettingsTab } from './InvoiceSettings';
 import { RightsTab } from './Rights';
 import { SettingsTab } from './Settings';
 
 const tabs = [
   { to: '/einstellungen/allgemein', label: 'Allgemein & Sperren', icon: SettingsIcon },
   { to: '/einstellungen/rechte', label: 'Rechte', icon: KeyRound },
+  { to: '/einstellungen/rechnungen', label: 'Rechnungen', icon: Receipt },
   { to: '/einstellungen/api', label: 'API-Schlüssel', icon: KeySquare },
   { to: '/einstellungen/office365', label: 'Office 365', icon: Cloud },
   { to: '/einstellungen/benachrichtigungen', label: 'Benachrichtigungen', icon: Bell },
@@ -27,6 +29,7 @@ export function AdminPage() {
       <Routes>
         <Route path="allgemein" element={<SettingsTab />} />
         <Route path="rechte" element={<RightsTab />} />
+        <Route path="rechnungen" element={<InvoiceSettingsTab />} />
         <Route path="api" element={<ApiKeysTab />} />
         <Route path="office365" element={<M365Tab />} />
         <Route path="benachrichtigungen" element={<NotificationsTab />} />
