@@ -225,13 +225,13 @@ export function InvoiceEditor({ me: _me }: { me: Me }) {
                   </div>
                   {s ? (
                     <div className="inv-stbvv">
-                      <div className="muted small">{s.paragraph} · Tabelle {s.table}{it.serviceId ? '' : ''}</div>
+                      <div className="muted small">{s.paragraph} · Tabelle {s.table}{s.from != null && s.to != null && s.to > s.from ? ` · Rahmen ${fmtNum(s.from)}/10 bis ${fmtNum(s.to)}/10, Mittelsatz ${fmtNum((s.from + s.to) / 2)}/10` : ''}</div>
                       <div className="inv-grid">
                         <label className="field"><span>{s.valueLabel || 'Gegenstandswert'} (€){s.valueMin ? ` – mind. ${eur(s.valueMin * 100)}` : ''}</span>
                           <input value={s.valueStr} inputMode="decimal" onChange={(e) => { const v = numFromInput(e.target.value.replace(/\./g, '')); setStbvv(it.key, { valueStr: e.target.value, value: s.valueMin && v < s.valueMin ? s.valueMin : v }); }} aria-label={`Gegenstandswert Position ${k + 1}`} />
                         </label>
                         <label className="field"><span>Zehntelsatz</span>
-                          <select value={s.tenth} onChange={(e) => setStbvv(it.key, { tenth: Number(e.target.value) })} aria-label={`Zehntelsatz Position ${k + 1}`}>{tenthOptions(s.from, s.to, s.tenth).map((x) => <option key={x} value={x}>{fmtNum(x)}/10</option>)}</select>
+                          <select value={s.tenth} onChange={(e) => setStbvv(it.key, { tenth: Number(e.target.value) })} aria-label={`Zehntelsatz Position ${k + 1}`}>{tenthOptions(s.from, s.to, s.tenth).map((x) => <option key={x} value={x}>{fmtNum(x)}/10{s.from != null && s.to != null && s.to > s.from && x === (s.from + s.to) / 2 ? ' (Mittelsatz)' : ''}</option>)}</select>
                         </label>
                         <div className="calc-out"><div className="muted small">volle Gebühr (10/10): {eur(full)}</div><strong>{s.override ? '' : eur(dto.unitPriceCents)}</strong><label className="small"><input type="checkbox" checked={s.override} onChange={(e) => { setStbvv(it.key, { override: e.target.checked }); if (e.target.checked) setItem(it.key, { price: inputFromCents(dto.unitPriceCents) }); }} /> Betrag selbst festlegen</label></div>
                         {s.override && <label className="field"><span>Betrag (netto, €)</span><input value={it.price} inputMode="decimal" onChange={(e) => setItem(it.key, { price: e.target.value })} /></label>}
