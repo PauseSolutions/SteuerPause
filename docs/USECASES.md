@@ -186,3 +186,9 @@ Im Rechnungsentwurf unter den Positionen „Gesamtrabatt“ eintragen, wahlweise
 
 ### UC-84 E-Rechnung ausstellen
 Voraussetzung: Einstellungen → Rechnungen vollständig (sonst ist „Neue Rechnung“ gesperrt und nennt die fehlenden Angaben). Beim Abschließen entstehen die Rechnungsnummer, das ZUGFeRD-PDF (PDF/A-3 mit eingebetteten Daten) und die XRechnung (XML). Behörden brauchen die Leitweg-ID beim Kunden; für die XRechnung zusätzlich die E-Mail-Adresse des Kunden.
+
+### UC-85 Rechnung zur Freigabe abgeben und freigeben
+Mitarbeiter mit dem Recht „Rechnungen: erstellen“ legen Entwürfe an und geben sie mit „Zur Freigabe abgeben“ ab (optional mit Hinweis). Freigeber (Recht „freigeben“) erhalten eine Mail und prüfen: „Freigeben“ vergibt die Rechnungsnummer, oder „Mit Kommentar zurückgeben“ schickt sie mit Pflichtkommentar zurück an den Ersteller (Kennzeichen „Überarbeiten“). Der Ersteller kann eine abgegebene Rechnung zurückziehen. Alles steht im Verlauf der Rechnung, Kommentare sind jederzeit möglich. Einstellungen → Rechnungen → „Freigabe und Versand“: Vier-Augen-Prinzip (niemand gibt die eigene Rechnung frei) und Mail-Vorlagen.
+
+### UC-86 Rechnung versenden
+Mit dem Recht „versenden“: „Per E-Mail senden“ öffnet Empfänger, Kopie, Betreff und Text (aus der Vorlage); angehängt wird das ZUGFeRD-PDF, optional die XRechnung. Ohne eingerichtete Office-365-Mail: „Als versendet markieren“. Rechte vergibt der Chef unter Einstellungen → Rechte (Rechnungen: erstellen / freigeben / versenden).

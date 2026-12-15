@@ -6,7 +6,7 @@ import { useToast } from '../../ui';
 import { useUrlParam } from '../../urlState';
 import { eur, statusLabel, type InvoiceRow, type Summary } from './shared';
 
-const FILTERS = [['alle', 'Alle'], ['draft', 'Entwürfe'], ['open', 'Offen'], ['overdue', 'Überfällig'], ['paid', 'Bezahlt'], ['cancelled', 'Storniert']] as const;
+const FILTERS = [['alle', 'Alle'], ['draft', 'Entwürfe'], ['review', 'Zur Freigabe'], ['open', 'Offen'], ['overdue', 'Überfällig'], ['paid', 'Bezahlt'], ['cancelled', 'Storniert']] as const;
 
 export function InvoiceList() {
   const navigate = useNavigate();
@@ -23,7 +23,7 @@ export function InvoiceList() {
   return (
     <>
       <div className="abs-toolbar">
-        <div className="abs-title"><h2>Rechnungen</h2><span className="muted small">Rechnungen schreiben, abschließen und als PDF versenden</span></div>
+        <div className="abs-title"><h2>Rechnungen</h2><span className="muted small">Rechnungen schreiben, zur Freigabe abgeben, freigeben und versenden</span></div>
         <button type="button" className="btn primary" disabled={ready.data ? !ready.data.ready : false} onClick={() => void create()}><Plus size={17} /> Neue Rechnung</button>
       </div>
       {ready.data && !ready.data.ready && <p className="notice" role="alert">Neue Rechnungen sind erst möglich, wenn die Angaben für die E-Rechnung vollständig sind. Es fehlen: <strong>{ready.data.missing.join(', ')}</strong>. <Link to="/einstellungen/rechnungen" className="link">Zu den Einstellungen</Link></p>}
@@ -31,7 +31,7 @@ export function InvoiceList() {
         <div className="kpi"><div className="muted small">Offen</div><div className="big">{eur(s?.openCents ?? 0)}</div><div className="muted small">{s?.openCount ?? 0} Rechnungen</div></div>
         <div className="kpi"><div className="muted small">Überfällig</div><div className={`big ${s?.overdueCount ? 'neg' : ''}`}>{eur(s?.overdueCents ?? 0)}</div><div className="muted small">{s?.overdueCount ?? 0} Rechnungen</div></div>
         <div className="kpi"><div className="muted small">Umsatz {new Date().getFullYear()} (netto)</div><div className="big">{eur(s?.yearNetCents ?? 0)}</div><div className="muted small">brutto {eur(s?.yearGrossCents ?? 0)}</div></div>
-        <div className="kpi"><div className="muted small">Entwürfe</div><div className="big">{s?.draftCount ?? 0}</div></div>
+        <div className="kpi"><div className="muted small">Zur Freigabe</div><div className={`big ${s?.reviewCount ? 'warn' : ''}`}>{s?.reviewCount ?? 0}</div><div className="muted small">{s?.draftCount ?? 0} Entwürfe</div></div>
       </div>
       <section className="card">
         <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: '0.8rem' }}>
@@ -45,7 +45,7 @@ export function InvoiceList() {
         ) : (
           <div className="table-wrap">
             <table className="abs-table inv-table">
-              <thead><tr><th>Nummer</th><th>Kunde</th><th>Datum</th><th>Fällig</th><th className="num">Betrag</th><th>Status</th></tr></thead>
+              <thead><tr><th>Nummer</th><th>Kunde</th><th>Erstellt von</th><th>Datum</th><th>Fällig</th><th className="num">Betrag</th><th>Status</th></tr></thead>
               <tbody>
                 {(list.data ?? []).map((r) => {
                   const st = r.overdue ? 'overdue' : r.status;
@@ -53,10 +53,11 @@ export function InvoiceList() {
                     <tr key={r.id}>
                       <td><Link className="link" to={`/rechnungen/${r.id}`}><strong>{r.number ?? 'Entwurf'}</strong></Link></td>
                       <td>{r.customerName || <span className="muted">–</span>}{r.reference && <div className="muted small">{r.reference}</div>}</td>
+                      <td>{r.createdByName || <span className="muted">–</span>}</td>
                       <td>{dateDE(r.issueDate)}</td>
                       <td>{r.dueDate ? dateDE(r.dueDate) : '–'}</td>
                       <td className="num"><strong>{eur(r.grossCents)}</strong></td>
-                      <td><span className={`badge inv-${st}`}>{statusLabel[st]}</span></td>
+                      <td><span className={`badge inv-${st}`}>{statusLabel[st]}</span>{r.returned && <span className="badge inv-returned">Überarbeiten</span>}{r.sentAt && <span className="badge inv-sent">Versendet</span>}</td>
                     </tr>
                   );
                 })}

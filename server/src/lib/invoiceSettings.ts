@@ -54,6 +54,14 @@ export const settingsSchema = z.object({
     intro: z.string().max(3000).default('Sehr geehrte Damen und Herren,\n\nfür unsere Leistungen erlauben wir uns, Ihnen Folgendes in Rechnung zu stellen:'),
     outro: z.string().max(3000).default('Bitte überweisen Sie den Rechnungsbetrag bis zum {Fälligkeit} unter Angabe der Rechnungsnummer {Rechnungsnummer} auf das unten genannte Konto.\n\nMit freundlichen Grüßen'),
   }).default({ paymentDays: 14, taxRate: 19, smallBusiness: false, title: 'Rechnung', intro: 'Sehr geehrte Damen und Herren,\n\nfür unsere Leistungen erlauben wir uns, Ihnen Folgendes in Rechnung zu stellen:', outro: 'Bitte überweisen Sie den Rechnungsbetrag bis zum {Fälligkeit} unter Angabe der Rechnungsnummer {Rechnungsnummer} auf das unten genannte Konto.\n\nMit freundlichen Grüßen' }),
+  /** Freigabe und Versand */
+  workflow: z.object({
+    /** Vier-Augen-Prinzip: Auch wer freigeben darf, kann die eigene Rechnung nicht selbst freigeben */
+    fourEyes: z.boolean().default(false),
+    /** Vorlage für den Versand an Kunden; Platzhalter: {Rechnungsnummer}, {Datum}, {Fälligkeit}, {Kunde}, {Betrag}, {Firma}, {Ansprechperson} */
+    mailSubject: str(200).default('Rechnung {Rechnungsnummer} – {Firma}'),
+    mailBody: z.string().max(5000).default('Sehr geehrte Damen und Herren,\n\nanbei erhalten Sie unsere Rechnung {Rechnungsnummer} über {Betrag}. Bitte überweisen Sie den Betrag bis zum {Fälligkeit}.\n\nMit freundlichen Grüßen\n{Ansprechperson}\n{Firma}'),
+  }).default({ fourEyes: false, mailSubject: 'Rechnung {Rechnungsnummer} – {Firma}', mailBody: 'Sehr geehrte Damen und Herren,\n\nanbei erhalten Sie unsere Rechnung {Rechnungsnummer} über {Betrag}. Bitte überweisen Sie den Betrag bis zum {Fälligkeit}.\n\nMit freundlichen Grüßen\n{Ansprechperson}\n{Firma}' }),
   design: designSchema.default(designSchema.parse({})),
 });
 export type InvoiceSettings = z.infer<typeof settingsSchema>;

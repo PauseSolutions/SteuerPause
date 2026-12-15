@@ -9,7 +9,7 @@ import { ServicesPage } from './Services';
 
 /** Rechnungen: Liste, Editor, Kunden und Leistungskatalog (nur mit dem Recht „Rechnungen“) */
 export function InvoicesRoutes({ me }: { me: Me }) {
-  if (!me.permissions?.includes('invoices')) {
+  if (!me.permissions?.some((k) => k === 'invoices' || k === 'invoices_approve' || k === 'invoices_send')) {
     return <div className="card"><p><strong>Kein Zugriff.</strong> Für die Rechnungen fehlt dir das Recht. Bitte die Teamleitung, es dir in den Einstellungen unter „Rechte“ zu geben.</p></div>;
   }
   return (

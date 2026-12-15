@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN, login } from './helpers';
+import { ADMIN, PASSWORD, api, createUser, login, sessionAs } from './helpers';
 
 const CUST = `Müller ${Date.now()} GmbH`;
 test('Rechnungen: Firmendaten, Standard-Leistungen, Kunde, StBVV-Gebühr, Abschließen mit Nummer, PDF, bezahlt', async ({ page }) => {
@@ -69,8 +69,8 @@ test('Rechnungen: Firmendaten, Standard-Leistungen, Kunde, StBVV-Gebühr, Abschl
   await expect(page.locator('.toasts')).toContainText('Entwurf gespeichert');
 
   // Abschließen → Nummer, danach Vorschau-PDF und bezahlt
-  await page.getByRole('button', { name: /Abschließen/ }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Abschließen' }).click();
+  await page.getByRole('button', { name: /Freigeben/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Freigeben' }).click();
   await expect(page.getByRole('heading', { name: new RegExp(`Rechnung RE-${new Date().getFullYear()}-0001`) })).toBeVisible();
   await expect(page.locator('iframe[title="PDF-Vorschau"]')).toBeVisible();
   const pdf = await page.request.get(page.url().replace('/rechnungen/', '/api/invoicing/invoices/') + '/pdf');
@@ -85,4 +85,41 @@ test('Rechnungen: Firmendaten, Standard-Leistungen, Kunde, StBVV-Gebühr, Abschl
   // Liste zeigt die Rechnung
   await page.goto('/rechnungen');
   await expect(page.getByRole('row', { name: new RegExp(CUST) })).toContainText('Bezahlt');
+});
+
+test('Rechnungen: Freigabe-Ablauf – Mitarbeiter gibt ab, Chef gibt mit Kommentar zurück, dann frei', async ({ page, browser }) => {
+  await login(page, ADMIN.email, ADMIN.password);
+  const u = await createUser(page.request, `Freigabe MA ${Date.now()}`);
+  expect((await api(page.request, 'PUT', `/users/${u.id}/permissions`, { permissions: ['invoices'] })).status).toBe(200);
+  const { ctx, page: ma } = await sessionAs(browser, u.email, PASSWORD);
+  const cust = await api(ma.request, 'POST', '/invoicing/customers', { name: `Freigabe ${Date.now()} GmbH`, street: 'Hauptstr. 5', zip: '50667', city: 'Köln', email: 'einkauf@kunde.example' });
+  expect(cust.status).toBe(201);
+  const inv = await api(ma.request, 'POST', '/invoicing/invoices', { customerId: cust.json.id, issueDate: '2026-12-15', items: [{ title: 'Beratung', quantity: 1, unit: 'Std.', unitPriceCents: 10000, taxRate: 19 }] });
+  expect(inv.status).toBe(201);
+
+  // Mitarbeiter: kann abgeben, aber nicht freigeben
+  await ma.goto(`/rechnungen/${inv.json.id}`);
+  await expect(ma.getByRole('button', { name: /Freigeben/ })).toHaveCount(0);
+  await ma.getByRole('button', { name: /Zur Freigabe abgeben/ }).click();
+  await ma.getByRole('dialog').getByRole('button', { name: 'Abgeben' }).click();
+  await expect(ma.locator('.inv-events')).toContainText('Zur Freigabe');
+
+  // Chef: gibt mit Kommentar zurück
+  await page.goto(`/rechnungen/${inv.json.id}`);
+  await page.getByRole('button', { name: /Mit Kommentar zurückgeben/ }).click();
+  await page.getByRole('dialog').getByLabel('Was ist zu ändern?').fill('Bitte Leistungszeitraum ergänzen.');
+  await page.getByRole('dialog').getByRole('button', { name: 'Zurückgeben' }).click();
+
+  // Mitarbeiter sieht den Kommentar und gibt erneut ab
+  await ma.reload();
+  await expect(ma.locator('.inv-events')).toContainText('Bitte Leistungszeitraum ergänzen.');
+  await ma.getByRole('button', { name: /Zur Freigabe abgeben/ }).click();
+  await ma.getByRole('dialog').getByRole('button', { name: 'Abgeben' }).click();
+
+  // Chef gibt frei
+  await page.reload();
+  await page.getByRole('button', { name: /Freigeben/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Freigeben' }).click();
+  await expect(page.getByRole('heading', { name: /Rechnung RE-/ })).toBeVisible();
+  await ctx.close();
 });

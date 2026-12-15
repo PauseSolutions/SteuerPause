@@ -2648,9 +2648,20 @@ Alle Endpunkte unter `/api/invoicing/…` erfordern das Recht **Rechnungen** (Ei
 | GET | `/invoicing/invoices?status&q&customerId&year` | Liste (`status=overdue` möglich) |
 | POST | `/invoicing/invoices` | neuer Entwurf mit Standardwerten (Felder u. a. `discountPct` oder `discountCents` für den Gesamtrabatt) |
 | GET/PUT/DELETE | `/invoicing/invoices/:id` | lesen; ändern und löschen nur im Entwurf |
-| POST | `/invoicing/invoices/:id/finalize` | abschließen: lückenlose Nummer, Absender-Schnappschuss, unveränderbar |
-| POST | `/invoicing/invoices/:id/paid` | `{paid, paidAt?}` |
-| POST | `/invoicing/invoices/:id/cancel` / `duplicate` | stornieren / als Entwurf kopieren |
+| POST | `/invoicing/invoices/:id/submit` | `{note?}` Entwurf → „Zur Freigabe“ (`review`); prüft Pflichtangaben, benachrichtigt Freigeber per Mail |
+| POST | `/invoicing/invoices/:id/withdraw` | Abgeber zieht die Rechnung zurück in den Entwurf |
+| POST | `/invoicing/invoices/:id/return` | Recht `invoices_approve`: `{comment}` (Pflicht) zurück an den Ersteller |
+| POST | `/invoicing/invoices/:id/comments` | `{text}` Kommentar im Verlauf |
+| POST | `/invoicing/invoices/:id/finalize` | **Freigeben** (Recht `invoices_approve`): lückenlose Nummer, Absender-Schnappschuss, unveränderbar; bei Vier-Augen-Prinzip nicht für die eigene Rechnung |
+| GET | `/invoicing/invoices/:id/mail-draft` | Recht `invoices_send`: Vorschlag für Empfänger, Betreff, Text |
+| POST | `/invoicing/invoices/:id/send` | Recht `invoices_send`: `{to, cc[], subject, body, attachXml}` Versand per Office 365 mit ZUGFeRD-PDF (+ XRechnung); 400, wenn Mail nicht eingerichtet |
+| POST | `/invoicing/invoices/:id/mark-sent` | Recht `invoices_send`: als versendet markieren (Versand außerhalb) |
+| POST | `/invoicing/invoices/:id/paid` | Recht `invoices_send`: `{paid, paidAt?}` |
+| POST | `/invoicing/invoices/:id/cancel` | Recht `invoices_approve`: stornieren |
+| POST | `/invoicing/invoices/:id/duplicate` | als Entwurf kopieren |
+| GET | `/invoicing/readiness` | Vollständigkeit der Einstellungen |
+
+Ablauf: `draft` → `review` → `open` → `paid` (oder `cancelled`). Jede Rechnung hat einen Verlauf (`events`: created, submitted, withdrawn, returned, approved, sent, marked_sent, paid, reopened, cancelled, comment). Rechte: `invoices` (erstellen), `invoices_approve` (freigeben, zurückgeben, stornieren), `invoices_send` (versenden, bezahlt buchen); die beiden letzten schließen `invoices` ein. Jede Rechnung liefert `can` mit den aktuell erlaubten Aktionen.
 | GET | `/invoicing/invoices/:id/pdf` | Rechnung als PDF; abgeschlossene Rechnungen als **ZUGFeRD/Factur-X** (PDF/A-3 mit eingebettetem `factur-x.xml`, EN 16931) |
 | GET | `/invoicing/invoices/:id/xrechnung` | **XRechnung** 3.0 (CII-XML) der abgeschlossenen Rechnung; 409, wenn sie beim Abschließen nicht erzeugt werden konnte (z. B. E-Mail des Kunden fehlt) |
 

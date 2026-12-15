@@ -1460,24 +1460,96 @@ describe('Rechte und Aufgaben-Boards', () => {
     expect(draft.items[0].unitPriceCents).toBe(39120);
     expect(draft.netCents).toBe(39120 + 27000); expect(draft.taxCents).toBe(Math.round((39120 + 27000) * 0.19)); expect(draft.grossCents).toBe(draft.netCents + draft.taxCents);
     expect((await app.inject({ url: `/api/invoicing/invoices/${draft.id}/pdf`, headers: ma })).headers['content-type']).toBe('application/pdf'); // Entwurfs-PDF
-    // Abschließen: Nummer lückenlos, danach unveränderlich
-    const fin = (await app.inject({ method: 'POST', url: `/api/invoicing/invoices/${draft.id}/finalize`, headers: ma })).json();
+    // Freigabe-Ablauf: Mitarbeiter dürfen nicht selbst abschließen, sondern geben ab; Freigeber geben mit Kommentar zurück oder frei
+    const inv = (path: string, headers: { cookie: string }, payload: unknown = {}) => app.inject({ method: 'POST', url: `/api/invoicing/invoices/${draft.id}/${path}`, headers, payload: payload as object });
+    expect((await inv('finalize', ma)).statusCode).toBe(403);
+    expect((await inv('submit', ma)).json().status).toBe('review');
+    expect((await app.inject({ method: 'PUT', url: `/api/invoicing/invoices/${draft.id}`, headers: ma, payload: { issueDate: '2026-12-15', items: [] } })).statusCode).toBe(403); // liegt zur Freigabe vor
+    expect((await inv('return', ma, { comment: 'x' })).statusCode).toBe(403);
+    expect((await inv('return', chef, { comment: '  ' })).statusCode).toBe(400); // Kommentar ist Pflicht
+    const back = (await inv('return', chef, { comment: 'Bitte Leistungszeitraum ergänzen.' })).json();
+    expect(back).toMatchObject({ status: 'draft', returned: true });
+    expect(back.events.map((e: { kind: string }) => e.kind)).toEqual(['created', 'submitted', 'returned']);
+    expect(back.events.at(-1).note).toBe('Bitte Leistungszeitraum ergänzen.');
+    expect((await inv('comments', ma, { text: 'Erledigt, bitte prüfen.' })).json().events.at(-1)).toMatchObject({ kind: 'comment', userName: expect.any(String) });
+    expect((await inv('submit', ma)).json().status).toBe('review');
+    expect((await inv('withdraw', ma)).json().status).toBe('draft'); // Zurückziehen
+    expect((await inv('submit', ma)).json().status).toBe('review');
+    // Abschließen (= Freigeben): Nummer lückenlos, danach unveränderlich
+    const fin = (await inv('finalize', chef)).json();
     expect(fin.status).toBe('open'); expect(fin.number).toBe('RE-2026-0001');
     expect((await app.inject({ method: 'PUT', url: `/api/invoicing/invoices/${draft.id}`, headers: ma, payload: { issueDate: '2026-12-15', items: [] } })).statusCode).toBe(409);
     const d2 = (await app.inject({ method: 'POST', url: '/api/invoicing/invoices', headers: ma, payload: { customerId: cust.id, issueDate: '2026-12-16', items: [{ title: 'X', unitPriceCents: 1000, taxRate: 7 }] } })).json();
-    expect((await app.inject({ method: 'POST', url: `/api/invoicing/invoices/${d2.id}/finalize`, headers: ma })).json().number).toBe('RE-2026-0002');
+    expect((await app.inject({ method: 'POST', url: `/api/invoicing/invoices/${d2.id}/finalize`, headers: chef })).json().number).toBe('RE-2026-0002');
     const pdf = await app.inject({ url: `/api/invoicing/invoices/${draft.id}/pdf`, headers: ma });
     expect(pdf.statusCode).toBe(200); expect(pdf.rawPayload.subarray(0, 5).toString()).toBe('%PDF-');
     // bezahlt, Zusammenfassung, ohne Kunde nicht abschließbar, Entwurf löschen
-    expect((await app.inject({ method: 'POST', url: `/api/invoicing/invoices/${draft.id}/paid`, headers: ma, payload: { paid: true } })).json().status).toBe('paid');
+    expect((await app.inject({ method: 'POST', url: `/api/invoicing/invoices/${draft.id}/paid`, headers: chef, payload: { paid: true } })).json().status).toBe('paid');
+    expect((await app.inject({ method: 'POST', url: `/api/invoicing/invoices/${draft.id}/paid`, headers: ma, payload: { paid: false } })).statusCode).toBe(403); // Zahlungen nur mit „versenden“
     const sum = (await app.inject({ url: '/api/invoicing/summary', headers: ma })).json();
     expect(sum.openCount).toBe(1);
     const d3 = (await app.inject({ method: 'POST', url: '/api/invoicing/invoices', headers: ma, payload: {} })).json();
-    expect((await app.inject({ method: 'POST', url: `/api/invoicing/invoices/${d3.id}/finalize`, headers: ma })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'POST', url: `/api/invoicing/invoices/${d3.id}/finalize`, headers: chef })).statusCode).toBe(400);
     expect((await app.inject({ method: 'DELETE', url: `/api/invoicing/invoices/${d3.id}`, headers: ma })).statusCode).toBe(200);
     // Vorschau mit Design (Chef)
     const prev = await app.inject({ method: 'POST', url: '/api/invoicing/preview-pdf', headers: chef, payload: { design: { accent: '#0055aa', font: 'Times-Roman', tableStyle: 'zebra' } } });
     expect(prev.statusCode).toBe(200); expect(prev.headers['content-type']).toBe('application/pdf');
+  });
+
+  it('Rechnungen: Rechte getrennt (erstellen/freigeben/versenden), Vier-Augen-Prinzip, Versand', async () => {
+    const chef = await as('admin@t.de');
+    const mk = async (email: string, name: string, permissions: string[]) => {
+      const made = await app.inject({ method: 'POST', url: '/api/users', headers: chef, payload: { email, name, role: 'ma', state: null, employmentStart: '2026-01-05', weeklyHours: 40, password: 'passwort-12345' } });
+      expect(made.statusCode).toBe(201);
+      await app.inject({ method: 'PUT', url: `/api/users/${made.json().id}/permissions`, headers: chef, payload: { permissions } });
+      return as(email);
+    };
+    const maker = await mk('rg-maker@t.de', 'Mia Maker', ['invoices']);
+    const approver = await mk('rg-approver@t.de', 'Ali Approver', ['invoices_approve']); // „freigeben“ schließt „erstellen“ ein
+    const sender = await mk('rg-sender@t.de', 'Sam Sender', ['invoices_send']);
+    expect((await app.inject({ url: '/api/auth/me', headers: approver })).json().permissions).toEqual(['invoices_approve', 'invoices']);
+    // Vier-Augen-Prinzip einschalten (Einstellungen vollständig laden, ändern, speichern)
+    const cur = (await app.inject({ url: '/api/invoicing/settings', headers: chef })).json();
+    Object.assign(cur.company, { name: 'Steuer-Pause GmbH', street: 'Weg 1', zip: '10115', city: 'Berlin', vatId: 'DE123456789', contactName: 'Anna Beispiel', email: 'rechnung@steuer-pause.de', phone: '030 123456' });
+    Object.assign(cur.bank, { iban: 'DE02120300000000202051', bic: 'BYLADEM1001' });
+    cur.workflow.fourEyes = true;
+    expect((await app.inject({ method: 'PUT', url: '/api/invoicing/settings', headers: chef, payload: cur })).statusCode).toBe(200);
+    const cust = (await app.inject({ method: 'POST', url: '/api/invoicing/customers', headers: maker, payload: { name: 'Freigabe KG', street: 'Weg 2', zip: '50667', city: 'Köln', email: 'k@freigabe.example' } })).json();
+    const mkInv = async (who: { cookie: string }) => (await app.inject({ method: 'POST', url: '/api/invoicing/invoices', headers: who, payload: { customerId: cust.id, items: [{ title: 'Beratung', unitPriceCents: 10000, taxRate: 19 }] } })).json();
+    const act = (id: string, path: string, who: { cookie: string }, payload: object = {}) => app.inject({ method: 'POST', url: `/api/invoicing/invoices/${id}/${path}`, headers: who, payload });
+    // fremde Entwürfe bearbeitet nur, wer freigeben darf
+    const a = await mkInv(maker);
+    expect(a.can).toMatchObject({ edit: true, submit: true, approve: false });
+    expect((await app.inject({ method: 'PUT', url: `/api/invoicing/invoices/${a.id}`, headers: sender, payload: { issueDate: '2026-12-20', items: [] } })).statusCode).toBe(403);
+    expect((await act(a.id, 'submit', sender)).statusCode).toBe(403);
+    expect((await act(a.id, 'submit', maker)).json().status).toBe('review');
+    expect((await act(a.id, 'finalize', sender)).statusCode).toBe(403); // nur „versenden“ reicht nicht zum Freigeben
+    const ok = await act(a.id, 'finalize', approver);
+    expect(ok.json()).toMatchObject({ status: 'open', can: { send: false, approve: false } }); // Freigeber ohne „versenden“ darf nicht senden
+    expect((await act(a.id, 'send', approver, { to: 'k@freigabe.example', subject: 's', body: 'b' })).statusCode).toBe(403);
+    // Versand: ohne eingerichtete Office-365-Zugangsdaten verständliche Meldung, manuell markieren geht
+    const draftMail = (await app.inject({ url: `/api/invoicing/invoices/${a.id}/mail-draft`, headers: sender })).json();
+    expect(draftMail).toMatchObject({ to: 'k@freigabe.example', mailReady: false }); expect(draftMail.subject).toContain('RE-');
+    const noMail = await act(a.id, 'send', sender, { to: 'k@freigabe.example', subject: draftMail.subject, body: draftMail.body });
+    expect(noMail.statusCode).toBe(400); expect(noMail.json().error).toContain('nicht eingerichtet');
+    const sent = (await act(a.id, 'mark-sent', sender, { note: 'per Post' })).json();
+    expect(sent.sentAt).toBeTruthy(); expect(sent.events.at(-1).kind).toBe('marked_sent');
+    expect((await act(a.id, 'cancel', sender)).statusCode).toBe(403); // Stornieren nur mit „freigeben“
+    // Vier-Augen: Freigeber kann die eigene Rechnung nicht selbst freigeben, aber abgeben; eine andere Person gibt frei
+    const b = await mkInv(approver);
+    expect(b.can).toMatchObject({ approve: false, approveBlockedByFourEyes: true });
+    expect((await act(b.id, 'finalize', approver)).statusCode).toBe(403);
+    expect((await act(b.id, 'submit', approver)).json().status).toBe('review');
+    expect((await act(b.id, 'finalize', approver)).statusCode).toBe(403);
+    expect((await act(b.id, 'finalize', chef)).json().status).toBe('open');
+    // Liste kennt „Zur Freigabe“
+    const c = await mkInv(maker); await act(c.id, 'submit', maker);
+    const list = (await app.inject({ url: '/api/invoicing/invoices?status=review', headers: maker })).json();
+    expect(list.map((r: { id: string }) => r.id)).toContain(c.id);
+    expect(list.find((r: { id: string }) => r.id === c.id)).toMatchObject({ createdByName: 'Mia Maker' });
+    expect((await app.inject({ url: '/api/invoicing/summary', headers: maker })).json().reviewCount).toBeGreaterThanOrEqual(1);
+    cur.workflow.fourEyes = false;
+    await app.inject({ method: 'PUT', url: '/api/invoicing/settings', headers: chef, payload: cur });
   });
 
   it('Ohne Zeitbindung (Provision): Merkmal an Benutzer, Übersicht, Überstunden und /auth/me; umschaltbar', async () => {
@@ -1529,7 +1601,7 @@ describe('Rechte und Aufgaben-Boards', () => {
     expect(typeof info.json().companyName).toBe('string');
     const res = await app.inject({ method: 'POST', url: '/api/auth/token', payload: { email: 'admin@t.de', password: 'passwort-12345', deviceName: 'iPhone' } });
     expect(res.statusCode).toBe(200);
-    expect(res.json().user.permissions).toEqual(['boards', 'invoices']);
+    expect(res.json().user.permissions).toEqual(['boards', 'invoices', 'invoices_approve', 'invoices_send']);
     expect(res.json().user.role).toBe('chef');
   });
 

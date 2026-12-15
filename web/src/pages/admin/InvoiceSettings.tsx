@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ImagePlus, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { api } from '../../api';
 import { Card, ErrorMsg, Field, SaveBar, useToast } from '../../ui';
 
@@ -13,6 +14,7 @@ interface Settings {
   bank: { holder: string; iban: string; bic: string; bankName: string };
   numbering: { pattern: string; counters: Record<string, number> };
   defaults: { paymentDays: number; taxRate: number; smallBusiness: boolean; title: string; intro: string; outro: string };
+  workflow: { fourEyes: boolean; mailSubject: string; mailBody: string };
   design: Design;
 }
 const COLORS = ['#8a100f', '#1d4ed8', '#0f766e', '#7c3aed', '#c2410c', '#111827'];
@@ -103,6 +105,15 @@ export function InvoiceSettingsTab() {
             <label className="switch"><input type="checkbox" checked={s.defaults.smallBusiness} onChange={(e) => upd((x) => { x.defaults.smallBusiness = e.target.checked; return x; })} /><span>Wir sind Kleinunternehmer (§ 19 UStG)<small>gilt für alle Rechnungen – Rechnungen ohne Umsatzsteuer</small></span></label>
             <label className="field" style={{ gridColumn: '1 / -1' }}><span>Einleitungstext (Vorgabe)</span><textarea rows={3} value={s.defaults.intro} onChange={(e) => upd((x) => { x.defaults.intro = e.target.value; return x; })} /></label>
             <label className="field" style={{ gridColumn: '1 / -1' }}><span>Schlusstext (Vorgabe) – Platzhalter {'{Rechnungsnummer}'}, {'{Fälligkeit}'}, {'{Betrag}'}, {'{Datum}'}, {'{Kunde}'}</span><textarea rows={4} value={s.defaults.outro} onChange={(e) => upd((x) => { x.defaults.outro = e.target.value; return x; })} /></label>
+          </div>
+        </Card>
+        <Card title="Freigabe und Versand">
+          <p className="muted small">Wer Rechnungen erstellen, freigeben oder versenden darf, legst du je Person unter <Link to="/einstellungen/rechte" className="link">Einstellungen → Rechte</Link> fest („Rechnungen: erstellen / freigeben / versenden“). Ablauf: Entwurf → zur Freigabe abgeben → freigeben (Rechnungsnummer) oder mit Kommentar zurückgeben → versenden.</p>
+          <label className="switch"><input type="checkbox" checked={s.workflow.fourEyes} onChange={(e) => upd((x) => { x.workflow.fourEyes = e.target.checked; return x; })} /><span>Vier-Augen-Prinzip<small>Auch Freigeber können eigene Rechnungen nicht selbst freigeben – eine andere Person muss das tun (mindestens zwei Freigeber nötig)</small></span></label>
+          <div className="form">
+            <Field label="E-Mail an Kunden: Betreff"><input value={s.workflow.mailSubject} onChange={(e) => upd((x) => { x.workflow.mailSubject = e.target.value; return x; })} maxLength={200} /></Field>
+            <Field label="E-Mail an Kunden: Text"><textarea rows={7} value={s.workflow.mailBody} onChange={(e) => upd((x) => { x.workflow.mailBody = e.target.value; return x; })} maxLength={5000} /></Field>
+            <p className="muted small">Platzhalter: {'{Rechnungsnummer}'}, {'{Datum}'}, {'{Fälligkeit}'}, {'{Kunde}'}, {'{Betrag}'}, {'{Firma}'}, {'{Ansprechperson}'}. Der Versand läuft über das Office-365-Postfach; die Rechnung (PDF/ZUGFeRD) hängt an.</p>
           </div>
         </Card>
         <Card title="Design-Generator">

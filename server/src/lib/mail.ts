@@ -12,7 +12,8 @@ import { getSettings, invalidateSettings } from './settings.js';
  */
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-export interface MailMessage { to: string; subject: string; html: string }
+export interface MailAttachment { name: string; contentType: string; contentBase64: string }
+export interface MailMessage { to: string; subject: string; html: string; cc?: string[]; replyTo?: string; attachments?: MailAttachment[]; /** ohne Logo und ohne Portal-Fußzeile (Mails an Kunden) */ plain?: boolean }
 
 /** Ist alles für den Versand vorhanden? (Zugangsdaten + Absender) */
 export async function mailReady(db: Db) {
@@ -41,8 +42,13 @@ export async function sendMailNow(db: Db, m: MailMessage) {
       subject: m.subject,
       body: { contentType: 'HTML', content: m.html },
       toRecipients: [{ emailAddress: { address: m.to } }],
+      ...(m.cc?.length ? { ccRecipients: m.cc.map((address) => ({ emailAddress: { address } })) } : {}),
+      ...(m.replyTo ? { replyTo: [{ emailAddress: { address: m.replyTo } }] } : {}),
       // Logo als eingebettetes Bild (cid:logo): erscheint auch, wenn der Empfänger externe Bilder blockiert
-      attachments: [{ '@odata.type': '#microsoft.graph.fileAttachment', name: 'logo.png', contentType: 'image/png', contentBytes: MAIL_LOGO_PNG_BASE64, isInline: true, contentId: 'logo' }],
+      attachments: [
+        ...(m.plain ? [] : [{ '@odata.type': '#microsoft.graph.fileAttachment', name: 'logo.png', contentType: 'image/png', contentBytes: MAIL_LOGO_PNG_BASE64, isInline: true, contentId: 'logo' }]),
+        ...(m.attachments ?? []).map((a) => ({ '@odata.type': '#microsoft.graph.fileAttachment', name: a.name, contentType: a.contentType, contentBytes: a.contentBase64 })),
+      ],
     },
     saveToSentItems: true,
   });
@@ -174,6 +180,31 @@ export const testMail = (to: string): MailMessage => ({
     body: p('Diese Testnachricht zeigt, dass das HR Portal E-Mails über Microsoft 365 versenden kann. So sehen die Benachrichtigungen für dein Team aus.'),
   }),
 });
+
+/** Mail an Kunden (Rechnungsversand): schlichter Text, Absender-Anschrift steht im Text, PDF/XML hängen an */
+export const customerInvoiceMail = (to: string, subject: string, text: string, opts: { cc?: string[]; replyTo?: string; attachments: MailAttachment[] }): MailMessage => ({
+  to, subject, cc: opts.cc, replyTo: opts.replyTo, attachments: opts.attachments, plain: true,
+  html: `<div style="font-family:${FONT};font-size:15px;line-height:1.6;color:#1c1917">${esc(text).replace(/\r?\n/g, '<br>')}</div>`,
+});
+
+export type InvoiceWorkflowKind = 'submitted' | 'returned' | 'approved';
+export interface InvoiceWorkflowInfo { label: string; customer: string; amount: string; actor: string; comment?: string }
+/** Benachrichtigung im Rechnungs-Ablauf (zur Freigabe abgegeben / zurückgegeben / freigegeben) */
+export const invoiceWorkflowMail = (kind: InvoiceWorkflowKind, i: InvoiceWorkflowInfo, url: string, to: string, toName?: string): MailMessage => {
+  const t = {
+    submitted: { subject: `Rechnung zur Freigabe: ${i.label} (${i.customer})`, title: 'Eine Rechnung wartet auf deine Freigabe', intro: `<strong>${esc(i.actor)}</strong> hat eine Rechnung zur Freigabe abgegeben.`, cta: 'Rechnung prüfen' },
+    returned: { subject: `Rechnung zurückgegeben: ${i.label} (${i.customer})`, title: 'Deine Rechnung wurde zurückgegeben', intro: `<strong>${esc(i.actor)}</strong> hat deine Rechnung mit Anmerkungen zurückgegeben. Bitte überarbeite sie und gib sie erneut ab.`, cta: 'Rechnung überarbeiten' },
+    approved: { subject: `Rechnung freigegeben: ${i.label} (${i.customer})`, title: 'Deine Rechnung wurde freigegeben', intro: `<strong>${esc(i.actor)}</strong> hat deine Rechnung freigegeben.`, cta: 'Rechnung öffnen' },
+  }[kind];
+  return {
+    to, subject: t.subject,
+    html: layout({
+      title: t.title, preheader: `${i.label} · ${i.customer} · ${i.amount}`, base: baseOf(url),
+      body: p(`Hallo${toName ? ' ' + esc(firstName(toName)) : ''},`) + p(t.intro) + detailBox(row('Rechnung', esc(i.label)) + row('Kunde', esc(i.customer)) + row('Betrag', esc(i.amount))) +
+        (i.comment ? p(`<strong>Kommentar:</strong><br>${esc(i.comment).replace(/\r?\n/g, '<br>')}`) : '') + button(url, t.cta) + fallbackLink(url),
+    }),
+  };
+};
 
 /** Aktive, nicht archivierte Teamleitung (Chefs) mit Name */
 export async function chefRecipients(db: Db, exceptUserId?: string) {

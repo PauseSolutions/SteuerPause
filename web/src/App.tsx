@@ -98,7 +98,7 @@ export function App() {
     { to: '/zeit', label: 'Zeiterfassung', icon: Clock },
     { to: '/abwesenheiten', label: 'Abwesenheiten', icon: CalendarOff },
     ...(user.permissions?.includes('boards') ? [{ to: '/aufgaben', label: 'Aufgaben', icon: KanbanSquare }] : []),
-    ...(user.permissions?.includes('invoices') ? [{ to: '/rechnungen', label: 'Rechnungen', icon: Receipt }] : []),
+    ...(user.permissions?.some((k) => k === 'invoices' || k === 'invoices_approve' || k === 'invoices_send') ? [{ to: '/rechnungen', label: 'Rechnungen', icon: Receipt }] : []),
   ];
   // Teamleitung (nur Chef): Anträge bearbeiten und Auswertungen
   const teamlead: NavItem[] = isPriv(user)

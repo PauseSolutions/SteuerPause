@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowLeft, ArrowUp, CheckCircle2, Copy, FileDown, Plus, Search, Trash2, UserPlus } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, CheckCircle2, Copy, FileDown, Mail, Plus, Search, Send, Trash2, Undo2, UserPlus } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api, dateDE, type Me } from '../../api';
 import { ConfirmDialog, DateField, ErrorMsg, useToast } from '../../ui';
 import { CustomerDialog } from './Customers';
+import { EventsPanel, NoteDialog, SendDialog } from './Workflow';
 import { useTables } from './Services';
 import {
   centsFromInput, eur, feeCents, fmtNum, inputFromCents, numFromInput, statusLabel, tenthOptions, totals, itemNet, fullFeeCents,
@@ -84,7 +85,7 @@ export function InvoiceEditor({ me: _me }: { me: Me }) {
   const [busy, setBusy] = useState(false);
   const [showCatalog, setShowCatalog] = useState(false);
   const [newCustomer, setNewCustomer] = useState(false);
-  const [confirm, setConfirm] = useState<'finalize' | 'delete' | 'cancel' | null>(null);
+  const [confirm, setConfirm] = useState<'finalize' | 'delete' | 'cancel' | 'submit' | 'return' | 'send' | null>(null);
   const loaded = useRef('');
 
   useEffect(() => {
@@ -97,11 +98,13 @@ export function InvoiceEditor({ me: _me }: { me: Me }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- nur bei neuem Stand vom Server
   }, [inv.data, services.data]);
 
-  const draft = inv.data?.status === 'draft';
+  /** Formular zum Bearbeiten (Entwurf oder zur Freigabe vorliegend – je nach Recht), sonst nur Ansicht */
+  const draft = !!inv.data?.can?.edit;
+  const inFlow = inv.data?.status === 'draft' || inv.data?.status === 'review';
   const selCust = customers.data?.find((c) => c.id === f?.customerId);
   const custMissing = selCust ? [!selCust.street.trim() && 'Straße', !selCust.zip.trim() && 'PLZ', !selCust.city.trim() && 'Ort', !selCust.country.trim() && 'Land'].filter(Boolean) as string[] : [];
   /** Kleinunternehmer gilt für die ganze Firma (Einstellungen), nicht je Rechnung; abgeschlossene Rechnungen behalten ihren Stand */
-  const small = draft ? !!settings.data?.defaults.smallBusiness : !!inv.data?.smallBusiness;
+  const small = inFlow ? !!settings.data?.defaults.smallBusiness : !!inv.data?.smallBusiness;
   const dtoItems = useMemo(() => items.map((i) => fromEdit(i, tables.data)), [items, tables.data]);
   const discount = useMemo(() => ({ pct: f?.discKind === 'pct' ? Math.min(100, numFromInput(f.discVal)) : 0, cents: f?.discKind === 'amount' ? centsFromInput(f.discVal) : 0 }), [f?.discKind, f?.discVal]);
   const tot = useMemo(() => totals(dtoItems, small, discount), [dtoItems, small, discount]);
@@ -123,7 +126,9 @@ export function InvoiceEditor({ me: _me }: { me: Me }) {
     try { await api(`/invoicing/invoices/${id}/${path}`, { method: 'POST', body: payload ?? {} }); loaded.current = ''; refresh(); if (msg) toast(msg); return true; } catch (e) { setError(e); return false; } finally { setBusy(false); }
   };
   const pdf = async () => { if (draft && dirty && !(await save(true))) return; window.open(`/api/invoicing/invoices/${id}/pdf`, '_blank'); };
-  const finalize = async () => { setConfirm(null); if (dirty && !(await save(true))) return; await act('finalize', {}, 'Rechnung abgeschlossen.'); };
+  const finalize = async () => { setConfirm(null); if (dirty && !(await save(true))) return; await act('finalize', {}, 'Rechnung freigegeben.'); };
+  const submit = async (note: string) => { if (dirty && !(await save(true))) return; if (await act('submit', { note }, 'Zur Freigabe abgegeben.')) setConfirm(null); };
+  const giveBack = async (comment: string) => { if (await act('return', { comment }, 'Mit Kommentar zurückgegeben.')) setConfirm(null); };
   const duplicate = async () => { try { const n = await api<{ id: string }>(`/invoicing/invoices/${id}/duplicate`, { method: 'POST', body: {} }); navigate(`/rechnungen/${n.id}`); toast('Als neuer Entwurf kopiert.'); } catch (e) { toast((e as Error).message, 'error'); } };
   const remove = async () => { setConfirm(null); try { await api(`/invoicing/invoices/${id}`, { method: 'DELETE' }); refresh(); navigate('/rechnungen'); } catch (e) { setError(e); } };
 
@@ -147,6 +152,8 @@ export function InvoiceEditor({ me: _me }: { me: Me }) {
   if (inv.isError) return <div className="card"><p><strong>Rechnung nicht gefunden.</strong></p><Link className="btn" to="/rechnungen"><ArrowLeft size={16} /> Zur Übersicht</Link></div>;
   if (!inv.data || !f) return <p className="center">Lädt …</p>;
   const d = inv.data;
+  const can = d.can ?? { edit: false, delete: false, submit: false, withdraw: false, returnBack: false, approve: false, approveBlockedByFourEyes: false, send: false, markPaid: false, cancel: false };
+  const lastReturn = d.returned ? [...(d.events ?? [])].reverse().find((e) => e.kind === 'returned') : undefined;
   const overdue = d.status === 'open' && !!d.dueDate && d.dueDate < new Date().toISOString().slice(0, 10);
   const stKey = overdue ? 'overdue' : d.status;
 
@@ -159,18 +166,25 @@ export function InvoiceEditor({ me: _me }: { me: Me }) {
           <button type="button" className="btn" onClick={() => void pdf()}><FileDown size={16} /> {d.xmlAvailable ? 'PDF (ZUGFeRD)' : 'PDF ansehen'}</button>
           {d.xrechnungAvailable && <a className="btn" href={`/api/invoicing/invoices/${id}/xrechnung`} download><FileDown size={16} /> XRechnung (XML)</a>}
           <button type="button" className="btn" onClick={() => void duplicate()}><Copy size={16} /> Kopieren</button>
-          {draft && <>
-            <button type="button" className="btn" disabled={busy || !dirty} onClick={() => void save()}>Speichern</button>
-            <button type="button" className="btn primary" disabled={busy} onClick={() => setConfirm('finalize')}><CheckCircle2 size={16} /> Abschließen</button>
-            <button type="button" className="btn ghost-danger" disabled={busy} onClick={() => setConfirm('delete')}><Trash2 size={16} /> Löschen</button>
-          </>}
-          {d.status === 'open' && <><button type="button" className="btn success" disabled={busy} onClick={() => void act('paid', { paid: true }, 'Als bezahlt markiert.')}>Als bezahlt markieren</button><button type="button" className="btn ghost-danger" onClick={() => setConfirm('cancel')}>Stornieren</button></>}
-          {d.status === 'paid' && <button type="button" className="btn" onClick={() => void act('paid', { paid: false }, 'Wieder offen.')}>Wieder auf offen setzen</button>}
+          {can.edit && <button type="button" className="btn" disabled={busy || !dirty} onClick={() => void save()}>Speichern</button>}
+          {can.submit && <button type="button" className={`btn ${can.approve ? '' : 'primary'}`} disabled={busy} onClick={() => setConfirm('submit')}><Send size={16} /> Zur Freigabe abgeben</button>}
+          {can.withdraw && <button type="button" className="btn" disabled={busy} onClick={() => void act('withdraw', {}, 'Zurückgezogen – wieder ein Entwurf.')}><Undo2 size={16} /> Zurückziehen</button>}
+          {can.returnBack && <button type="button" className="btn" disabled={busy} onClick={() => setConfirm('return')}><Undo2 size={16} /> Mit Kommentar zurückgeben</button>}
+          {can.approve && <button type="button" className="btn primary" disabled={busy} onClick={() => setConfirm('finalize')}><CheckCircle2 size={16} /> Freigeben</button>}
+          {can.delete && <button type="button" className="btn ghost-danger" disabled={busy} onClick={() => setConfirm('delete')}><Trash2 size={16} /> Löschen</button>}
+          {can.send && <button type="button" className="btn primary" disabled={busy} onClick={() => setConfirm('send')}><Mail size={16} /> {d.sentAt ? 'Erneut senden' : 'Per E-Mail senden'}</button>}
+          {can.send && !d.sentAt && <button type="button" className="btn" disabled={busy} onClick={() => void act('mark-sent', {}, 'Als versendet markiert.')}>Als versendet markieren</button>}
+          {d.status === 'open' && can.markPaid && <button type="button" className="btn success" disabled={busy} onClick={() => void act('paid', { paid: true }, 'Als bezahlt markiert.')}>Als bezahlt markieren</button>}
+          {d.status === 'open' && can.cancel && <button type="button" className="btn ghost-danger" onClick={() => setConfirm('cancel')}>Stornieren</button>}
+          {d.status === 'paid' && can.markPaid && <button type="button" className="btn" onClick={() => void act('paid', { paid: false }, 'Wieder offen.')}>Wieder auf offen setzen</button>}
         </div>
       </div>
       <ErrorMsg error={error} />
-      {ready.data && !ready.data.ready && draft && <p className="notice" role="alert">Zum Abschließen fehlen in den Einstellungen noch: <strong>{ready.data.missing.join(', ')}</strong>. <Link to="/einstellungen/rechnungen" className="link">Zu den Einstellungen</Link></p>}
-      {draft && custMissing.length > 0 && <p className="notice">Beim Kunden fehlen noch: <strong>{custMissing.join(', ')}</strong> (für die E-Rechnung nötig).</p>}
+      {lastReturn && <p className="notice returned" role="status"><strong>Zurückgegeben von {lastReturn.userName}:</strong> {lastReturn.note}</p>}
+      {d.status === 'review' && !can.edit && <p className="notice" role="status">Diese Rechnung liegt zur Freigabe vor{d.createdByName ? ` (erstellt von ${d.createdByName})` : ''}.</p>}
+      {can.approveBlockedByFourEyes && <p className="notice" role="status">Vier-Augen-Prinzip: Deine eigene Rechnung gibt eine andere Person frei. Gib sie dafür zur Freigabe ab.</p>}
+      {ready.data && !ready.data.ready && (can.submit || can.approve) && <p className="notice" role="alert">Zum Abschließen fehlen in den Einstellungen noch: <strong>{ready.data.missing.join(', ')}</strong>. <Link to="/einstellungen/rechnungen" className="link">Zu den Einstellungen</Link></p>}
+      {draft && inFlow && custMissing.length > 0 && <p className="notice">Beim Kunden fehlen noch: <strong>{custMissing.join(', ')}</strong> (für die E-Rechnung nötig).</p>}
 
       {!draft ? (
         <div className="inv-final">
@@ -285,9 +299,13 @@ export function InvoiceEditor({ me: _me }: { me: Me }) {
         </section>
       )}
 
+      <EventsPanel id={id} events={d.events ?? []} onChanged={() => { loaded.current = ''; refresh(); }} />
       {showCatalog && <CatalogDialog onClose={() => setShowCatalog(false)} onPick={addFromService} />}
       {newCustomer && <CustomerDialog onClose={() => setNewCustomer(false)} onSaved={(c) => { setNewCustomer(false); void qc.invalidateQueries({ queryKey: ['customers'] }); set('customerId', c.id); }} />}
-      {confirm === 'finalize' && <ConfirmDialog title="Rechnung abschließen?" confirmLabel="Abschließen" onCancel={() => setConfirm(null)} onConfirm={() => void finalize()}><p>Die Rechnung bekommt jetzt ihre <strong>fortlaufende Rechnungsnummer</strong> und lässt sich danach nicht mehr ändern (nur noch stornieren). Die Absenderdaten werden festgehalten.</p></ConfirmDialog>}
+      {confirm === 'finalize' && <ConfirmDialog title="Rechnung freigeben?" confirmLabel="Freigeben" onCancel={() => setConfirm(null)} onConfirm={() => void finalize()}><p>Die Rechnung bekommt jetzt ihre <strong>fortlaufende Rechnungsnummer</strong> und lässt sich danach nicht mehr ändern (nur noch stornieren). Die Absenderdaten werden festgehalten.</p></ConfirmDialog>}
+      {confirm === 'submit' && <NoteDialog title="Zur Freigabe abgeben?" label="Hinweis an die Freigabe" confirmLabel="Abgeben" pending={busy} error={error} hint="Nach der Abgabe kannst du die Rechnung nicht mehr ändern, bis sie freigegeben, zurückgegeben oder von dir zurückgezogen wird." onCancel={() => setConfirm(null)} onConfirm={(t) => void submit(t)} />}
+      {confirm === 'return' && <NoteDialog title="Mit Kommentar zurückgeben" label="Was ist zu ändern?" required confirmLabel="Zurückgeben" pending={busy} error={error} onCancel={() => setConfirm(null)} onConfirm={(t) => void giveBack(t)} />}
+      {confirm === 'send' && <SendDialog id={id} onCancel={() => setConfirm(null)} onSent={() => { setConfirm(null); loaded.current = ''; refresh(); toast('Rechnung versendet.'); }} />}
       {confirm === 'delete' && <ConfirmDialog title="Entwurf löschen?" onCancel={() => setConfirm(null)} onConfirm={() => void remove()}><p>Der Entwurf wird endgültig gelöscht.</p></ConfirmDialog>}
       {confirm === 'cancel' && <ConfirmDialog title={`Rechnung ${d.number} stornieren?`} confirmLabel="Stornieren" onCancel={() => setConfirm(null)} onConfirm={() => { setConfirm(null); void act('cancel', {}, 'Rechnung storniert.'); }}><p>Die Rechnung bleibt mit ihrer Nummer erhalten, zählt aber nicht mehr als offen.</p></ConfirmDialog>}
     </div>

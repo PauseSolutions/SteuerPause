@@ -1,10 +1,13 @@
 import { and, asc, desc, eq, ilike, inArray, ne, or, sql } from 'drizzle-orm';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { STANDARD_SERVICES } from '../data/standard-services.js';
 import type { Db } from '../db/index.js';
-import { invoiceCustomers, invoiceItems, invoiceServices, invoices, invoiceSettings } from '../db/schema.js';
-import { requirePermission, requireRole } from '../lib/auth.js';
+import { invoiceCustomers, invoiceEvents, invoiceItems, invoiceServices, invoices, invoiceSettings, users } from '../db/schema.js';
+import { requirePermission, requireRole, type Role } from '../lib/auth.js';
+import { appBase, customerInvoiceMail, invoiceWorkflowMail, mailHint, mailReady, queueMail, sendMailNow, type InvoiceWorkflowKind } from '../lib/mail.js';
+import { GraphError } from '../lib/m365.js';
+import { effectivePermissions } from '../lib/permissions.js';
 import { HttpError } from '../lib/http.js';
 import { invoiceTotals, itemNetCents } from '../lib/invoiceCalc.js';
 import { renderInvoicePdf, type PdfInvoice } from '../lib/invoicePdf.js';
@@ -86,6 +89,76 @@ export function invoicingRoutes(db: Db) {
       totals: { subtotalCents: inv.netCents + inv.discountAmountCents, discountAmountCents: inv.discountAmountCents, discountPct: inv.discountPct, netCents: inv.netCents, taxCents: inv.taxCents, grossCents: inv.grossCents, breakdown: inv.taxBreakdown as PdfInvoice['totals']['breakdown'] },
     };
     return renderInvoicePdf(s, doc, undefined, inv.status !== 'draft' ? inv.xmlZugferd ?? undefined : undefined);
+  }
+
+  /* ------------------------------------------------ Freigabe-Ablauf: Rechte, Verlauf, Benachrichtigungen */
+  const hasP = (req: FastifyRequest, key: string) => !!req.user?.permissions.includes(key);
+  const isApprover = (req: FastifyRequest) => hasP(req, 'invoices_approve');
+  const isSender = (req: FastifyRequest) => hasP(req, 'invoices_send');
+  type Exec = Pick<Db, 'insert' | 'select'>;
+  const logEvent = async (exec: Exec, invoiceId: string, user: { id: string; name: string } | undefined, kind: string, note = '') => {
+    await exec.insert(invoiceEvents).values({ invoiceId, userId: user?.id ?? null, userName: user?.name ?? '', kind, note });
+  };
+  /** Wer die Rechnung gerade bearbeiten, abgeben, freigeben … darf (der Server prüft jede Aktion, die Oberfläche zeigt nur passende Knöpfe) */
+  const capsFor = (req: FastifyRequest, inv: typeof invoices.$inferSelect, fourEyes: boolean) => {
+    const me = req.user!.id, mine = inv.createdBy === me, approver = isApprover(req), sender = isSender(req);
+    const owner = inv.status === 'review' ? inv.submittedBy : inv.createdBy;
+    const fourEyesBlocked = fourEyes && owner === me;
+    return {
+      edit: (inv.status === 'draft' && (mine || approver)) || (inv.status === 'review' && approver),
+      delete: inv.status === 'draft' && (mine || approver),
+      submit: inv.status === 'draft' && (mine || approver),
+      withdraw: inv.status === 'review' && (mine || approver),
+      returnBack: inv.status === 'review' && approver,
+      approve: (inv.status === 'draft' || inv.status === 'review') && approver && !fourEyesBlocked,
+      approveBlockedByFourEyes: (inv.status === 'draft' || inv.status === 'review') && approver && fourEyesBlocked,
+      send: sender && (inv.status === 'open' || inv.status === 'paid'),
+      markPaid: sender && (inv.status === 'open' || inv.status === 'paid'),
+      cancel: approver && inv.status === 'open',
+    };
+  };
+  async function viewFor(req: FastifyRequest, inv: typeof invoices.$inferSelect, items: (typeof invoiceItems.$inferSelect)[]) {
+    const settings = await getInvoiceSettings(db);
+    const events = await db.select().from(invoiceEvents).where(eq(invoiceEvents.invoiceId, inv.id)).orderBy(asc(invoiceEvents.createdAt));
+    const [creator] = inv.createdBy ? await db.select({ name: users.name }).from(users).where(eq(users.id, inv.createdBy)) : [];
+    const lastFlow = [...events].reverse().find((e) => ['returned', 'submitted', 'withdrawn', 'created'].includes(e.kind));
+    return {
+      ...view(inv, items),
+      createdBy: inv.createdBy, createdByName: creator?.name ?? '', submittedAt: inv.submittedAt, approvedAt: inv.approvedAt, sentAt: inv.sentAt, sentTo: inv.sentTo,
+      returned: inv.status === 'draft' && lastFlow?.kind === 'returned',
+      events: events.map((e) => ({ id: e.id, kind: e.kind, userName: e.userName, note: e.note, createdAt: e.createdAt })),
+      can: capsFor(req, inv, settings.workflow.fourEyes),
+    };
+  }
+  async function usersWith(key: string, exceptId?: string) {
+    const rows = await db.select({ id: users.id, email: users.email, name: users.name, role: users.role, permissions: users.permissions, active: users.active, archived: users.archived }).from(users);
+    return rows.filter((u) => u.active && !u.archived && u.id !== exceptId && effectivePermissions(u.role as Role, u.permissions).includes(key));
+  }
+  /** Benachrichtigung per E-Mail (nicht blockierend; ohne eingerichteten Versand passiert nichts) */
+  async function notify(req: FastifyRequest, kind: InvoiceWorkflowKind, inv: typeof invoices.$inferSelect, to: { email: string; name: string }[], comment?: string) {
+    if (!to.length || !(await mailReady(db))) return;
+    const base = await appBase(db, `${req.protocol}://${req.headers.host}`);
+    if (!base) return;
+    const info = { label: inv.number ?? (inv.reference || inv.title || 'Rechnungsentwurf'), customer: (inv.customer as { name?: string }).name ?? '', amount: `${(inv.grossCents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 })} €`, actor: req.user!.name, comment };
+    for (const u of to) queueMail(db, invoiceWorkflowMail(kind, info, `${base}/rechnungen/${inv.id}`, u.email, u.name));
+  }
+  const fillMail = (t: string, inv: typeof invoices.$inferSelect, company: InvoiceSettings['company']) => t
+    .replace(/\{Rechnungsnummer\}/g, inv.number ?? '').replace(/\{Datum\}/g, inv.issueDate.split('-').reverse().join('.')).replace(/\{Fälligkeit\}/g, (inv.dueDate ?? '').split('-').reverse().join('.'))
+    .replace(/\{Kunde\}/g, (inv.customer as { name?: string }).name ?? '').replace(/\{Betrag\}/g, `${(inv.grossCents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 })} €`)
+    .replace(/\{Firma\}/g, company.name).replace(/\{Ansprechperson\}/g, company.contactName);
+
+  /** Alles, was eine Rechnung zum Abgeben/Freigeben braucht: Pflichtangaben der Einstellungen, Kundenanschrift, Positionen – gibt den aktuellen Kundenstand zurück */
+  async function assertIssuable(exec: Pick<Db, 'select'>, cur: typeof invoices.$inferSelect, items: (typeof invoiceItems.$inferSelect)[], settings: InvoiceSettings) {
+    if (!(cur.customer as { name?: string }).name) throw new HttpError(400, 'Bitte zuerst einen Kunden auswählen.', 'validation');
+    if (!items.length) throw new HttpError(400, 'Bitte mindestens eine Position anlegen.', 'validation');
+    const miss = missingSettings(settings);
+    if (miss.length) throw new HttpError(400, `Bitte zuerst unter Einstellungen → Rechnungen ergänzen: ${miss.join(', ')}.`, 'validation');
+    // Kundendaten aktuell übernehmen (der Kunde kann seit dem Speichern ergänzt worden sein)
+    const [cust] = cur.customerId ? await exec.select().from(invoiceCustomers).where(eq(invoiceCustomers.id, cur.customerId)) : [];
+    const customerNow = cust ? customerSnap(cust) : (cur.customer as ReturnType<typeof customerSnap>);
+    const missC = missingCustomer(customerNow);
+    if (missC.length) throw new HttpError(400, `Beim Kunden fehlen Angaben: ${missC.join(', ')}. Bitte beim Kunden ergänzen und die Rechnung neu speichern.`, 'validation');
+    return customerNow;
   }
 
   /** Neue Rechnungen nur, wenn alle Pflichtangaben in den Einstellungen stehen */
@@ -223,23 +296,27 @@ export function invoicingRoutes(db: Db) {
       const overdue = open.filter((r) => r.due && r.due < t);
       const year = t.slice(0, 4);
       const issued = all.filter((r) => (r.status === 'open' || r.status === 'paid') && r.issue.startsWith(year));
-      return { draftCount: all.filter((r) => r.status === 'draft').length, openCount: open.length, openCents: sum(open), overdueCount: overdue.length, overdueCents: sum(overdue), yearNetCents: issued.reduce((s, r) => s + r.net, 0), yearGrossCents: sum(issued), paidYearCents: sum(all.filter((r) => r.status === 'paid' && r.paidAt?.startsWith(year))) };
+      return { draftCount: all.filter((r) => r.status === 'draft').length, reviewCount: all.filter((r) => r.status === 'review').length, openCount: open.length, openCents: sum(open), overdueCount: overdue.length, overdueCents: sum(overdue), yearNetCents: issued.reduce((s, r) => s + r.net, 0), yearGrossCents: sum(issued), paidYearCents: sum(all.filter((r) => r.status === 'paid' && r.paidAt?.startsWith(year))) };
     });
     app.get('/invoicing/invoices', async (req) => {
-      const q = z.object({ status: z.enum(['draft', 'open', 'paid', 'cancelled', 'overdue']).optional(), q: z.string().optional(), customerId: uuid.optional(), year: z.coerce.number().int().optional() }).parse(req.query);
+      const q = z.object({ status: z.enum(['draft', 'review', 'open', 'paid', 'cancelled', 'overdue']).optional(), q: z.string().optional(), customerId: uuid.optional(), year: z.coerce.number().int().optional() }).parse(req.query);
       const rows = await db.select().from(invoices).orderBy(desc(invoices.issueDate), desc(invoices.createdAt)).limit(1000);
       const t = today();
+      const names = new Map((await db.select({ id: users.id, name: users.name }).from(users)).map((u) => [u.id, u.name]));
+      // „Zurückgegeben“: Entwürfe, bei denen die letzte Ablauf-Station eine Rückgabe war
+      const flow = await db.select({ invoiceId: invoiceEvents.invoiceId, kind: invoiceEvents.kind }).from(invoiceEvents).where(inArray(invoiceEvents.kind, ['created', 'submitted', 'withdrawn', 'returned'])).orderBy(asc(invoiceEvents.createdAt));
+      const last = new Map<string, string>(); for (const e of flow) last.set(e.invoiceId, e.kind);
       return rows
         .filter((r) => (!q.status ? true : q.status === 'overdue' ? r.status === 'open' && !!r.dueDate && r.dueDate < t : r.status === q.status))
         .filter((r) => !q.customerId || r.customerId === q.customerId)
         .filter((r) => !q.year || r.issueDate.startsWith(String(q.year)))
         .filter((r) => !q.q || `${r.number ?? ''} ${(r.customer as { name?: string }).name ?? ''} ${r.reference}`.toLowerCase().includes(q.q.toLowerCase()))
-        .map((r) => ({ id: r.id, number: r.number, status: r.status, customerName: (r.customer as { name?: string }).name ?? '', customerId: r.customerId, issueDate: r.issueDate, dueDate: r.dueDate, grossCents: r.grossCents, netCents: r.netCents, paidAt: r.paidAt, overdue: r.status === 'open' && !!r.dueDate && r.dueDate < t, reference: r.reference }));
+        .map((r) => ({ id: r.id, number: r.number, status: r.status, customerName: (r.customer as { name?: string }).name ?? '', customerId: r.customerId, issueDate: r.issueDate, dueDate: r.dueDate, grossCents: r.grossCents, netCents: r.netCents, paidAt: r.paidAt, overdue: r.status === 'open' && !!r.dueDate && r.dueDate < t, reference: r.reference, createdBy: r.createdBy, createdByName: names.get(r.createdBy ?? '') ?? '', submittedAt: r.submittedAt, sentAt: r.sentAt, returned: r.status === 'draft' && last.get(r.id) === 'returned' }));
     });
     app.get('/invoicing/invoices/:id', async (req) => {
       const { id } = z.object({ id: uuid }).parse(req.params);
       const { inv, items } = await loadInvoice(id);
-      return view(inv, items);
+      return viewFor(req, inv, items);
     });
 
     /** Entwurf anlegen (ohne Angaben: mit den Standardwerten aus den Einstellungen) */
@@ -258,14 +335,16 @@ export function invoicingRoutes(db: Db) {
         return inv!.id;
       });
       const { inv, items } = await loadInvoice(id);
-      return reply.code(201).send(view(inv, items));
+      await logEvent(db, id, req.user ?? undefined, 'created');
+      return reply.code(201).send(await viewFor(req, inv, items));
     });
 
     /** Entwurf speichern (vollständig ersetzen); abgeschlossene Rechnungen sind unveränderlich */
     app.put('/invoicing/invoices/:id', async (req) => {
       const { id } = z.object({ id: uuid }).parse(req.params);
       const { inv: cur } = await loadInvoice(id);
-      if (cur.status !== 'draft') throw new HttpError(409, 'Abgeschlossene Rechnungen lassen sich nicht mehr ändern.', 'conflict');
+      if (cur.status !== 'draft' && cur.status !== 'review') throw new HttpError(409, 'Freigegebene Rechnungen lassen sich nicht mehr ändern.', 'conflict');
+      if (!capsFor(req, cur, false).edit) throw new HttpError(403, cur.status === 'review' ? 'Die Rechnung liegt zur Freigabe vor. Nur Freigeber können sie ändern – oder zuerst zurückziehen.' : 'Du kannst nur deine eigenen Entwürfe bearbeiten.', 'forbidden');
       const body = invoiceBody.parse(req.body);
       const customer = body.customerId ? (await db.select().from(invoiceCustomers).where(eq(invoiceCustomers.id, body.customerId)))[0] : undefined;
       if (body.customerId && !customer) throw new HttpError(404, 'Kunde nicht gefunden');
@@ -277,12 +356,13 @@ export function invoicingRoutes(db: Db) {
         if (rows.length) await tx.insert(invoiceItems).values(rows.map((r) => ({ ...r, invoiceId: id })));
       });
       const { inv, items } = await loadInvoice(id);
-      return view(inv, items);
+      return viewFor(req, inv, items);
     });
     app.delete('/invoicing/invoices/:id', async (req) => {
       const { id } = z.object({ id: uuid }).parse(req.params);
       const { inv } = await loadInvoice(id);
-      if (inv.status !== 'draft') throw new HttpError(409, 'Nur Entwürfe lassen sich löschen. Eine gestellte Rechnung kann storniert werden.', 'conflict');
+      if (inv.status !== 'draft') throw new HttpError(409, 'Nur Entwürfe lassen sich löschen. Eine freigegebene Rechnung kann storniert werden.', 'conflict');
+      if (!capsFor(req, inv, false).delete) throw new HttpError(403, 'Du kannst nur deine eigenen Entwürfe löschen.', 'forbidden');
       await db.delete(invoices).where(eq(invoices.id, id));
       return { ok: true };
     });
@@ -290,22 +370,19 @@ export function invoicingRoutes(db: Db) {
     /** Abschließen: lückenlose Rechnungsnummer vergeben, Absenderdaten festhalten, Rechnung ist danach unveränderlich */
     app.post('/invoicing/invoices/:id/finalize', async (req) => {
       const { id } = z.object({ id: uuid }).parse(req.params);
+      const pre = (await loadInvoice(id)).inv;
+      if (!isApprover(req)) throw new HttpError(403, 'Rechnungen dürfen nur Personen mit dem Recht „Rechnungen: freigeben“ abschließen. Bitte zur Freigabe abgeben.', 'forbidden');
+      if (pre.status !== 'draft' && pre.status !== 'review') throw new HttpError(409, 'Die Rechnung ist schon freigegeben.', 'conflict');
+      const wf = (await getInvoiceSettings(db)).workflow;
+      if (wf.fourEyes && (pre.status === 'review' ? pre.submittedBy : pre.createdBy) === req.user!.id) throw new HttpError(403, 'Vier-Augen-Prinzip: Du kannst deine eigene Rechnung nicht selbst freigeben. Bitte gib sie zur Freigabe an eine andere Person ab.', 'forbidden');
       await db.transaction(async (tx) => {
         const [cur] = await tx.select().from(invoices).where(eq(invoices.id, id)).for('update');
         if (!cur) throw new HttpError(404, 'Rechnung nicht gefunden');
-        if (cur.status !== 'draft') throw new HttpError(409, 'Die Rechnung ist schon abgeschlossen.', 'conflict');
+        if (cur.status !== 'draft' && cur.status !== 'review') throw new HttpError(409, 'Die Rechnung ist schon abgeschlossen.', 'conflict');
         const items = await tx.select().from(invoiceItems).where(eq(invoiceItems.invoiceId, id));
-        if (!(cur.customer as { name?: string }).name) throw new HttpError(400, 'Bitte zuerst einen Kunden auswählen.', 'validation');
-        if (!items.length) throw new HttpError(400, 'Bitte mindestens eine Position anlegen.', 'validation');
         const [row] = await tx.select().from(invoiceSettings).where(eq(invoiceSettings.id, 1)).for('update');
         const settings = settingsSchema.parse(row?.data ?? {});
-        const miss = missingSettings(settings);
-        if (miss.length) throw new HttpError(400, `Bitte zuerst unter Einstellungen → Rechnungen ergänzen: ${miss.join(', ')}.`, 'validation');
-        // Kundendaten aktuell übernehmen (der Kunde kann seit dem Speichern ergänzt worden sein)
-        const [cust] = cur.customerId ? await tx.select().from(invoiceCustomers).where(eq(invoiceCustomers.id, cur.customerId)) : [];
-        const customerNow = cust ? customerSnap(cust) : (cur.customer as ReturnType<typeof customerSnap>);
-        const missC = missingCustomer(customerNow);
-        if (missC.length) throw new HttpError(400, `Beim Kunden fehlen Angaben: ${missC.join(', ')}. Bitte beim Kunden ergänzen und die Rechnung neu speichern.`, 'validation');
+        const customerNow = await assertIssuable(tx, cur, items, settings);
         if (cur.smallBusiness !== settings.defaults.smallBusiness) {
           const t = invoiceTotals(items, settings.defaults.smallBusiness, { pct: cur.discountPct, cents: cur.discountCents });
           await tx.update(invoices).set({ smallBusiness: settings.defaults.smallBusiness, discountAmountCents: t.discountAmountCents, netCents: t.netCents, taxCents: t.taxCents, grossCents: t.grossCents, taxBreakdown: t.breakdown }).where(eq(invoices.id, id));
@@ -328,27 +405,33 @@ export function invoicingRoutes(db: Db) {
         if (probs.length) throw new HttpError(400, `Für die E-Rechnung fehlen Angaben: ${probs.join(', ')}.`, 'validation');
         const xmlZugferd = buildEInvoiceXml(input, 'zugferd');
         const xmlXrechnung = einvoiceProblems(input, 'xrechnung').length ? null : buildEInvoiceXml(input, 'xrechnung');
-        await tx.update(invoices).set({ number, status: 'open', customer: customerNow, seller, dueDate: doc.dueDate, xmlZugferd, xmlXrechnung, updatedAt: new Date() }).where(eq(invoices.id, id));
+        await tx.update(invoices).set({ number, status: 'open', customer: customerNow, seller, dueDate: doc.dueDate, xmlZugferd, xmlXrechnung, approvedAt: new Date(), approvedBy: req.user!.id, updatedAt: new Date() }).where(eq(invoices.id, id));
+        await logEvent(tx, id, req.user ?? undefined, 'approved', `Rechnungsnummer ${number}`);
       });
       const { inv, items } = await loadInvoice(id);
-      return view(inv, items);
+      if (inv.createdBy && inv.createdBy !== req.user!.id) await notify(req, 'approved', inv, (await usersWith('invoices')).filter((u) => u.id === inv.createdBy));
+      return viewFor(req, inv, items);
     });
     app.post('/invoicing/invoices/:id/paid', async (req) => {
       const { id } = z.object({ id: uuid }).parse(req.params);
       const body = z.object({ paid: z.boolean().default(true), paidAt: dateStr.optional() }).parse(req.body ?? {});
       const { inv } = await loadInvoice(id);
-      if (inv.status !== 'open' && inv.status !== 'paid') throw new HttpError(409, 'Nur gestellte Rechnungen lassen sich als bezahlt markieren.', 'conflict');
+      if (!isSender(req)) throw new HttpError(403, 'Zahlungseingänge buchen darf nur, wer das Recht „Rechnungen: versenden“ hat.', 'forbidden');
+      if (inv.status !== 'open' && inv.status !== 'paid') throw new HttpError(409, 'Nur freigegebene Rechnungen lassen sich als bezahlt markieren.', 'conflict');
       await db.update(invoices).set({ status: body.paid ? 'paid' : 'open', paidAt: body.paid ? (body.paidAt ?? today()) : null, updatedAt: new Date() }).where(eq(invoices.id, id));
+      await logEvent(db, id, req.user ?? undefined, body.paid ? 'paid' : 'reopened');
       const r = await loadInvoice(id);
-      return view(r.inv, r.items);
+      return viewFor(req, r.inv, r.items);
     });
     app.post('/invoicing/invoices/:id/cancel', async (req) => {
       const { id } = z.object({ id: uuid }).parse(req.params);
       const { inv } = await loadInvoice(id);
+      if (!isApprover(req)) throw new HttpError(403, 'Stornieren darf nur, wer das Recht „Rechnungen: freigeben“ hat.', 'forbidden');
       if (inv.status !== 'open') throw new HttpError(409, 'Nur offene Rechnungen lassen sich stornieren.', 'conflict');
       await db.update(invoices).set({ status: 'cancelled', updatedAt: new Date() }).where(eq(invoices.id, id));
+      await logEvent(db, id, req.user ?? undefined, 'cancelled', (req.body as { note?: string } | undefined)?.note ?? '');
       const r = await loadInvoice(id);
-      return view(r.inv, r.items);
+      return viewFor(req, r.inv, r.items);
     });
     app.post('/invoicing/invoices/:id/duplicate', async (req, reply) => {
       await requireReadySettings();
@@ -362,7 +445,8 @@ export function invoicingRoutes(db: Db) {
         return n!.id;
       });
       const r = await loadInvoice(nid);
-      return reply.code(201).send(view(r.inv, r.items));
+      await logEvent(db, nid, req.user ?? undefined, 'created', `Kopie von ${inv.number ?? 'Entwurf'}`);
+      return reply.code(201).send(await viewFor(req, r.inv, r.items));
     });
     app.get('/invoicing/invoices/:id/pdf', async (req, reply) => {
       const { id } = z.object({ id: uuid }).parse(req.params);
@@ -371,6 +455,101 @@ export function invoicingRoutes(db: Db) {
       const name = (inv.number ?? 'Entwurf').replace(/[^\w.-]+/g, '_');
       return reply.header('content-type', 'application/pdf').header('content-disposition', `inline; filename="Rechnung_${name}.pdf"`).send(pdf);
     });
+    /* ------------------------------------------------ Freigabe-Ablauf */
+    /** Zur Freigabe abgeben (Entwurf → „Zur Freigabe“): prüft, dass alle Angaben vollständig sind, und benachrichtigt die Freigeber */
+    app.post('/invoicing/invoices/:id/submit', async (req) => {
+      const { id } = z.object({ id: uuid }).parse(req.params);
+      const { note } = z.object({ note: z.string().max(3000).default('') }).parse(req.body ?? {});
+      const { inv, items } = await loadInvoice(id);
+      if (!capsFor(req, inv, false).submit) throw new HttpError(inv.status === 'draft' ? 403 : 409, inv.status === 'draft' ? 'Du kannst nur deine eigenen Entwürfe abgeben.' : 'Die Rechnung ist schon abgegeben oder freigegeben.', inv.status === 'draft' ? 'forbidden' : 'conflict');
+      await assertIssuable(db, inv, items, await getInvoiceSettings(db));
+      await db.update(invoices).set({ status: 'review', submittedAt: new Date(), submittedBy: req.user!.id, updatedAt: new Date() }).where(eq(invoices.id, id));
+      await logEvent(db, id, req.user ?? undefined, 'submitted', note);
+      const r = await loadInvoice(id);
+      await notify(req, 'submitted', r.inv, await usersWith('invoices_approve', req.user!.id), note || undefined);
+      return viewFor(req, r.inv, r.items);
+    });
+    /** Zurückziehen (nimmt die Rechnung zurück in den Entwurf, solange sie noch nicht freigegeben ist) */
+    app.post('/invoicing/invoices/:id/withdraw', async (req) => {
+      const { id } = z.object({ id: uuid }).parse(req.params);
+      const { inv } = await loadInvoice(id);
+      if (!capsFor(req, inv, false).withdraw) throw new HttpError(409, 'Zurückziehen geht nur bei Rechnungen, die zur Freigabe vorliegen (und nur für die Person, die sie abgegeben hat, oder Freigeber).', 'conflict');
+      await db.update(invoices).set({ status: 'draft', submittedAt: null, submittedBy: null, updatedAt: new Date() }).where(eq(invoices.id, id));
+      await logEvent(db, id, req.user ?? undefined, 'withdrawn');
+      const r = await loadInvoice(id);
+      return viewFor(req, r.inv, r.items);
+    });
+    /** Mit Kommentar an den Ersteller zurückgeben */
+    app.post('/invoicing/invoices/:id/return', async (req) => {
+      const { id } = z.object({ id: uuid }).parse(req.params);
+      const { comment } = z.object({ comment: z.string().trim().min(1, 'Bitte einen Kommentar angeben, damit klar ist, was zu ändern ist.').max(3000) }).parse(req.body ?? {});
+      const { inv } = await loadInvoice(id);
+      if (!capsFor(req, inv, false).returnBack) throw new HttpError(inv.status === 'review' ? 403 : 409, inv.status === 'review' ? 'Zurückgeben darf nur, wer das Recht „Rechnungen: freigeben“ hat.' : 'Nur Rechnungen, die zur Freigabe vorliegen, lassen sich zurückgeben.', inv.status === 'review' ? 'forbidden' : 'conflict');
+      await db.update(invoices).set({ status: 'draft', submittedAt: null, updatedAt: new Date() }).where(eq(invoices.id, id));
+      await logEvent(db, id, req.user ?? undefined, 'returned', comment);
+      const r = await loadInvoice(id);
+      const to = r.inv.submittedBy ?? r.inv.createdBy;
+      if (to && to !== req.user!.id) await notify(req, 'returned', r.inv, (await usersWith('invoices')).filter((u) => u.id === to), comment);
+      return viewFor(req, r.inv, r.items);
+    });
+    /** Kommentar zur Rechnung (in jedem Status) */
+    app.post('/invoicing/invoices/:id/comments', async (req) => {
+      const { id } = z.object({ id: uuid }).parse(req.params);
+      const { text } = z.object({ text: z.string().trim().min(1, 'Bitte einen Text eingeben.').max(3000) }).parse(req.body ?? {});
+      const { inv, items } = await loadInvoice(id);
+      await logEvent(db, id, req.user ?? undefined, 'comment', text);
+      return viewFor(req, inv, items);
+    });
+
+    /* ------------------------------------------------ Versand */
+    const needSender = (req: FastifyRequest) => { if (!isSender(req)) throw new HttpError(403, 'Versenden darf nur, wer das Recht „Rechnungen: versenden“ hat.', 'forbidden'); };
+    /** Vorschlag für die E-Mail an den Kunden (aus der Vorlage in den Einstellungen) */
+    app.get('/invoicing/invoices/:id/mail-draft', async (req) => {
+      needSender(req);
+      const { id } = z.object({ id: uuid }).parse(req.params);
+      const { inv } = await loadInvoice(id);
+      if (inv.status !== 'open' && inv.status !== 'paid') throw new HttpError(409, 'Nur freigegebene Rechnungen lassen sich versenden.', 'conflict');
+      const settings = await getInvoiceSettings(db);
+      const seller = (inv.seller as { company: InvoiceSettings['company'] } | null)?.company ?? settings.company;
+      const cu = inv.customer as { email?: string; leitwegId?: string };
+      return { to: cu.email ?? '', subject: fillMail(settings.workflow.mailSubject, inv, seller), body: fillMail(settings.workflow.mailBody, inv, seller), hasXrechnung: !!inv.xmlXrechnung, attachXmlDefault: !!cu.leitwegId, mailReady: await mailReady(db), sentAt: inv.sentAt, sentTo: inv.sentTo };
+    });
+    app.post('/invoicing/invoices/:id/send', async (req) => {
+      needSender(req);
+      const { id } = z.object({ id: uuid }).parse(req.params);
+      const body = z.object({ to: z.string().trim().email('Bitte eine gültige E-Mail-Adresse angeben.'), cc: z.array(z.string().trim().email()).max(5).default([]), subject: z.string().trim().min(1).max(200), body: z.string().trim().min(1).max(5000), attachXml: z.boolean().default(false) }).parse(req.body ?? {});
+      const { inv, items } = await loadInvoice(id);
+      if (inv.status !== 'open' && inv.status !== 'paid') throw new HttpError(409, 'Nur freigegebene Rechnungen lassen sich versenden.', 'conflict');
+      if (!(await mailReady(db))) throw new HttpError(400, 'Der E-Mail-Versand ist nicht eingerichtet (Office 365 unter Einstellungen). Du kannst die Rechnung als PDF laden und „Als versendet markieren“.', 'validation');
+      const pdf = await pdfFor(inv, items);
+      const nm = (inv.number ?? 'Rechnung').replace(/[^\w.-]+/g, '_');
+      const attachments = [{ name: `Rechnung_${nm}.pdf`, contentType: 'application/pdf', contentBase64: pdf.toString('base64') }];
+      if (body.attachXml && inv.xmlXrechnung) attachments.push({ name: `XRechnung_${nm}.xml`, contentType: 'application/xml', contentBase64: Buffer.from(inv.xmlXrechnung, 'utf8').toString('base64') });
+      const company = (inv.seller as { company: InvoiceSettings['company'] } | null)?.company;
+      try {
+        await sendMailNow(db, customerInvoiceMail(body.to, body.subject, body.body, { cc: body.cc, replyTo: company?.email || undefined, attachments }));
+      } catch (e) {
+        const err = e as GraphError;
+        throw new HttpError(502, `Die E-Mail konnte nicht gesendet werden: ${err.message}${err instanceof GraphError ? mailHint(err) : ''}`, 'upstream');
+      }
+      await db.update(invoices).set({ sentAt: new Date(), sentTo: body.to, updatedAt: new Date() }).where(eq(invoices.id, id));
+      await logEvent(db, id, req.user ?? undefined, 'sent', `An ${body.to}${body.cc.length ? ` (Kopie: ${body.cc.join(', ')})` : ''}`);
+      const r = await loadInvoice(id);
+      return viewFor(req, r.inv, r.items);
+    });
+    /** Auf anderem Weg verschickt (Post, eigenes Postfach …) */
+    app.post('/invoicing/invoices/:id/mark-sent', async (req) => {
+      needSender(req);
+      const { id } = z.object({ id: uuid }).parse(req.params);
+      const { note } = z.object({ note: z.string().max(500).default('') }).parse(req.body ?? {});
+      const { inv } = await loadInvoice(id);
+      if (inv.status !== 'open' && inv.status !== 'paid') throw new HttpError(409, 'Nur freigegebene Rechnungen lassen sich als versendet markieren.', 'conflict');
+      await db.update(invoices).set({ sentAt: new Date(), sentTo: '', updatedAt: new Date() }).where(eq(invoices.id, id));
+      await logEvent(db, id, req.user ?? undefined, 'marked_sent', note);
+      const r = await loadInvoice(id);
+      return viewFor(req, r.inv, r.items);
+    });
+
     app.get('/invoicing/invoices/:id/xrechnung', async (req, reply) => {
       const { id } = z.object({ id: uuid }).parse(req.params);
       const { inv } = await loadInvoice(id);

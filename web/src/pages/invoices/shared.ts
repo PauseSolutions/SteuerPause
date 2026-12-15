@@ -16,16 +16,20 @@ export interface ItemDto {
   id?: string; serviceId: string | null; title: string; description: string; quantity: number; unit: string; unitPriceCents: number; discountPct: number; taxRate: number; netCents?: number;
   stbvv: StbvvInfo | null;
 }
-export type InvoiceStatus = 'draft' | 'open' | 'paid' | 'cancelled';
+export type InvoiceStatus = 'draft' | 'review' | 'open' | 'paid' | 'cancelled';
+export interface InvoiceEvent { id: string; kind: string; userName: string; note: string; createdAt: string }
+/** Was die angemeldete Person mit dieser Rechnung tun darf (vom Server berechnet) */
+export interface InvoiceCan { edit: boolean; delete: boolean; submit: boolean; withdraw: boolean; returnBack: boolean; approve: boolean; approveBlockedByFourEyes: boolean; send: boolean; markPaid: boolean; cancel: boolean }
 export interface InvoiceDto {
   id: string; number: string | null; status: InvoiceStatus; customerId: string | null; customer: { name?: string; number?: string };
   issueDate: string; serviceFrom: string | null; serviceTo: string | null; dueDate: string | null; title: string; reference: string; intro: string; outro: string; smallBusiness: boolean;
+  createdByName?: string; submittedAt?: string | null; sentAt?: string | null; sentTo?: string; returned?: boolean; events?: InvoiceEvent[]; can?: InvoiceCan;
   xmlAvailable?: boolean; xrechnungAvailable?: boolean;
   discountPct?: number; discountCents?: number; discountAmountCents?: number; subtotalCents?: number;
   netCents: number; taxCents: number; grossCents: number; taxBreakdown: { rate: number; netCents: number; taxCents: number }[]; paidAt: string | null; items: ItemDto[]; updatedAt?: string; updatedAtKey?: string;
 }
-export interface InvoiceRow { id: string; number: string | null; status: InvoiceStatus; customerName: string; customerId: string | null; issueDate: string; dueDate: string | null; grossCents: number; netCents: number; paidAt: string | null; overdue: boolean; reference: string }
-export interface Summary { draftCount: number; openCount: number; openCents: number; overdueCount: number; overdueCents: number; yearNetCents: number; yearGrossCents: number; paidYearCents: number }
+export interface InvoiceRow { createdByName?: string; returned?: boolean; sentAt?: string | null; submittedAt?: string | null; id: string; number: string | null; status: InvoiceStatus; customerName: string; customerId: string | null; issueDate: string; dueDate: string | null; grossCents: number; netCents: number; paidAt: string | null; overdue: boolean; reference: string }
+export interface Summary { reviewCount?: number; draftCount: number; openCount: number; openCents: number; overdueCount: number; overdueCents: number; yearNetCents: number; yearGrossCents: number; paidYearCents: number }
 export interface FeeStep { ueber: number | null; bis: number | null; je: number; gebuehr: number }
 export interface Tables { source: { quelle: string; fassung: string; abgerufen: string }; names: Record<string, string>; tables: Record<'A' | 'B' | 'C', { rows: [number, number][]; steps: FeeStep[] }> }
 
@@ -70,7 +74,7 @@ export function totals(items: { quantity: number; unitPriceCents: number; discou
   const net = breakdown.reduce((s, l) => s + l.netCents, 0); const tax = breakdown.reduce((s, l) => s + l.taxCents, 0);
   return { subtotalCents, discountAmountCents, netCents: net, taxCents: tax, grossCents: net + tax, breakdown };
 }
-export const statusLabel: Record<InvoiceStatus | 'overdue', string> = { draft: 'Entwurf', open: 'Offen', paid: 'Bezahlt', cancelled: 'Storniert', overdue: 'Überfällig' };
+export const statusLabel: Record<InvoiceStatus | 'overdue', string> = { draft: 'Entwurf', review: 'Zur Freigabe', open: 'Offen', paid: 'Bezahlt', cancelled: 'Storniert', overdue: 'Überfällig' };
 /** Zehntel-Auswahl innerhalb des Gebührenrahmens in halben Schritten (z. B. 1; 1,5; 2 … 6) */
 export function tenthOptions(from: number | null, to: number | null, current: number): number[] {
   const a = from ?? 1, b = to ?? 10; const out: number[] = [];

@@ -408,6 +408,13 @@ export const invoices = pgTable(
     outro: text('outro').notNull().default(''),
     smallBusiness: boolean('small_business').notNull().default(false),
     /** beim Abschließen erzeugte E-Rechnungs-Dateien (CII): ZUGFeRD/Factur-X (im PDF eingebettet) und XRechnung */
+    /** Freigabe-Ablauf: abgegeben (zur Freigabe), freigegeben, versendet */
+    submittedAt: timestamp('submitted_at', { withTimezone: true }),
+    submittedBy: uuid('submitted_by').references(() => users.id, { onDelete: 'set null' }),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    approvedBy: uuid('approved_by').references(() => users.id, { onDelete: 'set null' }),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+    sentTo: text('sent_to').notNull().default(''),
     xmlZugferd: text('xml_zugferd'),
     xmlXrechnung: text('xml_xrechnung'),
     discountPct: doublePrecision('discount_pct').notNull().default(0),
@@ -454,3 +461,15 @@ export const stbvvData = pgTable('stbvv_data', {
   paragraphHashes: jsonb('paragraph_hashes').notNull().default({}),
   appliedAt: timestamp('applied_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Verlauf und Kommentare einer Rechnung (Abgabe, Rückgabe mit Kommentar, Freigabe, Versand …) */
+export const invoiceEvents = pgTable('invoice_events', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  invoiceId: uuid('invoice_id').notNull().references(() => invoices.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+  userName: text('user_name').notNull().default(''),
+  /** created | submitted | withdrawn | returned | approved | sent | marked_sent | paid | reopened | cancelled | comment */
+  kind: text('kind').notNull(),
+  note: text('note').notNull().default(''),
+  createdAt: createdAt(),
+}, (t) => [index('invoice_events_invoice_idx').on(t.invoiceId)]);
