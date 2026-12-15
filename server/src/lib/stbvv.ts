@@ -6,8 +6,8 @@ export const STBVV_TABLE_NAMES: Record<StbvvTable, string> = { A: 'Tabelle A (Be
 const cents = (eur: number) => Math.round(eur * 100);
 
 /** Volle Gebühr (10/10) in Cent für einen Gegenstandswert: Tabellenzeile, oberhalb der letzten Zeile Zuschläge je angefangene Stufe */
-export function fullFeeCents(table: StbvvTable, value: number): number {
-  const t: FeeTable = STBVV_TABLES[table];
+export function fullFeeCents(table: StbvvTable, value: number, tables: Record<StbvvTable, FeeTable> = STBVV_TABLES): number {
+  const t: FeeTable = tables[table];
   const v = Math.max(0, value);
   for (const [limit, fee] of t.rows) if (v <= limit) return cents(fee);
   const [lastLimit, lastFee] = t.rows[t.rows.length - 1]!;
@@ -21,6 +21,6 @@ export function fullFeeCents(table: StbvvTable, value: number): number {
 }
 
 /** Gebühr in Cent bei einem Satz von `tenth`/10 der vollen Gebühr (z. B. 3 = 3/10), auf ganze Cent gerundet */
-export function feeCents(table: StbvvTable, value: number, tenth: number): number {
-  return Math.round((fullFeeCents(table, value) * tenth) / 10);
+export function feeCents(table: StbvvTable, value: number, tenth: number, tables: Record<StbvvTable, FeeTable> = STBVV_TABLES): number {
+  return Math.round((fullFeeCents(table, value, tables) * tenth) / 10);
 }

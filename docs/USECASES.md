@@ -177,3 +177,6 @@ Rechnungen → Neue Rechnung → Kunde wählen (oder neu anlegen) → Leistungen
 
 ### UC-81 Rechnungsdesign und Firmendaten
 Einstellungen → Rechnungen: Firmendaten, USt-IdNr., Bank, Nummernmuster und der Design-Generator (Farbe, Schrift, Logo, Kopf-/Fußzeile, Tabellenstil) mit Live-PDF-Vorschau.
+
+### UC-82 Gebührenverordnung aktualisieren
+Einstellungen → Rechnungen → „Gebührenverordnung (StBVV)“ → „Auf Änderungen prüfen“. Das Portal vergleicht die Tabellen A–C und den Wortlaut der Gebührenparagrafen mit gesetze-im-internet.de. Bei Änderungen werden die Unterschiede angezeigt; „Übernehmen“ gilt ab sofort für neue Rechnungen (abgeschlossene bleiben unverändert). Geänderter Wortlaut wird nur gemeldet – die Standard-Leistungen müssen dann von Hand abgeglichen werden.

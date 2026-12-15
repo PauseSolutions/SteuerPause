@@ -2639,7 +2639,10 @@ Alle Endpunkte unter `/api/invoicing/…` erfordern das Recht **Rechnungen** (Ei
 | GET | `/invoicing/standard-services` | Standardkatalog nach StBVV (Steuererklärungen, Buchführung, Lohn, Jahresabschluss, Auslagen, Vorlagen wie BWA) |
 | POST | `/invoicing/services/import-standard` | `{keys?}` in die eigenen Leistungen übernehmen (idempotent) |
 | GET | `/invoicing/stbvv/fee?table=A&value=50000&tenth=3` | Gebühr in Cent (volle Gebühr 10/10 × Zehntel) |
-| GET | `/invoicing/stbvv/tables` | Gebührentabellen A, B, C |
+| GET | `/invoicing/stbvv/tables` | Gültige Gebührentabellen A, B, C (`custom`: aktualisiert, sonst eingebaut) |
+| POST | `/invoicing/stbvv/check` | Chef: lädt Anlagen 1–3 und Gebührenparagrafen von gesetze-im-internet.de und vergleicht (`tableDiffs`, `paragraphsChanged`, `expect`) |
+| POST | `/invoicing/stbvv/apply` | Chef: `{expect}` – übernimmt die geprüfte Fassung (409, wenn sie sich inzwischen geändert hat) |
+| POST | `/invoicing/stbvv/reset` | Chef: zurück auf die eingebauten Tabellen |
 | GET | `/invoicing/summary` | Kennzahlen (offen, überfällig, bezahlt) |
 | GET | `/invoicing/invoices?status&q&customerId&year` | Liste (`status=overdue` möglich) |
 | POST | `/invoicing/invoices` | neuer Entwurf mit Standardwerten |

@@ -141,6 +141,7 @@ export function InvoiceSettingsTab() {
             {!D.footerAuto && [0, 1, 2, 3].map((i) => <label key={i} className="field"><span>Fußzeile Spalte {i + 1}</span><textarea rows={3} value={D.footerTexts[i] ?? ''} onChange={(e) => upd((x) => { const t = [...x.design.footerTexts]; while (t.length <= i) t.push(''); t[i] = e.target.value; x.design.footerTexts = t.filter((v, j) => v || j < i); return x; })} /></label>)}
           </div>
         </Card>
+        <StbvvCard />
         <ErrorMsg error={error} />
         <SaveBar dirty={dirty} pending={saving} error={null} onReset={() => { setS(q.data ?? null); setDirty(false); }} onSave={() => void save()} />
       </div>
@@ -153,5 +154,56 @@ export function InvoiceSettingsTab() {
         </div>
       </aside>
     </div>
+  );
+}
+
+interface TableDiff { table: 'A' | 'B' | 'C'; changed: boolean; rowsChanged: number; rowsAdded: number; rowsRemoved: number; stepsChanged: boolean; examples: { limit: number; old: number | null; new: number | null }[] }
+interface CheckResult { fassung: string; changed: boolean; tableDiffs: TableDiff[]; paragraphsChanged: number[]; expect: string }
+const eurN = (n: number | null) => (n == null ? '–' : `${n.toLocaleString('de-DE')} €`);
+
+/** Gebührenverordnung (StBVV): auf Änderungen prüfen, Unterschiede ansehen, übernehmen oder auf die eingebaute Fassung zurücksetzen */
+function StbvvCard() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const info = useQuery({ queryKey: ['stbvv-tables'], queryFn: () => api<{ source: { fassung: string; abgerufen: string }; custom: boolean; appliedAt: string | null }>('/invoicing/stbvv/tables') });
+  const [res, setRes] = useState<CheckResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const run = async (fn: () => Promise<void>) => { setBusy(true); setError(null); try { await fn(); } catch (e) { setError(e); } finally { setBusy(false); } };
+  const check = () => run(async () => setRes(await api<CheckResult>('/invoicing/stbvv/check', { method: 'POST', body: {} })));
+  const done = async (msg: string) => { setRes(null); await qc.invalidateQueries({ queryKey: ['stbvv-tables'] }); toast(msg); };
+  const apply = () => run(async () => { await api('/invoicing/stbvv/apply', { method: 'POST', body: { expect: res!.expect } }); await done('Gebührentabellen aktualisiert.'); });
+  const reset = () => run(async () => { await api('/invoicing/stbvv/reset', { method: 'POST', body: {} }); await done('Auf die eingebaute Fassung zurückgesetzt.'); });
+  const src = info.data?.source;
+  return (
+    <Card title="Gebührenverordnung (StBVV)">
+      <p className="muted small">
+        Gebührentabellen A, B und C: {src ? <><strong>{src.fassung}</strong>, Stand {src.abgerufen}{info.data?.custom ? ' (aktualisiert)' : ' (eingebaut)'}</> : 'wird geladen …'}.
+        Quelle: gesetze-im-internet.de/stbgebv.
+      </p>
+      <div className="row" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
+        <button type="button" className="btn" disabled={busy} onClick={() => void check()}>{busy && !res ? 'Prüfe …' : 'Auf Änderungen prüfen'}</button>
+        {info.data?.custom && <button type="button" className="btn ghost-danger" disabled={busy} onClick={() => void reset()}>Auf eingebaute Fassung zurücksetzen</button>}
+      </div>
+      <ErrorMsg error={error} />
+      {res && (
+        <div className="stbvv-result" role="status">
+          {!res.changed && <p><strong>Keine Änderungen.</strong> Die Tabellen und Gebührenparagrafen entsprechen der Fassung auf gesetze-im-internet.de ({res.fassung}).</p>}
+          {res.changed && <>
+            <p><strong>Änderungen gefunden</strong> (Fassung laut Gesetz: {res.fassung}).</p>
+            <ul className="small">
+              {res.tableDiffs.filter((d) => d.changed).map((d) => (
+                <li key={d.table}>Tabelle {d.table}: {d.rowsChanged} Werte geändert, {d.rowsAdded} neu, {d.rowsRemoved} entfallen{d.stepsChanged ? ', Zuschläge oberhalb der Tabelle geändert' : ''}
+                  {d.examples.length > 0 && <> – z. B. {d.examples.slice(0, 3).map((x) => `bis ${x.limit.toLocaleString('de-DE')} €: ${eurN(x.old)} → ${eurN(x.new)}`).join('; ')}</>}
+                </li>
+              ))}
+              {res.paragraphsChanged.length > 0 && <li>Wortlaut geändert in: {res.paragraphsChanged.map((p) => `§ ${p}`).join(', ')}. <em>Bitte die Standard-Leistungen mit der Verordnung abgleichen – sie werden nicht automatisch verändert.</em></li>}
+            </ul>
+            <p className="muted small">Neue Rechnungen rechnen danach mit den neuen Tabellen. Abgeschlossene Rechnungen bleiben unverändert.</p>
+            <button type="button" className="btn primary" disabled={busy} onClick={() => void apply()}>Übernehmen</button>
+          </>}
+        </div>
+      )}
+    </Card>
   );
 }

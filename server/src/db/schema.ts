@@ -437,3 +437,12 @@ export const invoiceItems = pgTable(
   },
   (t) => [index('invoice_items_invoice_idx').on(t.invoiceId)],
 );
+
+/** Per Knopfdruck aktualisierte StBVV-Gebührentabellen (Zeile 1); ohne Zeile gelten die eingebauten Tabellen */
+export const stbvvData = pgTable('stbvv_data', {
+  id: integer('id').primaryKey().default(1),
+  tables: jsonb('tables').notNull(),
+  source: jsonb('source').notNull(),
+  paragraphHashes: jsonb('paragraph_hashes').notNull().default({}),
+  appliedAt: timestamp('applied_at', { withTimezone: true }).notNull().defaultNow(),
+});

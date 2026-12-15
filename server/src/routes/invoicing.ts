@@ -1,7 +1,6 @@
 import { and, asc, desc, eq, ilike, inArray, ne, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { STBVV_SOURCE, STBVV_TABLES } from '../data/stbvv-tables.js';
 import { STANDARD_SERVICES } from '../data/standard-services.js';
 import type { Db } from '../db/index.js';
 import { invoiceCustomers, invoiceItems, invoiceServices, invoices, invoiceSettings } from '../db/schema.js';
@@ -10,6 +9,7 @@ import { HttpError } from '../lib/http.js';
 import { invoiceTotals, itemNetCents } from '../lib/invoiceCalc.js';
 import { renderInvoicePdf, type PdfInvoice } from '../lib/invoicePdf.js';
 import { counterKey, designSchema, formatNumber, getInvoiceSettings, saveInvoiceSettings, settingsSchema, type InvoiceSettings } from '../lib/invoiceSettings.js';
+import { compare, expectKey, fetchLaw, getActive, resetActive, saveActive } from '../lib/stbvvUpdate.js';
 import { feeCents, fullFeeCents, STBVV_TABLE_NAMES, type StbvvTable } from '../lib/stbvv.js';
 import { config } from '../config.js';
 import { localDate } from '../lib/dates.js';
@@ -49,11 +49,11 @@ export function invoicingRoutes(db: Db) {
   const customerSnap = (c: typeof invoiceCustomers.$inferSelect) => ({ number: c.number, name: c.name, contact: c.contact, street: c.street, zip: c.zip, city: c.city, country: c.country, email: c.email, vatId: c.vatId });
 
   /** Positionen vorbereiten: StBVV-Gebühren werden serverseitig berechnet, Beträge gerundet, Summen gebildet */
-  function prepareItems(items: z.infer<typeof itemBody>[], smallBusiness: boolean) {
+  function prepareItems(items: z.infer<typeof itemBody>[], smallBusiness: boolean, tables: Awaited<ReturnType<typeof getActive>>['tables']) {
     const rows = items.map((it, i) => {
       let unitPriceCents = it.unitPriceCents;
       let quantity = it.quantity;
-      if (it.stbvv && !it.priceOverride) { unitPriceCents = feeCents(it.stbvv.table, it.stbvv.value, it.stbvv.tenth); quantity = 1; }
+      if (it.stbvv && !it.priceOverride) { unitPriceCents = feeCents(it.stbvv.table, it.stbvv.value, it.stbvv.tenth, tables); quantity = 1; }
       const row = { position: i, serviceId: it.serviceId ?? null, title: it.title, description: it.description, quantity, unit: it.unit, unitPriceCents, discountPct: it.discountPct, taxRate: it.taxRate, stbvv: it.stbvv ?? null };
       return { ...row, netCents: itemNetCents(row) };
     });
@@ -186,10 +186,24 @@ export function invoicingRoutes(db: Db) {
     });
     app.get('/invoicing/stbvv/fee', async (req) => {
       const q = z.object({ table: tableEnum, value: z.coerce.number().min(0).max(1e12), tenth: z.coerce.number().min(0).max(100).default(10) }).parse(req.query);
-      const full = fullFeeCents(q.table, q.value);
-      return { table: q.table, tableName: STBVV_TABLE_NAMES[q.table as StbvvTable], value: q.value, tenth: q.tenth, fullFeeCents: full, feeCents: feeCents(q.table, q.value, q.tenth) };
+      const tables = (await getActive(db)).tables;
+      const full = fullFeeCents(q.table, q.value, tables);
+      return { table: q.table, tableName: STBVV_TABLE_NAMES[q.table as StbvvTable], value: q.value, tenth: q.tenth, fullFeeCents: full, feeCents: feeCents(q.table, q.value, q.tenth, tables) };
     });
-    app.get('/invoicing/stbvv/tables', async () => ({ source: STBVV_SOURCE, names: STBVV_TABLE_NAMES, tables: STBVV_TABLES }));
+    app.get('/invoicing/stbvv/tables', async () => { const a = await getActive(db); return { source: a.source, names: STBVV_TABLE_NAMES, tables: a.tables, custom: a.custom, appliedAt: a.appliedAt }; });
+    /* Gebührenverordnung auf Änderungen prüfen und aktualisieren (nur Chefs) */
+    app.post('/invoicing/stbvv/check', chefOnly, async () => {
+      const f = await fetchLaw();
+      return compare(await getActive(db), f);
+    });
+    app.post('/invoicing/stbvv/apply', chefOnly, async (req) => {
+      const { expect } = z.object({ expect: z.string().min(1) }).parse(req.body);
+      const f = await fetchLaw();
+      if (expectKey(f) !== expect) throw new HttpError(409, 'Die Verordnung hat sich seit der Prüfung geändert. Bitte erneut prüfen.', 'conflict');
+      await saveActive(db, f);
+      return { applied: true, ...(await (async () => { const a = await getActive(db); return { source: a.source, appliedAt: a.appliedAt }; })()) };
+    });
+    app.post('/invoicing/stbvv/reset', chefOnly, async () => { await resetActive(db); return { reset: true }; });
 
     /* ------------------------------------------------ Rechnungen */
     app.get('/invoicing/summary', async () => {
@@ -227,7 +241,7 @@ export function invoicingRoutes(db: Db) {
       const body = invoiceBody.parse({ title: settings.defaults.title, intro: settings.defaults.intro, outro: settings.defaults.outro, smallBusiness: settings.defaults.smallBusiness, dueDate: addDays(issue, settings.defaults.paymentDays), ...raw, issueDate: issue });
       const customer = body.customerId ? (await db.select().from(invoiceCustomers).where(eq(invoiceCustomers.id, body.customerId)))[0] : undefined;
       if (body.customerId && !customer) throw new HttpError(404, 'Kunde nicht gefunden');
-      const { rows, totals } = prepareItems(body.items, body.smallBusiness);
+      const { rows, totals } = prepareItems(body.items, body.smallBusiness, (await getActive(db)).tables);
       const id = await db.transaction(async (tx) => {
         const [inv] = await tx.insert(invoices).values({ customerId: customer?.id ?? null, customer: customer ? customerSnap(customer) : { name: '' }, issueDate: body.issueDate, serviceFrom: body.serviceFrom ?? null, serviceTo: body.serviceTo ?? null, dueDate: body.dueDate ?? null, title: body.title, reference: body.reference, intro: body.intro, outro: body.outro, smallBusiness: body.smallBusiness, netCents: totals.netCents, taxCents: totals.taxCents, grossCents: totals.grossCents, taxBreakdown: totals.breakdown, createdBy: req.user!.id }).returning({ id: invoices.id });
         if (rows.length) await tx.insert(invoiceItems).values(rows.map((r) => ({ ...r, invoiceId: inv!.id })));
@@ -245,7 +259,7 @@ export function invoicingRoutes(db: Db) {
       const body = invoiceBody.parse(req.body);
       const customer = body.customerId ? (await db.select().from(invoiceCustomers).where(eq(invoiceCustomers.id, body.customerId)))[0] : undefined;
       if (body.customerId && !customer) throw new HttpError(404, 'Kunde nicht gefunden');
-      const { rows, totals } = prepareItems(body.items, body.smallBusiness);
+      const { rows, totals } = prepareItems(body.items, body.smallBusiness, (await getActive(db)).tables);
       await db.transaction(async (tx) => {
         await tx.update(invoices).set({ customerId: customer?.id ?? null, customer: customer ? customerSnap(customer) : { name: '' }, issueDate: body.issueDate, serviceFrom: body.serviceFrom ?? null, serviceTo: body.serviceTo ?? null, dueDate: body.dueDate ?? null, title: body.title, reference: body.reference, intro: body.intro, outro: body.outro, smallBusiness: body.smallBusiness, netCents: totals.netCents, taxCents: totals.taxCents, grossCents: totals.grossCents, taxBreakdown: totals.breakdown, updatedAt: new Date() }).where(eq(invoices.id, id));
         await tx.delete(invoiceItems).where(eq(invoiceItems.invoiceId, id));

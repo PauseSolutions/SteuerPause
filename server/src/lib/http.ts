@@ -5,7 +5,7 @@ import { z } from 'zod';
  * Apps zeigen `error` an und können anhand von `code` gezielt reagieren (ohne Texte zu vergleichen).
  */
 export type ErrorCode =
-  | 'validation' | 'unauthorized' | 'forbidden' | 'not_found' | 'conflict' | 'unprocessable' | 'period_locked' | 'rate_limited' | 'internal' | 'bad_request'
+  | 'validation' | 'upstream' | 'unauthorized' | 'forbidden' | 'not_found' | 'conflict' | 'unprocessable' | 'period_locked' | 'rate_limited' | 'internal' | 'bad_request'
   | 'invalid_credentials' | 'too_many_attempts' | 'wrong_password'
   | 'time_overlap' | 'break_required' | 'invalid_break' | 'project_archived'
   | 'absence_overlap' | 'insufficient_vacation' | 'no_workdays' | 'reason_required' | 'year_boundary' | 'already_decided' | 'already_cancelled' | 'cancel_forbidden' | 'sick_note_inactive'

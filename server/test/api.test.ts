@@ -1645,4 +1645,46 @@ describe('Rechte und Aufgaben-Boards', () => {
     expect((await app.inject({ method: 'DELETE', url: `/api/boards/${id}`, headers: bea_ })).statusCode).toBe(200);
     expect((await board(bea_)).statusCode).toBe(404);
   });
+  it('Gebührenverordnung: auf Änderungen prüfen, übernehmen, zurücksetzen', async () => {
+    const chef = await as('admin@t.de');
+    const ma = await as('emp@t.de');
+    await app.inject({ method: 'PUT', url: `/api/users/${(await app.inject({ url: '/api/auth/me', headers: chef })).json().id}/permissions`, headers: chef, payload: { permissions: ['boards', 'invoices'] } });
+    const tableHtml = (t: { rows: [number, number][]; steps: { ueber: number | null; bis: number | null; je: number; gebuehr: number }[] }) => {
+      const n = (v: number) => String(v).replace(/\B(?=(\d{3})+(?!\d))/g, '&#160;');
+      const r = t.rows.map(([a, b]) => `<tr><td align="center">&#160;&#160;${n(a)}</td><td align="center">&#160;${n(b)}</td></tr>`).join('');
+      const st = t.steps.map((x) => `<tr><td>vom Mehrbetrag${x.ueber ? ` über ${n(x.ueber)} Euro` : ''}${x.bis ? ` bis ${n(x.bis)} Euro` : ''} je angefangene ${n(x.je)} Euro</td><td>${n(x.gebuehr)}</td></tr>`).join('');
+      return `<html><body><div>Fundstelle: BGBl. 2030 I Nr. 1, S. 5 – 6)</div><table><tbody>${r}${st}</tbody></table></body></html>`;
+    };
+    const { STBVV_TABLES } = await import('../src/data/stbvv-tables.js');
+    const { setLawFetcher } = await import('../src/lib/stbvvUpdate.js');
+    const changed = structuredClone(STBVV_TABLES);
+    changed.A.rows[0] = [300, 32];
+    const serve = (src: typeof STBVV_TABLES) => async (path: string) => path.startsWith('anlage_') ? tableHtml(src[({ 'anlage_1.html': 'A', 'anlage_2.html': 'B', 'anlage_3.html': 'C' } as Record<string, 'A' | 'B' | 'C'>)[path]!]) : `<div class="jnheader"></div>Text ${path}`;
+    try {
+      // Mitarbeiter ohne Chefrecht dürfen nicht prüfen
+      expect((await app.inject({ method: 'POST', url: '/api/invoicing/stbvv/check', headers: ma, payload: {} })).statusCode).toBe(403);
+      // Unveränderte Tabellen: kein Unterschied bei den Tabellen
+      setLawFetcher(serve(STBVV_TABLES));
+      const same = (await app.inject({ method: 'POST', url: '/api/invoicing/stbvv/check', headers: chef, payload: {} })).json();
+      expect(same.tableDiffs.every((d: { changed: boolean }) => !d.changed)).toBe(true);
+      expect(same.fassung).toBe('BGBl. 2030 I Nr. 1');
+      // Geänderte Tabelle A: Unterschied erkannt, übernehmen
+      setLawFetcher(serve(changed));
+      const chk = (await app.inject({ method: 'POST', url: '/api/invoicing/stbvv/check', headers: chef, payload: {} })).json();
+      expect(chk.changed).toBe(true);
+      expect(chk.tableDiffs.find((d: { table: string }) => d.table === 'A')).toMatchObject({ changed: true, rowsChanged: 1 });
+      expect((await app.inject({ method: 'POST', url: '/api/invoicing/stbvv/apply', headers: chef, payload: { expect: 'falsch' } })).statusCode).toBe(409);
+      expect((await app.inject({ method: 'POST', url: '/api/invoicing/stbvv/apply', headers: chef, payload: { expect: chk.expect } })).statusCode).toBe(200);
+      const fee = (await app.inject({ url: '/api/invoicing/stbvv/fee?table=A&value=300&tenth=10', headers: chef })).json();
+      expect(fee.fullFeeCents).toBe(3200);
+      const tbl = (await app.inject({ url: '/api/invoicing/stbvv/tables', headers: chef })).json();
+      expect(tbl.custom).toBe(true);
+      // Zurücksetzen auf die eingebaute Fassung
+      expect((await app.inject({ method: 'POST', url: '/api/invoicing/stbvv/reset', headers: chef, payload: {} })).statusCode).toBe(200);
+      expect((await app.inject({ url: '/api/invoicing/stbvv/fee?table=A&value=300&tenth=10', headers: chef })).json().fullFeeCents).toBe(3100);
+      // Unlesbare Seite wird abgelehnt
+      setLawFetcher(async () => '<html>nichts</html>');
+      expect((await app.inject({ method: 'POST', url: '/api/invoicing/stbvv/check', headers: chef, payload: {} })).statusCode).toBe(422);
+    } finally { setLawFetcher(null); }
+  });
 });
