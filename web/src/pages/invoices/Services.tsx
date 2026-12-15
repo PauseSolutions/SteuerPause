@@ -136,14 +136,16 @@ export function ServicesTab() {
   const list = useQuery({ queryKey: ['services'], queryFn: () => api<Service[]>('/invoicing/services') });
   const [edit, setEdit] = useState<Service | 'new' | null>(null);
   const [del, setDel] = useState<Service | null>(null);
+  const [delAll, setDelAll] = useState(false);
   const refresh = () => { void qc.invalidateQueries({ queryKey: ['services'] }); void qc.invalidateQueries({ queryKey: ['std-services'] }); };
   const groups = useMemo(() => { const m = new Map<string, Service[]>(); for (const s of list.data ?? []) m.set(s.area || 'Ohne Bereich', [...(m.get(s.area || 'Ohne Bereich') ?? []), s]); return [...m.entries()]; }, [list.data]);
+  const removeAll = async () => { try { const r = await api<{ deleted: number }>('/invoicing/services', { method: 'DELETE' }); setDelAll(false); refresh(); toast(`${r.deleted} Leistungen gelöscht.`); } catch (e) { setDelAll(false); toast((e as Error).message, 'error'); } };
   const remove = async (s: Service) => { try { await api(`/invoicing/services/${s.id}`, { method: 'DELETE' }); setDel(null); refresh(); } catch (e) { setDel(null); toast((e as Error).message, 'error'); } };
   return (
     <>
       <div className="abs-toolbar">
         <div className="abs-title"><h2>Leistungen</h2><span className="muted small">Eigener Katalog – Festbeträge, Zeitgebühren und Gebühren nach Gegenstandswert (StBVV)</span></div>
-        <div className="row"><button type="button" className="btn primary" onClick={() => setEdit('new')}><Plus size={17} /> Neue Leistung</button></div>
+        <div className="row">{!!list.data?.length && <button type="button" className="btn danger" onClick={() => setDelAll(true)}><Trash2 size={16} /> Alle Leistungen löschen</button>}<button type="button" className="btn primary" onClick={() => setEdit('new')}><Plus size={17} /> Neue Leistung</button></div>
       </div>
       <Card>
         {list.data && list.data.length === 0 ? <div className="empty"><strong>Noch keine Leistungen</strong><span>Lege eigene Leistungen an oder übernimm unten die Standard-Leistungen nach StBVV.</span></div> : groups.map(([area, items]) => (
@@ -164,6 +166,7 @@ export function ServicesTab() {
       <CatalogCard onImported={refresh} />
       <Calculator_ />
       {edit && <ServiceDialog service={edit === 'new' ? undefined : edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); refresh(); }} />}
+      {delAll && <ConfirmDialog title="Alle Leistungen löschen?" confirmLabel="Alle löschen" onCancel={() => setDelAll(false)} onConfirm={() => void removeAll()}><p>Der gesamte Katalog ({list.data?.length ?? 0} Leistungen) wird gelöscht. Bereits geschriebene Rechnungen und Vorlagen bleiben unverändert. Die Standard-Leistungen lassen sich danach wieder übernehmen.</p></ConfirmDialog>}
       {del && <ConfirmDialog title={`Leistung „${del.name}“ löschen?`} onCancel={() => setDel(null)} onConfirm={() => void remove(del)}><p>Bereits geschriebene Rechnungen bleiben unverändert.</p></ConfirmDialog>}
       <span hidden><Calculator size={1} /></span>
     </>

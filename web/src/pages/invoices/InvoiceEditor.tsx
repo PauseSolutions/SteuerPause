@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowLeft, ArrowUp, CheckCircle2, Copy, FileDown, Mail, Plus, Search, Send, Trash2, Undo2, UserPlus } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, CheckCircle2, Copy, FileDown, LayoutTemplate, Mail, Plus, Search, Send, Trash2, Undo2, UserPlus } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api, dateDE, type Me } from '../../api';
@@ -66,7 +66,7 @@ function CatalogDialog({ onClose, onPick }: { onClose: () => void; onPick: (s: S
   );
 }
 
-export function InvoiceEditor({ me: _me }: { me: Me }) {
+export function InvoiceEditor({ me }: { me: Me }) {
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -85,7 +85,7 @@ export function InvoiceEditor({ me: _me }: { me: Me }) {
   const [busy, setBusy] = useState(false);
   const [showCatalog, setShowCatalog] = useState(false);
   const [newCustomer, setNewCustomer] = useState(false);
-  const [confirm, setConfirm] = useState<'finalize' | 'delete' | 'cancel' | 'submit' | 'return' | 'send' | null>(null);
+  const [confirm, setConfirm] = useState<'finalize' | 'delete' | 'cancel' | 'submit' | 'return' | 'send' | 'template' | null>(null);
   const loaded = useRef('');
 
   useEffect(() => {
@@ -129,6 +129,7 @@ export function InvoiceEditor({ me: _me }: { me: Me }) {
   const finalize = async () => { setConfirm(null); if (dirty && !(await save(true))) return; await act('finalize', {}, 'Rechnung freigegeben.'); };
   const submit = async (note: string) => { if (dirty && !(await save(true))) return; if (await act('submit', { note }, 'Zur Freigabe abgegeben.')) setConfirm(null); };
   const giveBack = async (comment: string) => { if (await act('return', { comment }, 'Mit Kommentar zurückgegeben.')) setConfirm(null); };
+  const asTemplate = async (name: string) => { try { await api(`/invoicing/templates/from-invoice/${id}`, { method: 'POST', body: { name } }); setConfirm(null); toast('Vorlage gespeichert (Einstellungen → Vorlagen).'); } catch (e) { setError(e); } };
   const duplicate = async () => { try { const n = await api<{ id: string }>(`/invoicing/invoices/${id}/duplicate`, { method: 'POST', body: {} }); navigate(`/rechnungen/${n.id}`); toast('Als neuer Entwurf kopiert.'); } catch (e) { toast((e as Error).message, 'error'); } };
   const remove = async () => { setConfirm(null); try { await api(`/invoicing/invoices/${id}`, { method: 'DELETE' }); refresh(); navigate('/rechnungen'); } catch (e) { setError(e); } };
 
@@ -166,6 +167,7 @@ export function InvoiceEditor({ me: _me }: { me: Me }) {
           <button type="button" className="btn" onClick={() => void pdf()}><FileDown size={16} /> {d.xmlAvailable ? 'PDF (ZUGFeRD)' : 'PDF ansehen'}</button>
           {d.xrechnungAvailable && <a className="btn" href={`/api/invoicing/invoices/${id}/xrechnung`} download><FileDown size={16} /> XRechnung (XML)</a>}
           <button type="button" className="btn" onClick={() => void duplicate()}><Copy size={16} /> Kopieren</button>
+          {me.role === 'chef' && <button type="button" className="btn" onClick={() => setConfirm('template')}><LayoutTemplate size={16} /> Als Vorlage speichern</button>}
           {can.edit && <button type="button" className="btn" disabled={busy || !dirty} onClick={() => void save()}>Speichern</button>}
           {can.submit && <button type="button" className={`btn ${can.approve ? '' : 'primary'}`} disabled={busy} onClick={() => setConfirm('submit')}><Send size={16} /> Zur Freigabe abgeben</button>}
           {can.withdraw && <button type="button" className="btn" disabled={busy} onClick={() => void act('withdraw', {}, 'Zurückgezogen – wieder ein Entwurf.')}><Undo2 size={16} /> Zurückziehen</button>}
@@ -305,6 +307,7 @@ export function InvoiceEditor({ me: _me }: { me: Me }) {
       {confirm === 'finalize' && <ConfirmDialog title="Rechnung freigeben?" confirmLabel="Freigeben" onCancel={() => setConfirm(null)} onConfirm={() => void finalize()}><p>Die Rechnung bekommt jetzt ihre <strong>fortlaufende Rechnungsnummer</strong> und lässt sich danach nicht mehr ändern (nur noch stornieren). Die Absenderdaten werden festgehalten.</p></ConfirmDialog>}
       {confirm === 'submit' && <NoteDialog title="Zur Freigabe abgeben?" label="Hinweis an die Freigabe" confirmLabel="Abgeben" pending={busy} error={error} hint="Nach der Abgabe kannst du die Rechnung nicht mehr ändern, bis sie freigegeben, zurückgegeben oder von dir zurückgezogen wird." onCancel={() => setConfirm(null)} onConfirm={(t) => void submit(t)} />}
       {confirm === 'return' && <NoteDialog title="Mit Kommentar zurückgeben" label="Was ist zu ändern?" required confirmLabel="Zurückgeben" pending={busy} error={error} onCancel={() => setConfirm(null)} onConfirm={(t) => void giveBack(t)} />}
+      {confirm === 'template' && <NoteDialog title="Als Vorlage speichern" label="Name der Vorlage" required confirmLabel="Speichern" error={error} hint="Texte und Positionen dieser Rechnung werden als Vorlage übernommen (ohne Kunde und Datum)." onCancel={() => setConfirm(null)} onConfirm={(t) => void asTemplate(t)} />}
       {confirm === 'send' && <SendDialog id={id} onCancel={() => setConfirm(null)} onSent={() => { setConfirm(null); loaded.current = ''; refresh(); toast('Rechnung versendet.'); }} />}
       {confirm === 'delete' && <ConfirmDialog title="Entwurf löschen?" onCancel={() => setConfirm(null)} onConfirm={() => void remove()}><p>Der Entwurf wird endgültig gelöscht.</p></ConfirmDialog>}
       {confirm === 'cancel' && <ConfirmDialog title={`Rechnung ${d.number} stornieren?`} confirmLabel="Stornieren" onCancel={() => setConfirm(null)} onConfirm={() => { setConfirm(null); void act('cancel', {}, 'Rechnung storniert.'); }}><p>Die Rechnung bleibt mit ihrer Nummer erhalten, zählt aber nicht mehr als offen.</p></ConfirmDialog>}

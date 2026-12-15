@@ -16,6 +16,10 @@ export interface ItemDto {
   id?: string; serviceId: string | null; title: string; description: string; quantity: number; unit: string; unitPriceCents: number; discountPct: number; taxRate: number; netCents?: number;
   stbvv: StbvvInfo | null;
 }
+export interface InvoiceTemplate {
+  id: string; name: string; description: string; title: string; intro: string; outro: string; discountPct: number; discountCents: number;
+  items: Array<Partial<ItemDto> & { title: string; priceOverride?: boolean }>;
+}
 export type InvoiceStatus = 'draft' | 'review' | 'open' | 'paid' | 'cancelled';
 export interface InvoiceEvent { id: string; kind: string; userName: string; note: string; createdAt: string }
 /** Was die angemeldete Person mit dieser Rechnung tun darf (vom Server berechnet) */

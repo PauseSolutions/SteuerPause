@@ -1462,6 +1462,19 @@ describe('Rechte und Aufgaben-Boards', () => {
     expect(draft.items[0].unitPriceCents).toBe(39120);
     expect(draft.netCents).toBe(39120 + 27000); expect(draft.taxCents).toBe(Math.round((39120 + 27000) * 0.19)); expect(draft.grossCents).toBe(draft.netCents + draft.taxCents);
     expect((await app.inject({ url: `/api/invoicing/invoices/${draft.id}/pdf`, headers: ma })).headers['content-type']).toBe('application/pdf'); // Entwurfs-PDF
+    // Vorlagen: nur Chefs pflegen, jeder mit Rechnungsrecht nutzt sie
+    const tplBody = { name: 'BWA-Paket', title: 'Rechnung BWA', items: [{ title: 'Betriebswirtschaftliche Auswertung', quantity: 1, unit: 'Stk.', unitPriceCents: 4500, taxRate: 19 }, { title: 'Auslagenpauschale', quantity: 1, unitPriceCents: 500, taxRate: 19 }] };
+    expect((await app.inject({ method: 'POST', url: '/api/invoicing/templates', headers: ma, payload: tplBody })).statusCode).toBe(403);
+    const tpl = (await app.inject({ method: 'POST', url: '/api/invoicing/templates', headers: chef, payload: tplBody })).json();
+    expect((await app.inject({ url: '/api/invoicing/templates', headers: ma })).json()).toHaveLength(1);
+    const fromTpl = (await app.inject({ method: 'POST', url: '/api/invoicing/invoices', headers: ma, payload: { templateId: tpl.id, customerId: cust.id } })).json();
+    expect(fromTpl).toMatchObject({ status: 'draft', title: 'Rechnung BWA', netCents: 5000 });
+    expect(fromTpl.items).toHaveLength(2);
+    const saved = (await app.inject({ method: 'POST', url: `/api/invoicing/templates/from-invoice/${draft.id}`, headers: chef, payload: { name: 'ESt-Standard' } })).json();
+    expect(saved.items).toHaveLength(2);
+    expect((await app.inject({ method: 'DELETE', url: `/api/invoicing/templates/${saved.id}`, headers: chef })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'POST', url: '/api/invoicing/invoices', headers: ma, payload: { templateId: '00000000-0000-4000-8000-000000000000' } })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'DELETE', url: '/api/invoicing/services', headers: ma })).statusCode).toBe(403);
     // Freigabe-Ablauf: Mitarbeiter dürfen nicht selbst abschließen, sondern geben ab; Freigeber geben mit Kommentar zurück oder frei
     const inv = (path: string, headers: { cookie: string }, payload: unknown = {}) => app.inject({ method: 'POST', url: `/api/invoicing/invoices/${draft.id}/${path}`, headers, payload: payload as object });
     expect((await inv('finalize', ma)).statusCode).toBe(403);

@@ -79,3 +79,9 @@
 .std-progress { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
 .std-progress .bar { flex: 1 1 12rem; height: 0.55rem; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
 .std-progress .bar span { display: block; height: 100%; background: var(--primary); }
+
+/* Rechnungsvorlagen */
+.tpl-item { display: flex; gap: 0.4rem; align-items: center; margin-bottom: 0.4rem; flex-wrap: wrap; }
+.new-inv { display: grid; gap: 0.5rem; margin: 0.8rem 0; }
+.new-inv button.opt { display: flex; flex-direction: column; align-items: flex-start; gap: 0.1rem; padding: 0.7rem 0.9rem; text-align: left; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: inherit; font: inherit; cursor: pointer; }
+.new-inv button.opt:hover { background: var(--surface-2); border-color: var(--primary); }

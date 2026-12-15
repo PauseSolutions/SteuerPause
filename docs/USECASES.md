@@ -192,3 +192,6 @@ Mitarbeiter mit dem Recht „Rechnungen: erstellen“ legen Entwürfe an und geb
 
 ### UC-86 Rechnung versenden
 Mit dem Recht „versenden“: „Per E-Mail senden“ öffnet Empfänger, Kopie, Betreff und Text (aus der Vorlage); angehängt wird das ZUGFeRD-PDF, optional die XRechnung. Ohne eingerichtete Office-365-Mail: „Als versendet markieren“. Rechte vergibt der Chef unter Einstellungen → Rechte (Rechnungen: erstellen / freigeben / versenden).
+
+### UC-87 Standard-Rechnung aus Vorlage
+Der Chef legt unter Einstellungen → Rechnungsvorlagen Standard-Rechnungen an (z. B. „BWA“, „Jahresabschluss“) mit Titel, Texten und festen Positionen wie einer Pauschale; alternativ über „Als Vorlage speichern“ in einer vorhandenen Rechnung. Bei „Neue Rechnung“ wählt man leer, eine Vorlage oder „Frühere Rechnung kopieren“. Leistungen verwaltet nur der Chef unter Einstellungen → Leistungen; dort löscht „Alle Leistungen löschen“ den ganzen Katalog (mit Bestätigung).

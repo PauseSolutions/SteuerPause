@@ -2646,7 +2646,11 @@ Alle Endpunkte unter `/api/invoicing/…` erfordern das Recht **Rechnungen** (Ei
 | POST | `/invoicing/stbvv/reset` | Chef: zurück auf die eingebauten Tabellen |
 | GET | `/invoicing/summary` | Kennzahlen (offen, überfällig, bezahlt) |
 | GET | `/invoicing/invoices?status&q&customerId&year` | Liste (`status=overdue` möglich) |
-| POST | `/invoicing/invoices` | neuer Entwurf mit Standardwerten (Felder u. a. `discountPct` oder `discountCents` für den Gesamtrabatt) |
+| DELETE | `/invoicing/services` | Chef: **alle** Leistungen löschen (`{deleted}`); bestehende Rechnungen bleiben unverändert |
+| GET | `/invoicing/templates` | Rechnungsvorlagen (Name, Texte, Positionen) |
+| POST/PATCH/DELETE | `/invoicing/templates[/:id]` | Chef: Vorlage anlegen, ändern, löschen |
+| POST | `/invoicing/templates/from-invoice/:id` | Chef: `{name, description?}` Vorlage aus einer vorhandenen Rechnung |
+| POST | `/invoicing/invoices` | neuer Entwurf mit Standardwerten, optional `templateId` (Texte und Positionen der Vorlage; Felder u. a. `discountPct` oder `discountCents` für den Gesamtrabatt) |
 | GET/PUT/DELETE | `/invoicing/invoices/:id` | lesen; ändern und löschen nur im Entwurf |
 | POST | `/invoicing/invoices/:id/submit` | `{note?}` Entwurf → „Zur Freigabe“ (`review`); prüft Pflichtangaben, benachrichtigt Freigeber per Mail |
 | POST | `/invoicing/invoices/:id/withdraw` | Abgeber zieht die Rechnung zurück in den Entwurf |

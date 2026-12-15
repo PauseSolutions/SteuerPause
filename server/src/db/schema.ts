@@ -356,6 +356,23 @@ export const invoiceCustomers = pgTable('invoice_customers', {
   createdAt: createdAt(),
 });
 
+/** Rechnungsvorlagen („Standard-Rechnungen“): Texte und Positionen, aus denen neue Entwürfe entstehen */
+export const invoiceTemplates = pgTable('invoice_templates', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  description: text('description').notNull().default(''),
+  /** Rechnungstitel, Einleitung, Schluss; leer = Vorgaben aus den Einstellungen */
+  title: text('title').notNull().default(''),
+  intro: text('intro').notNull().default(''),
+  outro: text('outro').notNull().default(''),
+  discountPct: doublePrecision('discount_pct').notNull().default(0),
+  discountCents: integer('discount_cents').notNull().default(0),
+  /** Positionen wie im Rechnungsentwurf (title, description, quantity, unit, unitPriceCents, discountPct, taxRate, stbvv, serviceId) */
+  items: jsonb('items').$type<Record<string, unknown>[]>().notNull().default([]),
+  position: integer('position').notNull().default(0),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 /** Leistungskatalog: eigene Leistungen und aus dem Standard (z. B. StBVV) übernommene */
 export const invoiceServices = pgTable('invoice_services', {
   id: uuid('id').primaryKey().defaultRandom(),

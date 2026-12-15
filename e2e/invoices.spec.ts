@@ -53,7 +53,22 @@ test('Rechnungen: Firmendaten, Standard-Leistungen, Kunde, StBVV-Gebühr, Abschl
 
   // Rechnung schreiben
   await page.goto('/rechnungen');
+  // Vorlage anlegen und daraus eine Rechnung beginnen
+  await page.goto('/einstellungen/vorlagen');
+  await page.getByRole('button', { name: 'Neue Vorlage' }).first().click();
+  await page.getByRole('dialog').getByLabel('Name (z. B. BWA, Jahresabschluss)').fill('BWA mit Pauschale');
+  await page.getByRole('dialog').getByRole('button', { name: 'Freie Position' }).click();
+  await page.getByLabel('Bezeichnung Position 1').fill('Auslagenpauschale');
+  await page.getByLabel('Einzelpreis Position 1').fill('20');
+  await page.getByRole('dialog').getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByText('BWA mit Pauschale')).toBeVisible();
+  await page.goto('/rechnungen');
   await page.getByRole('button', { name: 'Neue Rechnung' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /BWA mit Pauschale/ }).click();
+  await expect(page.getByLabel('Bezeichnung Position 1')).toHaveValue('Auslagenpauschale');
+  await page.goto('/rechnungen');
+  await page.getByRole('button', { name: 'Neue Rechnung' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /Leere Rechnung/ }).click();
   await page.locator('.inv-form select').first().selectOption({ label: `${CUST} (Köln)` });
   await page.getByRole('button', { name: /Leistung aus Katalog/ }).click();
   await page.getByLabel('Leistung suchen').fill('Einkommensteuererklärung');
@@ -123,4 +138,13 @@ test('Rechnungen: Freigabe-Ablauf – Mitarbeiter gibt ab, Chef gibt mit Komment
   await page.getByRole('dialog').getByRole('button', { name: 'Freigeben' }).click();
   await expect(page.getByRole('heading', { name: /Rechnung RE-/ })).toBeVisible();
   await ctx.close();
+});
+
+test('Leistungen: alle löschen (nur mit Bestätigung)', async ({ page }) => {
+  await login(page, ADMIN.email, ADMIN.password);
+  await page.goto('/einstellungen/leistungen');
+  await page.getByRole('button', { name: 'Alle Leistungen löschen' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Alle löschen' }).click();
+  await expect(page.getByText(/^0 von \d+ übernommen/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Alle Leistungen löschen' })).toHaveCount(0);
 });

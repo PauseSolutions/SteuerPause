@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { STANDARD_SERVICES } from '../data/standard-services.js';
 import type { Db } from '../db/index.js';
-import { invoiceCustomers, invoiceEvents, invoiceItems, invoiceServices, invoices, invoiceSettings, users } from '../db/schema.js';
+import { invoiceCustomers, invoiceEvents, invoiceItems, invoiceServices, invoiceTemplates, invoices, invoiceSettings, users } from '../db/schema.js';
 import { requirePermission, requireRole, type Role } from '../lib/auth.js';
 import { appBase, customerInvoiceMail, invoiceWorkflowMail, mailHint, mailReady, queueMail, sendMailNow, type InvoiceWorkflowKind } from '../lib/mail.js';
 import { GraphError } from '../lib/m365.js';
@@ -248,6 +248,10 @@ export function invoicingRoutes(db: Db) {
       if (!s) throw new HttpError(404, 'Leistung nicht gefunden');
       return s;
     });
+    app.delete('/invoicing/services', chefOnly, async () => {
+      const gone = await db.delete(invoiceServices).returning({ id: invoiceServices.id });
+      return { deleted: gone.length };
+    });
     app.delete('/invoicing/services/:id', chefOnly, async (req) => {
       const { id } = z.object({ id: uuid }).parse(req.params);
       const gone = await db.delete(invoiceServices).where(eq(invoiceServices.id, id)).returning({ id: invoiceServices.id });
@@ -319,13 +323,50 @@ export function invoicingRoutes(db: Db) {
       return viewFor(req, inv, items);
     });
 
+    /* ------------------------------------------------ Rechnungsvorlagen (Standard-Rechnungen) */
+    const templateBody = z.object({
+      name: z.string().trim().min(1, 'Bitte einen Namen angeben').max(100), description: txt(300), title: txt(80), intro: txt(3000), outro: txt(3000),
+      discountPct: z.number().min(0).max(100).default(0), discountCents: z.number().int().min(0).max(1_000_000_000).default(0), items: z.array(itemBody).max(100).default([]),
+    });
+    app.get('/invoicing/templates', async () => db.select().from(invoiceTemplates).orderBy(asc(invoiceTemplates.position), asc(invoiceTemplates.name)));
+    app.post('/invoicing/templates', chefOnly, async (req, reply) => {
+      const [t] = await db.insert(invoiceTemplates).values(templateBody.parse(req.body)).returning();
+      return reply.code(201).send(t);
+    });
+    app.patch('/invoicing/templates/:id', chefOnly, async (req) => {
+      const { id } = z.object({ id: uuid }).parse(req.params);
+      const [t] = await db.update(invoiceTemplates).set(templateBody.partial().parse(req.body)).where(eq(invoiceTemplates.id, id)).returning();
+      if (!t) throw new HttpError(404, 'Vorlage nicht gefunden');
+      return t;
+    });
+    app.delete('/invoicing/templates/:id', chefOnly, async (req) => {
+      const { id } = z.object({ id: uuid }).parse(req.params);
+      const gone = await db.delete(invoiceTemplates).where(eq(invoiceTemplates.id, id)).returning({ id: invoiceTemplates.id });
+      if (!gone.length) throw new HttpError(404, 'Vorlage nicht gefunden');
+      return { ok: true };
+    });
+    /** Vorlage aus einer vorhandenen Rechnung (Texte und Positionen) */
+    app.post('/invoicing/templates/from-invoice/:id', chefOnly, async (req, reply) => {
+      const { id } = z.object({ id: uuid }).parse(req.params);
+      const { name, description } = z.object({ name: z.string().trim().min(1, 'Bitte einen Namen angeben').max(100), description: txt(300) }).parse(req.body ?? {});
+      const { inv, items } = await loadInvoice(id);
+      const [t] = await db.insert(invoiceTemplates).values({
+        name, description, title: inv.title, intro: inv.intro, outro: inv.outro, discountPct: inv.discountPct, discountCents: inv.discountCents,
+        items: items.map((i) => ({ serviceId: i.serviceId, title: i.title, description: i.description, quantity: i.quantity, unit: i.unit, unitPriceCents: i.unitPriceCents, discountPct: i.discountPct, taxRate: i.taxRate, stbvv: i.stbvv, priceOverride: false })),
+      }).returning();
+      return reply.code(201).send(t);
+    });
+
     /** Entwurf anlegen (ohne Angaben: mit den Standardwerten aus den Einstellungen) */
     app.post('/invoicing/invoices', async (req, reply) => {
       await requireReadySettings();
       const settings = await getInvoiceSettings(db);
-      const raw = (req.body ?? {}) as Record<string, unknown>;
+      const { templateId, ...raw } = (req.body ?? {}) as Record<string, unknown>;
       const issue = typeof raw.issueDate === 'string' ? raw.issueDate : today();
-      const body = invoiceBody.parse({ title: settings.defaults.title, intro: settings.defaults.intro, outro: settings.defaults.outro, smallBusiness: settings.defaults.smallBusiness, dueDate: addDays(issue, settings.defaults.paymentDays), ...raw, issueDate: issue });
+      const tpl = typeof templateId === 'string' ? (await db.select().from(invoiceTemplates).where(eq(invoiceTemplates.id, templateId)))[0] : undefined;
+      if (typeof templateId === 'string' && !tpl) throw new HttpError(404, 'Vorlage nicht gefunden');
+      const fromTpl = tpl ? { title: tpl.title || settings.defaults.title, intro: tpl.intro || settings.defaults.intro, outro: tpl.outro || settings.defaults.outro, discountPct: tpl.discountPct, discountCents: tpl.discountCents, items: tpl.items } : {};
+      const body = invoiceBody.parse({ title: settings.defaults.title, intro: settings.defaults.intro, outro: settings.defaults.outro, ...fromTpl, smallBusiness: settings.defaults.smallBusiness, dueDate: addDays(issue, settings.defaults.paymentDays), ...raw, issueDate: issue });
       const customer = body.customerId ? (await db.select().from(invoiceCustomers).where(eq(invoiceCustomers.id, body.customerId)))[0] : undefined;
       if (body.customerId && !customer) throw new HttpError(404, 'Kunde nicht gefunden');
       const { rows, totals } = prepareItems(body.items, body.smallBusiness, (await getActive(db)).tables, { pct: body.discountPct, cents: body.discountCents });

@@ -37,6 +37,7 @@ const titles: Record<string, [string, string]> = {
   '/einstellungen/benachrichtigungen': ['Einstellungen', 'E-Mail-Benachrichtigungen an/aus, Absender und Testversand'],
   '/rechnungen': ['Rechnungen', 'Rechnungen schreiben und Kunden verwalten'],
   '/einstellungen/leistungen': ['Einstellungen', 'Leistungskatalog und Gebührenordnung (StBVV) pflegen'],
+  '/einstellungen/vorlagen': ['Einstellungen', 'Standard-Rechnungen mit Texten und Positionen anlegen'],
   '/einstellungen/rechnungen': ['Einstellungen', 'Firmendaten, Nummernkreis, Texte und Design der Rechnungen'],
   '/einstellungen/api': ['Einstellungen', 'API-Schlüssel für Automatisierungen (z. B. n8n)'],
   '/einstellungen/office365': ['Einstellungen', 'Abwesenheiten in den Office-365-Kalender schreiben'],
