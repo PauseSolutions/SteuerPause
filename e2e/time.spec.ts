@@ -20,6 +20,10 @@ test('Zeiterfassung: Pausenpflicht im Dialog, Eintrag wird gespeichert und angez
   await dialog.getByLabel('Pausendauer 1 in Minuten').fill('30');
   await expect(dialog.getByText(/am Stück ohne Pause/)).toHaveCount(0);
   await expect(dialog.getByText('Wird als 2 Einträge erfasst: 08:00–12:00 und 12:30–16:00')).toBeVisible();
+  // Mandant per Suchfeld wählen (Intern), Leistung per Chip
+  await dialog.getByRole('combobox', { name: 'Mandant' }).click();
+  await dialog.getByRole('option', { name: /Intern/ }).first().click();
+  await dialog.getByRole('radio', { name: /Schulung/ }).click();
   await dialog.getByLabel('Beschreibung', { exact: false }).fill('E2E-Test');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
 

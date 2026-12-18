@@ -152,7 +152,7 @@ Ein Menüpunkt, sieben Reiter (neu: API-Schlüssel) (`/einstellungen/…`).
 - Gesetzliche Feiertage je Bundesland (berechnet) + **betriebliche freie Tage** (auch halbe Tage, z. B. 24.12./31.12.). **API:** `GET /states`, `GET /holidays?year=&state=`, `POST /holidays/company`, `DELETE /holidays/company/{id}`. **Bild:** `ios/28-einstellungen-feiertage.png`.
 
 ### UC-54 Projekte
-- Projekte für die Zeiterfassung anlegen, umbenennen, archivieren, löschen (Zeiten behalten den Namen als „(gelöscht)“). **API:** `GET/POST /projects`, `PATCH|DELETE /projects/{id}`, `PUT /projects`. **Bild:** `ios/29-einstellungen-projekte.png`.
+- Mandanten und Leistungen für die Zeiterfassung pflegen (anlegen, umbenennen, archivieren, löschen; „Intern“ mit eigenen Kategorien; 5 Standard-Leistungen je Mandant; Testmandanten erzeugen). Bei jeder Zeit wählt man Mandant + Leistung, optional mehrere Tätigkeiten in einer Arbeitszeit. **API:** `GET /clients`, `GET /clients/recent`, `GET /clients/{id}/services`, `POST/PATCH/DELETE /clients…` (Chef).
 
 ### UC-55 API-Schlüssel (Chef)
 - **Wer:** Teamleitung. **Ziel:** Automatisierungen (n8n, Skripte) bedienen das Portal, ohne dass jemand sein Passwort weitergibt. **Ablauf:** *Einstellungen → API-Schlüssel* → Name eingeben → „Schlüssel erstellen“ → der vollständige Schlüssel (`spk_…`) erscheint **einmalig** zum Kopieren. In der Liste sieht **jede Teamleitung alle Schlüssel** (Name, Anfang des Schlüssels, Ersteller, Erstellt am, Zuletzt benutzt) und kann sie **widerrufen**. Verwendung: `Authorization: Bearer spk_…`. Der Schlüssel handelt als sein Ersteller; Schlüssel verwalten geht nur mit Anmeldung.

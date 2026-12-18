@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { config } from '../config.js';
 import type { Db } from '../db/index.js';
-import { projects, timeEntries, users } from '../db/schema.js';
+import { clients, clientServices, timeEntries, users } from '../db/schema.js';
 import { isPrivileged, requireRole } from '../lib/auth.js';
 import { hoursBetween, localDate, startOfLocalDay } from '../lib/dates.js';
 import { addDays, fmt, parseDate } from '../lib/holidays.js';
@@ -13,16 +13,16 @@ import { computeOvertime, round2 } from '../lib/overtime.js';
 const filter = z.object({
   from: dateStr,
   to: dateStr,
-  groupBy: z.enum(['project', 'user', 'day']).default('project'),
+  groupBy: z.enum(['client', 'service', 'user', 'day']).default('client'),
   userId: uuid.optional(),
-  /** Projekt-ID, "none" (ohne Projekt) oder "deleted" (gelöschte Projekte) */
-  projectId: z.union([uuid, z.literal('none'), z.literal('deleted')]).optional(),
+  /** Mandanten-ID (oder "none" = ohne Zuordnung, z. B. importierte Zeiten) und optional eine Leistung */
+  clientId: z.union([uuid, z.literal('none')]).optional(),
+  serviceId: uuid.optional(),
 });
 
-/** Anzeigename mit Status: archivierte und gelöschte Projekte bleiben in alten Zeiträumen sichtbar */
-const projectLabel = (e: { projectId: string | null; projectName: string | null; projectActive: boolean | null; deletedProjectName: string | null }) =>
-  e.projectId ? (e.projectActive === false ? `${e.projectName} (archiviert)` : (e.projectName ?? '')) : e.deletedProjectName ? `${e.deletedProjectName} (gelöscht)` : null;
-const projectKey = (e: { projectId: string | null; deletedProjectName: string | null }) => e.projectId ?? (e.deletedProjectName ? `deleted:${e.deletedProjectName}` : 'none');
+/** Anzeigename mit Status: archivierte Mandanten bleiben in alten Zeiträumen sichtbar */
+const clientLabel = (e: { clientId: string | null; clientName: string | null; clientNumber: string | null; clientActive: boolean | null }) =>
+  e.clientId ? `${e.clientNumber ? `${e.clientNumber} · ` : ''}${e.clientName}${e.clientActive === false ? ' (archiviert)' : ''}` : null;
 
 export function reportRoutes(db: Db) {
   async function rows(q: z.infer<typeof filter>, actor: { id: string; role: string }) {
@@ -34,16 +34,19 @@ export function reportRoutes(db: Db) {
         id: timeEntries.id,
         userId: timeEntries.userId,
         userName: users.name,
-        projectId: timeEntries.projectId,
-        projectName: projects.name,
-        projectActive: projects.active,
-        deletedProjectName: timeEntries.deletedProjectName,
+        clientId: timeEntries.clientId,
+        clientName: clients.name,
+        clientNumber: clients.number,
+        clientActive: clients.active,
+        serviceId: timeEntries.serviceId,
+        serviceName: clientServices.name,
         description: timeEntries.description,
         startedAt: timeEntries.startedAt,
         endedAt: timeEntries.endedAt,
       })
       .from(timeEntries)
-      .leftJoin(projects, eq(projects.id, timeEntries.projectId))
+      .leftJoin(clients, eq(clients.id, timeEntries.clientId))
+      .leftJoin(clientServices, eq(clientServices.id, timeEntries.serviceId))
       .innerJoin(users, eq(users.id, timeEntries.userId))
       .where(
         and(
@@ -51,13 +54,8 @@ export function reportRoutes(db: Db) {
           gte(timeEntries.startedAt, from),
           lt(timeEntries.startedAt, to),
           userId ? eq(timeEntries.userId, userId) : undefined,
-          q.projectId === 'none'
-            ? and(isNull(timeEntries.projectId), isNull(timeEntries.deletedProjectName))
-            : q.projectId === 'deleted'
-              ? isNotNull(timeEntries.deletedProjectName)
-              : q.projectId
-                ? eq(timeEntries.projectId, q.projectId)
-                : undefined,
+          q.clientId === 'none' ? isNull(timeEntries.clientId) : q.clientId ? eq(timeEntries.clientId, q.clientId) : undefined,
+          q.serviceId ? eq(timeEntries.serviceId, q.serviceId) : undefined,
         ),
       )
       .orderBy(timeEntries.startedAt);
@@ -77,7 +75,9 @@ export function reportRoutes(db: Db) {
             ? [e.userId, e.userName]
             : q.groupBy === 'day'
               ? [e.date, e.date]
-              : [projectKey(e), projectLabel(e) ?? 'Ohne Projekt'];
+              : q.groupBy === 'service'
+                ? [e.serviceId ?? 'none', e.serviceName ?? 'Ohne Zuordnung']
+                : [e.clientId ?? 'none', clientLabel(e) ?? 'Ohne Zuordnung'];
         const g = groups.get(key) ?? { key, label, hours: 0 };
         g.hours += e.hours;
         groups.set(key, g);
@@ -94,11 +94,11 @@ export function reportRoutes(db: Db) {
       const list = await rows(q, req.user!);
       const de = (n: number) => n.toFixed(2).replace('.', ',');
       const esc = (s: string) => `"${s.replace(/"/g, '""').replace(/^([=+\-@])/, "'$1")}"`; // CSV-Injection entschärfen
-      const head = ['Datum', 'Mitarbeiter', 'Projekt', 'Beschreibung', 'Beginn', 'Ende', 'Stunden'];
+      const head = ['Datum', 'Mitarbeiter', 'Mandant', 'Leistung', 'Beschreibung', 'Beginn', 'Ende', 'Stunden'];
       const time = (d: Date | null) =>
         d ? new Intl.DateTimeFormat('de-DE', { timeZone: config.timezone, hour: '2-digit', minute: '2-digit' }).format(d) : '';
       const lines = list.map((e) =>
-        [e.date, esc(e.userName), esc(projectLabel(e) ?? ''), esc(e.description), time(e.startedAt), time(e.endedAt), de(e.hours)].join(';'),
+        [e.date, esc(e.userName), esc(clientLabel(e) ?? ''), esc(e.serviceName ?? ''), esc(e.description), time(e.startedAt), time(e.endedAt), de(e.hours)].join(';'),
       );
       reply
         .header('content-type', 'text/csv; charset=utf-8')

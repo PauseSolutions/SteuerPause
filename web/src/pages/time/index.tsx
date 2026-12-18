@@ -7,7 +7,7 @@ import timeGridPlugin from '@fullcalendar/timegrid';
 import { useQuery } from '@tanstack/react-query';
 import { CalendarDays, ChevronLeft, ChevronRight, Coffee, Lock, Plus, Timer } from 'lucide-react';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { api, dateTimeDE, hm, isoWeekday, localISODate, netHours, typeLabel, workdaysOn, type Absence, type Entry, type Holiday, type Me, type Project, type Schedule, type Settings, type User } from '../../api';
+import { api, dateTimeDE, hm, isoWeekday, localISODate, netHours, typeLabel, workdaysOn, type Absence, type Entry, type Holiday, type Me, type Schedule, type Settings, type User } from '../../api';
 import { post, useApiMutation, useToast } from '../../ui';
 import { useUrlParam } from '../../urlState';
 
@@ -35,11 +35,10 @@ export function TimePage({ me }: { me: Me }) {
   const setViewUser = (id: string) => setUserParam(id);
   const own = viewUser === me.id;
 
-  const projects = useQuery({ queryKey: ['projects'], queryFn: () => api<Project[]>('/projects') });
   const settings = useQuery({ queryKey: ['settings'], queryFn: () => api<Settings>('/settings') });
   const company = settings.data?.companyName ?? 'Steuer-Pause';
-  /** Titel eines Termins: Projekt, sonst „Name (gelöscht)“, sonst die eigene Firma */
-  const titleOf = (e: Entry) => e.projectName ?? (e.deletedProjectName ? `${e.deletedProjectName} (gelöscht)` : company);
+  /** Titel eines Termins: „Mandant · Leistung“ (Intern: nur die Kategorie), sonst die eigene Firma */
+  const titleOf = (e: Entry) => (e.clientName ? (e.clientKind === 'internal' ? `Intern · ${e.serviceName ?? ''}` : `${e.clientName}${e.serviceName ? ` · ${e.serviceName}` : ''}`) : company);
   const users = useQuery({ queryKey: ['users'], queryFn: () => api<User[]>('/users'), enabled: isChef });
   const viewState = isChef ? users.data?.find((u) => u.id === viewUser)?.effectiveState ?? me.state : me.state;
 
@@ -136,7 +135,7 @@ export function TimePage({ me }: { me: Me }) {
   const events = useMemo<EventInput[]>(() => {
     const list: EventInput[] = [];
     for (const e of entries.data ?? []) {
-      const h = hue(e.projectId ?? (e.deletedProjectName ? `deleted:${e.deletedProjectName}` : null));
+      const h = hue(e.clientKind === 'internal' ? null : e.clientId);
       list.push({
         id: e.id,
         start: e.startedAt,
@@ -333,7 +332,6 @@ export function TimePage({ me }: { me: Me }) {
         <EntryDialog
           key={dialog.entry?.id ?? dialog.start.getTime()}
           init={dialog}
-          projects={projects.data ?? []}
           offDay={isOffDay}
           onClose={() => setDialog(null)}
           onSave={(body, more) => {

@@ -18,7 +18,7 @@ import { boardRoutes } from './routes/boards.js';
 import { apiKeyRoutes } from './routes/apiKeys.js';
 import { invoicingRoutes } from './routes/invoicing.js';
 import { permissionRoutes } from './routes/permissions.js';
-import { projectRoutes } from './routes/projects.js';
+import { clientRoutes } from './routes/clients.js';
 import { oversightRoutes } from './routes/oversight.js';
 import { reportRoutes } from './routes/reports.js';
 import { settingsRoutes } from './routes/settings.js';
@@ -53,7 +53,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean | { level: strin
       api.get('/health', async () => ({ ok: true }));
       await api.register(authRoutes(db));
       await api.register(userRoutes(db));
-      await api.register(projectRoutes(db));
+      await api.register(clientRoutes(db));
       await api.register(timeRoutes(db));
       await api.register(absenceRoutes(db));
       await api.register(holidayRoutes(db));

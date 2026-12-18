@@ -7,7 +7,7 @@ import { z } from 'zod';
 export type ErrorCode =
   | 'validation' | 'upstream' | 'unauthorized' | 'forbidden' | 'not_found' | 'conflict' | 'unprocessable' | 'period_locked' | 'rate_limited' | 'internal' | 'bad_request'
   | 'invalid_credentials' | 'too_many_attempts' | 'wrong_password'
-  | 'time_overlap' | 'break_required' | 'invalid_break' | 'project_archived'
+  | 'time_overlap' | 'break_required' | 'invalid_break' | 'client_archived' | 'allocation_mismatch'
   | 'absence_overlap' | 'insufficient_vacation' | 'no_workdays' | 'reason_required' | 'year_boundary' | 'already_decided' | 'already_cancelled' | 'cancel_forbidden' | 'sick_note_inactive'
   | 'invalid_token' | 'after_contract_end' | 'empty_sync' | 'email_taken' | 'name_taken' | 'self_demotion' | 'last_schedule' | 'm365_incomplete';
 

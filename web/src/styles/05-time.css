@@ -84,3 +84,81 @@ dialog.tt-modal { padding: 0; width: min(600px, 95vw); overflow: hidden; }
 .tt-sum-lab { display: grid; gap: 0.15rem; justify-items: center; align-content: center; color: var(--muted); }
 .tt-sum-day { display: grid; gap: 0.15rem; text-align: center; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
 .tt-sum-day span:first-child { font-weight: 650; }
+
+/* ---- Erfassungsdialog: Arbeitszeit + Tätigkeiten ---- */
+dialog.tt-wide { width: min(720px, 96vw); max-height: 94vh; overflow-y: auto; }
+.md-4 { grid-template-columns: repeat(4, 1fr); }
+.md-4 .c1 { grid-column: span 1; } .md-4 .c2 { grid-column: span 2; }
+.md-net { display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap; }
+.net-edit { display: flex !important; align-items: center; gap: 0.6rem; }
+.net-edit input { width: 5.2rem; text-align: center; font-variant-numeric: tabular-nums; font-weight: 650; }
+.net-txt { font-size: 0.9rem; opacity: 0.92; }
+.pause-quick { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.15rem; }
+.pause-quick button { border: 1px solid rgb(255 255 255 / 0.45); background: rgb(255 255 255 / 0.12); color: #fff; border-radius: 999px; padding: 0.2rem 0.75rem; font-size: 0.85rem; cursor: pointer; display: inline-flex; gap: 0.25rem; align-items: center; }
+.pause-quick button:hover { background: rgb(255 255 255 / 0.25); }
+.pause-quick button.on { background: #fff; color: var(--primary); font-weight: 650; }
+
+.act-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
+.act-head h3 { margin: 0; font-size: 1.05rem; }
+.recent { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+.recent-lab { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.8rem; color: var(--muted); }
+.recent-chip { display: inline-flex; gap: 0.35rem; align-items: baseline; max-width: 15rem; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); border-radius: 999px; padding: 0.15rem 0.7rem; font-size: 0.82rem; cursor: pointer; }
+.recent-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.recent-chip em { font-style: normal; color: var(--muted); white-space: nowrap; }
+.recent-chip:hover { border-color: var(--primary); background: var(--primary-soft); }
+
+.split { display: flex; gap: 3px; height: 10px; border-radius: 999px; overflow: hidden; }
+.split span { min-width: 6px; transition: flex-grow 0.2s; }
+
+.act-row { --act: var(--border); display: grid; gap: 0.6rem; padding: 0.8rem 0.9rem 0.8rem 1rem; border: 1px solid var(--border); border-left: 5px solid var(--act); border-radius: 12px; background: var(--surface); }
+.act-row:focus-within { border-color: var(--act); box-shadow: 0 0 0 3px color-mix(in srgb, var(--act) 18%, transparent); }
+.act-top { display: flex; gap: 0.5rem; align-items: center; }
+.act-client { flex: 1; min-width: 0; }
+.act-desc { width: 100%; }
+.act-dur { display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; height: 42px; background: var(--surface); }
+.act-dur.bad { border-color: var(--danger, #c62828); }
+.act-dur button { border: 0; background: var(--surface-2); width: 30px; height: 100%; cursor: pointer; color: var(--text); display: grid; place-items: center; }
+.act-dur button:disabled { opacity: 0.35; cursor: default; }
+.act-dur input, .act-dur output { width: 4.4rem; border: 0; text-align: center; font-weight: 650; font-variant-numeric: tabular-nums; height: 100%; box-shadow: none !important; display: grid; place-items: center; align-content: center; }
+.act-dur output small { display: block; font-size: 0.65rem; font-weight: 500; color: var(--muted); line-height: 1; margin-top: -2px; }
+.act-x { flex: none; }
+.act-add { justify-self: start; display: inline-flex; gap: 0.4rem; align-items: center; border: 1px dashed var(--border); background: transparent; color: var(--primary-ink, var(--primary)); border-radius: 10px; padding: 0.5rem 0.9rem; cursor: pointer; font-weight: 600; }
+.act-add:hover:not(:disabled) { background: var(--primary-soft); border-color: var(--primary); }
+.act-add:disabled { opacity: 0.45; cursor: default; }
+.act-hint { margin: 0; font-size: 0.85rem; color: var(--muted); }
+
+/* Mandanten-Auswahl (Combobox) */
+.cpick { position: relative; }
+.cpick-box { display: flex; align-items: center; gap: 0.5rem; height: 42px; padding: 0 0.6rem 0 0.75rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--muted); }
+.cpick-box:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+.cpick-box input { flex: 1; border: 0; height: 100%; min-width: 0; padding: 0; box-shadow: none !important; background: transparent; color: var(--text); font-weight: 600; }
+.cpick-toggle { border: 0; background: transparent; color: var(--muted); cursor: pointer; display: grid; place-items: center; }
+.cpick-pop { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 12px 30px rgb(27 20 21 / 0.18); overflow: hidden; }
+.cpick-list { list-style: none; margin: 0; padding: 0.25rem; max-height: 260px; overflow-y: auto; }
+.cpick-opt { display: flex; align-items: baseline; gap: 0.6rem; padding: 0.5rem 0.65rem; border-radius: 8px; cursor: pointer; }
+.cpick-opt.on, .cpick-opt:hover { background: var(--primary-soft); }
+.cpick-opt.internal { font-weight: 650; }
+.cpick-info { color: var(--muted); font-size: 0.8rem; min-width: 4rem; font-variant-numeric: tabular-nums; }
+.cpick-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cpick-no { padding: 0.8rem; color: var(--muted); }
+.cpick-foot { padding: 0.35rem 0.75rem; border-top: 1px solid var(--border); background: var(--surface-2); }
+.svc-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.svc-chip { display: inline-flex; align-items: center; gap: 0.4rem; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); border-radius: 999px; padding: 0.3rem 0.85rem; cursor: pointer; font-weight: 550; }
+.svc-chip kbd { font: inherit; font-size: 0.7rem; color: var(--muted); border: 1px solid var(--border); border-radius: 4px; padding: 0 0.3rem; background: var(--surface); }
+.svc-chip:hover { border-color: var(--act, var(--primary)); }
+.svc-chip.on { background: var(--act, var(--primary)); border-color: var(--act, var(--primary)); color: #fff; }
+.svc-chip.on kbd { color: #fff; background: transparent; border-color: rgb(255 255 255 / 0.5); }
+.spin { animation: cpick-spin 0.9s linear infinite; }
+@keyframes cpick-spin { to { transform: rotate(360deg); } }
+
+/* Admin: Leistungen eines Mandanten */
+.svc-admin { display: grid; gap: 0.4rem; min-width: min(460px, 80vw); }
+.svc-admin-row { display: flex; align-items: center; gap: 0.5rem; }
+.svc-admin-row input { flex: 1; }
+.svc-admin-row.inactive input { opacity: 0.55; }
+
+@media (max-width: 640px) {
+  .md-4 { grid-template-columns: 1fr 1fr; }
+  .md-4 .c2 { grid-column: 1 / -1; }
+  .act-top { flex-wrap: wrap; }
+}

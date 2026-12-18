@@ -1,16 +1,33 @@
-import { Clock, Plus, Trash2, TriangleAlert, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { dateTimeDE, localISODate, type Entry, type Project } from '../../api';
+import { useQuery } from '@tanstack/react-query';
+import { Clock, Minus, Plus, Trash2, TriangleAlert, X, Zap } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { api, dateTimeDE, localISODate, type Entry, type RecentTarget } from '../../api';
 import { DateField, ErrorMsg, TimeField } from '../../ui';
 
-import { hhmm } from './helpers';
+import { hhmm, hue } from './helpers';
 import { checkBreaks, fromMin, segmentsText, toMin } from './breaks';
+import { ClientPicker, ServiceChips, clientText, type PickedClient } from './ClientPicker';
 
-/* ---------- Dialog zum Anlegen/Bearbeiten (nach Clockodo-Vorbild) ---------- */
+/* ---------- Dialog zum Anlegen/Bearbeiten: Arbeitszeit + was in dieser Zeit gemacht wurde ---------- */
 export interface DialogState { entry?: Entry; start: Date; end: Date }
 
-export function EntryDialog({ init, projects, offDay, onClose, onSave, onDelete, pending, error }: {
-  init: DialogState; projects: Project[]; offDay?: (date: string) => boolean; onClose: () => void;
+/** Eine Tätigkeit innerhalb der Arbeitszeit */
+interface Row { key: number; client: PickedClient | null; serviceId: string; minutes: number; desc: string }
+let rowKey = 1;
+const newRow = (p: Partial<Row> = {}): Row => ({ key: rowKey++, client: null, serviceId: '', minutes: 0, desc: '', ...p });
+
+const hm = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+/** „1:30“, „1,5“ (Stunden) oder „90“ (Minuten) → Minuten; sonst null */
+function parseDur(s: string): number | null {
+  const t = s.trim().replace(',', '.');
+  if (/^\d{1,2}:\d{1,2}$/.test(t)) { const [h, m] = t.split(':').map(Number); return h! * 60 + m!; }
+  if (/^\d+\.\d+$/.test(t)) return Math.round(parseFloat(t) * 60);
+  if (/^\d+$/.test(t)) return Number(t);
+  return null;
+}
+
+export function EntryDialog({ init, offDay, onClose, onSave, onDelete, pending, error }: {
+  init: DialogState; offDay?: (date: string) => boolean; onClose: () => void;
   onSave: (body: Record<string, unknown>, createMore: boolean) => void; onDelete?: () => void; pending: boolean; error: unknown;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -24,16 +41,15 @@ export function EntryDialog({ init, projects, offDay, onClose, onSave, onDelete,
   const brk = brks.reduce((sum, b) => sum + (b.min || 0), 0); // Pausenminuten gesamt
   const setBrk = (i: number, patch: Partial<{ at: string; min: number }>) => setBrks((l) => l.map((b, n) => (n === i ? { ...b, ...patch } : b)));
   const [dur, setDur] = useState('');
-  const DELETED = '__deleted__';
-  const initialProject = e?.projectId ?? (e?.deletedProjectName ? DELETED : ''); // Standard: Kein Projekt
-  const [project, setProject] = useState(initialProject);
-  const [desc, setDesc] = useState(e?.description ?? '');
   const [more, setMore] = useState(false);
   const [localErr, setLocalErr] = useState('');
 
+  // Tätigkeiten: beim Bearbeiten genau eine (der Eintrag selbst)
+  const [rows, setRows] = useState<Row[]>(() => [e?.clientId ? newRow({ client: { id: e.clientId, kind: (e.clientKind as 'internal' | 'client') ?? 'client', number: e.clientNumber, name: e.clientName ?? '' }, serviceId: e.serviceId ?? '', desc: e.description }) : newRow({ desc: e?.description ?? '' })]);
+  const [focusSvc, setFocusSvc] = useState<number | null>(null);
+
   const netMin = Math.max(0, toMin(end) - toMin(start) - brk);
   useEffect(() => setDur(fromMin(netMin)), [netMin]);
-  const selectable = projects.filter((p) => p.active || p.id === project);
 
   const applyDuration = (v: string) => {
     if (!/^\d{1,2}:\d{2}$/.test(v)) return setDur(fromMin(netMin));
@@ -41,12 +57,56 @@ export function EntryDialog({ init, projects, offDay, onClose, onSave, onDelete,
     setEnd(fromMin(Math.min(total + toMin(start), 24 * 60 - 1)));
   };
 
+  /* ----- Tätigkeiten: alle außer der letzten haben eine feste Dauer, die letzte bekommt den Rest ----- */
+  const multi = !e && rows.length > 1;
+  const fixed = rows.slice(0, -1).reduce((s, r) => s + r.minutes, 0);
+  const rest = netMin - fixed; // Dauer der letzten Tätigkeit
+  const minutesOf = (r: Row, i: number) => (i === rows.length - 1 ? rest : r.minutes);
+  const setRow = (key: number, patch: Partial<Row>) => setRows((l) => l.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  const addRow = () => setRows((l) => {
+    const left = netMin - l.slice(0, -1).reduce((s, r) => s + r.minutes, 0);
+    const half = Math.max(15, Math.round(left / 2 / 15) * 15);
+    return [...l.slice(0, -1), { ...l[l.length - 1]!, minutes: Math.min(half, Math.max(1, left - 1)) }, newRow()];
+  });
+  const removeRow = (key: number) => setRows((l) => (l.length > 1 ? l.filter((r) => r.key !== key) : l));
+  const canAdd = !e && rows.length < 12 && rest >= 2 && rows[rows.length - 1]!.client !== null;
+  const step = (r: Row, d: number) => setRow(r.key, { minutes: Math.max(1, Math.min(netMin - 1, r.minutes + d)) });
+
+  /* ----- Zuletzt verwendet: ein Klick füllt die erste leere Tätigkeit (sonst die letzte) ----- */
+  const recent = useQuery({ queryKey: ['clients-recent'], queryFn: () => api<RecentTarget[]>('/clients/recent'), staleTime: 30_000, enabled: !e });
+  const applyRecent = (t: RecentTarget) => {
+    const target = rows.find((r) => !r.client || !r.serviceId) ?? rows[rows.length - 1]!;
+    setRow(target.key, { client: { id: t.clientId, kind: t.kind as 'internal' | 'client', number: t.clientNumber, name: t.clientName }, serviceId: t.serviceId });
+  };
+
+  /* ----- Pause schnell: Voreinstellungen setzen die Dauer und legen den Beginn passend (12:00, sonst Mitte) ----- */
+  const quickPause = (min: number) => {
+    const s = toMin(start), en = toMin(end);
+    let at = 12 * 60;
+    if (at <= s + 5 || at + min >= en - 5) at = Math.round((s + en - min) / 2 / 5) * 5;
+    setBrks((l) => [{ at: fromMin(Math.max(s + 1, at)), min }, ...l.slice(1)]);
+  };
+
+  const { issues, notes, segs } = checkBreaks(start, end, brks);
+  const segTxt = segmentsText(segs);
+
+  const targetProblem = (() => {
+    for (const [i, r] of rows.entries()) {
+      const nr = rows.length > 1 ? ` (Tätigkeit ${i + 1})` : '';
+      if (!r.client) return `Bitte einen Mandanten wählen${nr}.`;
+      if (!r.serviceId) return `Bitte eine Leistung wählen${nr}.`;
+      if (minutesOf(r, i) < 1) return `Für Tätigkeit ${i + 1} ist keine Zeit übrig – bitte die Dauern anpassen.`;
+    }
+    return '';
+  })();
+
   const submit = (ev: React.FormEvent) => {
     ev.preventDefault();
     setLocalErr('');
     const s = new Date(`${date}T${start}`);
     const en = new Date(`${date}T${end}`);
     if (!(en > s)) return setLocalErr('Das Ende muss nach dem Beginn liegen.');
+    if (targetProblem) return setLocalErr(targetProblem);
     const used = brks.filter((b) => b.min > 0).sort((x, y) => toMin(x.at) - toMin(y.at));
     let prevEnd = s;
     for (const [i, b] of used.entries()) {
@@ -58,33 +118,33 @@ export function EntryDialog({ init, projects, offDay, onClose, onSave, onDelete,
       if (prevEnd >= en) return setLocalErr(`${nr} muss vor dem Ende enden.`);
     }
     const breaks = used.map((b) => ({ at: new Date(`${date}T${b.at}`).toISOString(), minutes: b.min }));
-    // Beim Bearbeiten wird das Projekt nur gesendet, wenn es geändert wurde (so bleibt „gelöscht“ erhalten, wenn man es nicht anfasst)
-    const projectPart = !e || project !== initialProject ? { projectId: project === DELETED ? undefined : project || null } : {};
-    onSave({ ...projectPart, description: desc, startedAt: s.toISOString(), endedAt: en.toISOString(), ...(breaks.length ? { breaks } : {}) }, more);
+    const times = { startedAt: s.toISOString(), endedAt: en.toISOString(), ...(breaks.length ? { breaks } : {}) };
+    const first = rows[0]!;
+    if (!multi) return onSave({ ...times, clientId: first.client!.id, serviceId: first.serviceId, description: first.desc }, more);
+    onSave({ ...times, activities: rows.map((r, i) => ({ clientId: r.client!.id, serviceId: r.serviceId, description: r.desc, ...(i < rows.length - 1 ? { minutes: r.minutes } : {}) })) }, more);
   };
 
-  /**
-   * Live-Prüfung (gleiche Regeln wie der Server): Fehler sperren das Speichern, Hinweise nicht.
-   * Alles wird oben im roten Bereich als Kacheln angezeigt und verschwindet, sobald es behoben ist.
-   */
-  const { issues, notes, segs } = checkBreaks(start, end, brks);
-  const segTxt = segmentsText(segs);
+  const blocked = issues.length > 0 || !!targetProblem;
+  const split = useMemo(() => rows.map((r, i) => ({ key: r.key, w: Math.max(0, i === rows.length - 1 ? rest : r.minutes), h: hue(r.client?.id ?? null), set: !!r.client })), [rows, rest]);
 
   return (
-    <dialog ref={ref} className="modal tt-modal" onClose={onClose} onClick={(ev) => ev.target === ref.current && onClose()}>
+    <dialog
+      ref={ref}
+      className="modal tt-modal tt-wide"
+      onClose={onClose}
+      onClick={(ev) => ev.target === ref.current && onClose()}
+      onKeyDown={(ev) => { if ((ev.metaKey || ev.ctrlKey) && ev.key === 'Enter') { ev.preventDefault(); ref.current?.querySelector<HTMLFormElement>('form')?.requestSubmit(); } }}
+    >
       <form onSubmit={submit}>
         <div className="md-head">
           <span className="md-tab"><Clock size={15} /> {e ? 'Eintrag bearbeiten' : 'Zeit erfassen'}</span>
           <button type="button" className="icon-btn" aria-label="Schließen" onClick={() => ref.current?.close()}><X size={20} /></button>
         </div>
 
-        <div className="md-blue">
-          <label>Datum<DateField required value={date} onChange={setDate} label="Datum" /></label>
-          <label>Dauer
-            <input type="text" inputMode="numeric" value={dur} onChange={(ev) => setDur(ev.target.value)} onBlur={(ev) => applyDuration(ev.target.value)} placeholder="H:MM" aria-label="Dauer" />
-          </label>
-          <label>Beginn<TimeField required value={start} onChange={setStart} label="Beginn" /></label>
-          <label>Ende<TimeField required value={end} onChange={setEnd} label="Ende" /></label>
+        <div className="md-blue md-4">
+          <label className="c2">Datum<DateField required value={date} onChange={setDate} label="Datum" /></label>
+          <label className="c1">Beginn<TimeField required value={start} onChange={setStart} label="Beginn" /></label>
+          <label className="c1">Ende<TimeField required value={end} onChange={setEnd} label="Ende" /></label>
           <div className="md-full pauses">
             <span className="pauses-label">{brks.length > 1 ? 'Pausen' : 'Pause'} (ab 6 Std. Pflicht)</span>
             {brks.map((b, i) => (
@@ -97,26 +157,77 @@ export function EntryDialog({ init, projects, offDay, onClose, onSave, onDelete,
                 {brks.length > 1 && <button type="button" className="pause-x" aria-label="Pause entfernen" onClick={() => setBrks((l) => l.filter((_, n) => n !== i))}><X size={16} /></button>}
               </div>
             ))}
-            {brks.length < 5 && <button type="button" className="pause-add" onClick={() => setBrks((l) => [...l, { at: '', min: 0 }])}><Plus size={14} /> Weitere Pause</button>}
+            <div className="pause-quick">
+              {[15, 30, 45, 60].map((m) => <button key={m} type="button" className={brks[0]?.min === m ? 'on' : ''} onClick={() => quickPause(m)}>{m} Min.</button>)}
+              {brks.length < 5 && <button type="button" className="pause-add" onClick={() => setBrks((l) => [...l, { at: '', min: 0 }])}><Plus size={14} /> Weitere Pause</button>}
+            </div>
+          </div>
+          <div className="md-net md-full" aria-live="polite">
+            <label className="net-edit">Arbeitszeit
+              <input type="text" inputMode="numeric" value={dur} onChange={(ev) => setDur(ev.target.value)} onBlur={(ev) => applyDuration(ev.target.value)} placeholder="H:MM" aria-label="Dauer" />
+            </label>
+            <span className="net-txt">{hm(netMin)} Std. netto{brk ? ` · ${brk} Min. Pause` : ''}</span>
           </div>
           {offDay?.(date) && <span className="md-full md-hint note">Laut Sollzeit ist an diesem Tag kein Arbeitstag. Zeit lässt sich trotzdem erfassen – bei Teilzeit zählt sie als Plusstunden.</span>}
           {issues.map((m) => <span key={m} className="md-full md-hint warn"><TriangleAlert size={15} /> {m}</span>)}
           {notes.map((m) => <span key={m} className="md-full md-hint note">{m}</span>)}
-          {issues.length === 0 && segs.length > 1 && <span className="md-full md-hint">Wird als {segs.length} Einträge erfasst: {segTxt}</span>}
+          {issues.length === 0 && segs.length > 1 && !multi && <span className="md-full md-hint">Wird als {segs.length} Einträge erfasst: {segTxt}</span>}
         </div>
 
         <div className="md-body">
-          <label className="md-label">Projekt (optional)
-            <select value={project} onChange={(ev) => setProject(ev.target.value)}>
-              <option value="">Kein Projekt</option>
-              {e?.deletedProjectName && <option value={DELETED}>{e.deletedProjectName} (gelöscht)</option>}
-              {selectable.map((p) => <option key={p.id} value={p.id}>{p.name}{p.active ? '' : ' (archiviert)'}</option>)}
-            </select>
-          </label>
-          <label className="md-label">Beschreibung
-            <textarea rows={3} maxLength={1000} value={desc} onChange={(ev) => setDesc(ev.target.value)} placeholder="Beschreibung eingeben …" autoFocus />
-            <span className="md-count">{desc.length}/1000</span>
-          </label>
+          <div className="act-head">
+            <h3>Was hast du in dieser Zeit gemacht?</h3>
+            {!e && recent.data && recent.data.length > 0 && (
+              <div className="recent" aria-label="Zuletzt verwendet">
+                <span className="recent-lab"><Zap size={13} /> Zuletzt</span>
+                {recent.data.slice(0, 5).map((t) => (
+                  <button key={`${t.clientId}${t.serviceId}`} type="button" className="recent-chip" onClick={() => applyRecent(t)} title={`${clientText({ number: t.clientNumber, name: t.clientName })} · ${t.serviceName}`}>
+                    <span>{t.kind === 'internal' ? 'Intern' : t.clientName}</span><em>{t.serviceName}</em>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {multi && (
+            <div className="split" role="img" aria-label="Aufteilung der Arbeitszeit">
+              {split.map((s) => <span key={s.key} style={{ flexGrow: Math.max(s.w, 1), background: s.set ? `hsl(${s.h} 60% 50%)` : 'var(--border)' }} />)}
+            </div>
+          )}
+
+          {rows.map((r, i) => {
+            const last = i === rows.length - 1;
+            const m = minutesOf(r, i);
+            const h = hue(r.client?.id ?? null);
+            return (
+              <div key={r.key} className="act-row" style={r.client ? { ['--act' as string]: `hsl(${h} 60% 48%)` } : undefined}>
+                <div className="act-top">
+                  <div className="act-client">
+                    <ClientPicker value={r.client} autoFocus={i === 0 && !e} onChange={(c) => { setRow(r.key, { client: c, serviceId: c.id === r.client?.id ? r.serviceId : '' }); setFocusSvc(r.key); }} />
+                  </div>
+                  {multi && (
+                    <div className={`act-dur ${m < 1 ? 'bad' : ''}`}>
+                      <button type="button" aria-label="15 Minuten weniger" disabled={last} onClick={() => step(r, -15)}><Minus size={14} /></button>
+                      {last
+                        ? <output aria-label={`Dauer Tätigkeit ${i + 1}`}>{hm(Math.max(0, m))}<small>Rest</small></output>
+                        : <input aria-label={`Dauer Tätigkeit ${i + 1}`} defaultValue={hm(r.minutes)} key={r.minutes} onBlur={(ev) => { const v = parseDur(ev.target.value); if (v && v >= 1) setRow(r.key, { minutes: Math.min(v, netMin - 1) }); else ev.target.value = hm(r.minutes); }} onKeyDown={(ev) => ev.key === 'Enter' && (ev.preventDefault(), (ev.target as HTMLInputElement).blur())} />}
+                      <button type="button" aria-label="15 Minuten mehr" disabled={last} onClick={() => step(r, 15)}><Plus size={14} /></button>
+                    </div>
+                  )}
+                  {multi && <button type="button" className="icon-btn act-x" aria-label={`Tätigkeit ${i + 1} entfernen`} onClick={() => removeRow(r.key)}><X size={16} /></button>}
+                </div>
+                {r.client && <ServiceChips clientId={r.client.id} value={r.serviceId} onChange={(id) => setRow(r.key, { serviceId: id })} focusFirst={focusSvc === r.key && !r.serviceId} onFocused={() => setFocusSvc(null)} includeId={e?.serviceId ?? undefined} />}
+                <input className="act-desc" maxLength={1000} value={r.desc} onChange={(ev) => setRow(r.key, { desc: ev.target.value })} placeholder="Kurz beschreiben, was gemacht wurde (optional)" aria-label={rows.length > 1 ? `Beschreibung Tätigkeit ${i + 1}` : 'Beschreibung'} />
+              </div>
+            );
+          })}
+
+          {!e && (
+            <button type="button" className="act-add" disabled={!canAdd} onClick={addRow} title={canAdd ? undefined : 'Erst Mandant der letzten Tätigkeit wählen (und es muss Zeit übrig sein)'}>
+              <Plus size={15} /> Weitere Tätigkeit in dieser Zeit
+            </button>
+          )}
+          {targetProblem && <p className="act-hint">{targetProblem}</p>}
 
           {e && (
             <div className="audit">
@@ -131,12 +242,10 @@ export function EntryDialog({ init, projects, offDay, onClose, onSave, onDelete,
             <span className="spacer" />
             {!e && <label className="check"><input type="checkbox" checked={more} onChange={(ev) => setMore(ev.target.checked)} /> Weitere erstellen</label>}
             <button type="button" className="btn" onClick={() => ref.current?.close()}>Abbrechen</button>
-            <button className="btn primary" disabled={pending || issues.length > 0} title={issues.length ? 'Bitte erst die roten Hinweise beheben' : undefined}>Speichern</button>
+            <button className="btn primary" disabled={pending || blocked} title={issues.length ? 'Bitte erst die roten Hinweise beheben' : targetProblem || 'Speichern (Strg/⌘ + Enter)'}>Speichern</button>
           </div>
         </div>
       </form>
     </dialog>
   );
 }
-
-/* ---------- Seite ---------- */

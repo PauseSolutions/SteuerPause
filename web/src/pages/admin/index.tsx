@@ -4,7 +4,7 @@ import { SubNav } from '../../ui';
 import { Holidays } from './Holidays';
 import { NotificationsTab } from './Notifications';
 import { M365Tab } from './M365';
-import { Projects } from './Projects';
+import { Clients } from './Clients';
 import { ApiKeysTab } from './ApiKeys';
 import { InvoiceSettingsTab } from './InvoiceSettings';
 import { RightsTab } from './Rights';
@@ -22,7 +22,7 @@ const tabs = [
   { to: '/einstellungen/office365', label: 'Office 365', icon: Cloud },
   { to: '/einstellungen/benachrichtigungen', label: 'Benachrichtigungen', icon: Bell },
   { to: '/einstellungen/feiertage', label: 'Feiertage', icon: CalendarDays },
-  { to: '/einstellungen/projekte', label: 'Projekte', icon: FolderKanban },
+  { to: '/einstellungen/mandanten', label: 'Mandanten', icon: FolderKanban },
 ];
 
 /** Der einzige Einstieg in die Administration: Einstellungen mit Unterseiten */
@@ -40,7 +40,8 @@ export function AdminPage() {
         <Route path="office365" element={<M365Tab />} />
         <Route path="benachrichtigungen" element={<NotificationsTab />} />
         <Route path="feiertage" element={<Holidays />} />
-        <Route path="projekte" element={<Projects />} />
+        <Route path="mandanten" element={<Clients />} />
+        <Route path="projekte" element={<Navigate to="/einstellungen/mandanten" replace />} />
         <Route path="*" element={<Navigate to="/einstellungen/allgemein" replace />} />
       </Routes>
     </>

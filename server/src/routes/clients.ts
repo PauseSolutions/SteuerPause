@@ -1,0 +1,181 @@
+import { and, asc, desc, eq, ilike, inArray, ne, or, sql } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import type { Db } from '../db/index.js';
+import { clients, clientServices, timeEntries } from '../db/schema.js';
+import { requireRole } from '../lib/auth.js';
+import { HttpError, uuid } from '../lib/http.js';
+
+/** Standard-Leistungen, die jeder neue Mandant bekommt (später aus dem DATEV-Sync) */
+export const DEFAULT_SERVICES = ['Buchhaltung', 'Jahresabschluss', 'Lohn & Gehalt', 'Steuererklärungen', 'Beratung'];
+
+const BRANCHES = ['Bäckerei', 'Elektro', 'Autohaus', 'Praxis', 'Tischlerei', 'Gasthaus', 'Metallbau', 'Friseursalon', 'Blumenhaus', 'Architekturbüro', 'IT-Service', 'Immobilien', 'Spedition', 'Gartenbau', 'Fahrschule'];
+const SURNAMES = ['Müller', 'Schmidt', 'Schneider', 'Fischer', 'Weber', 'Meyer', 'Wagner', 'Becker', 'Schulz', 'Hoffmann', 'Schäfer', 'Koch', 'Bauer', 'Richter', 'Klein', 'Wolf', 'Schröder', 'Neumann', 'Schwarz', 'Zimmermann', 'Braun', 'Krüger', 'Hofmann', 'Hartmann', 'Lange', 'Schmitt', 'Werner', 'Krause', 'Meier', 'Lehmann', 'Schmid', 'Schulze', 'Maier', 'Köhler', 'Herrmann', 'König', 'Walter', 'Mayer', 'Huber', 'Kaiser', 'Fuchs', 'Peters', 'Lang', 'Scholz', 'Möller', 'Weiß', 'Jung', 'Hahn', 'Schubert', 'Vogel', 'Friedrich', 'Keller', 'Günther', 'Frank', 'Berger', 'Winkler', 'Roth', 'Beck', 'Lorenz', 'Baumann'];
+const LEGAL = ['GmbH', 'KG', 'e.K.', 'GbR', 'UG', 'OHG', 'GmbH & Co. KG', 'AG'];
+
+/** Erfundener Mandantenname Nr. i (eindeutig für i < 900) */
+export const demoName = (i: number) => `${BRANCHES[Math.floor(i / SURNAMES.length) % BRANCHES.length]} ${SURNAMES[i % SURNAMES.length]} ${LEGAL[(i * 5 + Math.floor(i / 7)) % LEGAL.length]}`;
+
+const nameSchema = z.string().trim().min(1, 'Bitte einen Namen angeben').max(200);
+const numberSchema = z.string().trim().max(20).nullish().transform((v) => v || null);
+
+export function clientRoutes(db: Db) {
+  const dupeNumber = () => new HttpError(409, 'Diese Mandantennummer ist schon vergeben', 'name_taken');
+
+  return async (app: FastifyInstance) => {
+    app.addHook('preHandler', requireRole());
+    const chef = { preHandler: requireRole('chef') };
+
+    /**
+     * Suche mit Nachladen (für das Auswahlfeld): `q` sucht im Namen und in der Nummer, `limit`/`offset` blättern.
+     * Der Eintrag „Intern“ steht immer zuerst. Archivierte Mandanten nur mit `inactive=1`.
+     */
+    app.get('/clients', async (req) => {
+      const q = z.object({ q: z.string().trim().max(100).optional(), limit: z.coerce.number().int().min(1).max(100).default(30), offset: z.coerce.number().int().min(0).default(0), inactive: z.enum(['0', '1']).default('0') }).parse(req.query);
+      const term = q.q?.replace(/[%_\\]/g, (m) => `\\${m}`);
+      const where = and(
+        q.inactive === '1' ? undefined : eq(clients.active, true),
+        term ? or(ilike(clients.name, `%${term}%`), ilike(sql`coalesce(${clients.number}, '')`, `${term}%`)) : undefined,
+      );
+      const rank = term ? sql`(case when ${clients.number} = ${q.q} then 0 when ${clients.name} ilike ${`${term}%`} then 1 else 2 end)` : undefined;
+      const [items, counted] = await Promise.all([
+        db
+          .select({ id: clients.id, kind: clients.kind, number: clients.number, name: clients.name, active: clients.active, source: clients.source, serviceCount: sql<number>`(select count(*)::int from client_services s where s.client_id = clients.id and s.active)` })
+          .from(clients)
+          .where(where)
+          .orderBy(...[desc(sql`${clients.kind} = 'internal'`), ...(rank ? [rank] : []), asc(clients.name)])
+          .limit(q.limit + 1)
+          .offset(q.offset),
+        db.select({ n: sql<number>`count(*)::int` }).from(clients).where(where),
+      ]);
+      return { items: items.slice(0, q.limit), total: counted[0]?.n ?? 0, hasMore: items.length > q.limit };
+    });
+
+    /** „Zuletzt verwendet“: die letzten Kombinationen aus Mandant und Leistung der angemeldeten Person (für Ein-Klick-Erfassung) */
+    app.get('/clients/recent', async (req) => {
+      const rows = await db
+        .select({ clientId: timeEntries.clientId, serviceId: timeEntries.serviceId, clientName: clients.name, clientNumber: clients.number, kind: clients.kind, serviceName: clientServices.name, at: sql<Date>`max(${timeEntries.startedAt})` })
+        .from(timeEntries)
+        .innerJoin(clients, eq(clients.id, timeEntries.clientId))
+        .innerJoin(clientServices, eq(clientServices.id, timeEntries.serviceId))
+        .where(and(eq(timeEntries.userId, req.user!.id), eq(clients.active, true), eq(clientServices.active, true)))
+        .groupBy(timeEntries.clientId, timeEntries.serviceId, clients.name, clients.number, clients.kind, clientServices.name)
+        .orderBy(desc(sql`max(${timeEntries.startedAt})`))
+        .limit(8);
+      return rows.map(({ at: _at, ...r }) => r);
+    });
+
+    /** Leistungen (bzw. interne Kategorien) eines Mandanten; für Chefs mit archivierten und Anzahl der Buchungen */
+    app.get('/clients/:id/services', async (req) => {
+      const { id } = z.object({ id: uuid }).parse(req.params);
+      const all = req.user!.role === 'chef' && (req.query as { all?: string }).all === '1';
+      const [c] = await db.select().from(clients).where(eq(clients.id, id));
+      if (!c) throw new HttpError(404, 'Mandant nicht gefunden');
+      return db
+        .select({ id: clientServices.id, name: clientServices.name, sort: clientServices.sort, active: clientServices.active, entryCount: sql<number>`(select count(*)::int from time_entries te where te.service_id = client_services.id)` })
+        .from(clientServices)
+        .where(and(eq(clientServices.clientId, id), all ? undefined : eq(clientServices.active, true)))
+        .orderBy(asc(clientServices.sort), asc(clientServices.name));
+    });
+
+    app.post('/clients', chef, async (req, reply) => {
+      const body = z.object({ name: nameSchema, number: numberSchema }).parse(req.body);
+      if (body.number && (await db.select({ id: clients.id }).from(clients).where(eq(clients.number, body.number))).length) throw dupeNumber();
+      const created = await db.transaction(async (tx) => {
+        const [c] = await tx.insert(clients).values({ kind: 'client', name: body.name, number: body.number }).returning();
+        await tx.insert(clientServices).values(DEFAULT_SERVICES.map((name, i) => ({ clientId: c!.id, name, sort: i })));
+        return c!;
+      });
+      return reply.code(201).send(created);
+    });
+
+    app.patch('/clients/:id', chef, async (req) => {
+      const { id } = z.object({ id: uuid }).parse(req.params);
+      const body = z.object({ name: nameSchema, number: numberSchema, active: z.boolean() }).partial().parse(req.body);
+      const [cur] = await db.select().from(clients).where(eq(clients.id, id));
+      if (!cur) throw new HttpError(404, 'Mandant nicht gefunden');
+      if (cur.kind === 'internal' && body.active === false) throw new HttpError(409, '„Intern“ kann nicht archiviert werden', 'conflict');
+      if (body.number && (await db.select({ id: clients.id }).from(clients).where(and(eq(clients.number, body.number), ne(clients.id, id)))).length) throw dupeNumber();
+      if (!Object.keys(body).length) throw new HttpError(400, 'Keine Änderung angegeben');
+      const [c] = await db.update(clients).set(body).where(eq(clients.id, id)).returning();
+      return c;
+    });
+
+    /** Löschen nur ohne Buchungen – sonst archivieren (alte Zeiten behalten ihren Mandanten) */
+    app.delete('/clients/:id', chef, async (req) => {
+      const { id } = z.object({ id: uuid }).parse(req.params);
+      const [cur] = await db.select().from(clients).where(eq(clients.id, id));
+      if (!cur) throw new HttpError(404, 'Mandant nicht gefunden');
+      if (cur.kind === 'internal') throw new HttpError(409, '„Intern“ kann nicht gelöscht werden', 'conflict');
+      const [{ n }] = (await db.select({ n: sql<number>`count(*)::int` }).from(timeEntries).where(eq(timeEntries.clientId, id))) as [{ n: number }];
+      if (n > 0) throw new HttpError(409, `Zu diesem Mandanten gibt es ${n} gebuchte Zeiten – er kann nur archiviert werden.`, 'conflict');
+      await db.delete(clients).where(eq(clients.id, id));
+      return { ok: true };
+    });
+
+    app.post('/clients/:id/services', chef, async (req, reply) => {
+      const { id } = z.object({ id: uuid }).parse(req.params);
+      const body = z.object({ name: nameSchema }).parse(req.body);
+      const [c] = await db.select({ id: clients.id }).from(clients).where(eq(clients.id, id));
+      if (!c) throw new HttpError(404, 'Mandant nicht gefunden');
+      const dupe = (await db.select({ id: clientServices.id }).from(clientServices).where(and(eq(clientServices.clientId, id), ilike(clientServices.name, body.name.replace(/[%_\\]/g, (m) => `\\${m}`))))).length;
+      if (dupe) throw new HttpError(409, 'Diese Leistung gibt es schon', 'name_taken');
+      const [{ m }] = (await db.select({ m: sql<number>`coalesce(max(${clientServices.sort}), 0)::int` }).from(clientServices).where(eq(clientServices.clientId, id))) as [{ m: number }];
+      const [s] = await db.insert(clientServices).values({ clientId: id, name: body.name, sort: m + 1 }).returning();
+      return reply.code(201).send(s);
+    });
+
+    app.patch('/clients/:id/services/:sid', chef, async (req) => {
+      const p = z.object({ id: uuid, sid: uuid }).parse(req.params);
+      const body = z.object({ name: nameSchema, active: z.boolean(), sort: z.number().int().min(0).max(1000) }).partial().parse(req.body);
+      if (!Object.keys(body).length) throw new HttpError(400, 'Keine Änderung angegeben');
+      const [s] = await db.update(clientServices).set(body).where(and(eq(clientServices.id, p.sid), eq(clientServices.clientId, p.id))).returning();
+      if (!s) throw new HttpError(404, 'Leistung nicht gefunden');
+      return s;
+    });
+
+    app.delete('/clients/:id/services/:sid', chef, async (req) => {
+      const p = z.object({ id: uuid, sid: uuid }).parse(req.params);
+      const [{ n }] = (await db.select({ n: sql<number>`count(*)::int` }).from(timeEntries).where(eq(timeEntries.serviceId, p.sid))) as [{ n: number }];
+      if (n > 0) throw new HttpError(409, `Zu dieser Leistung gibt es ${n} gebuchte Zeiten – sie kann nur archiviert werden.`, 'conflict');
+      const gone = await db.delete(clientServices).where(and(eq(clientServices.id, p.sid), eq(clientServices.clientId, p.id))).returning({ id: clientServices.id });
+      if (!gone.length) throw new HttpError(404, 'Leistung nicht gefunden');
+      return { ok: true };
+    });
+
+    /** Testdaten: erfundene Mandanten mit je 5 Standard-Leistungen (zum Ausprobieren der Zeiterfassung) */
+    app.post('/clients/demo', chef, async (req) => {
+      const { count } = z.object({ count: z.number().int().min(1).max(2000).default(800) }).parse(req.body ?? {});
+      return db.transaction(async (tx) => {
+        const have = new Set((await tx.select({ number: clients.number }).from(clients)).map((c) => c.number));
+        const rows: { kind: string; number: string; name: string; source: string }[] = [];
+        for (let i = 0, nr = 10001; rows.length < count; i++, nr++) {
+          while (have.has(String(nr))) nr++;
+          rows.push({ kind: 'client', number: String(nr), name: demoName(i), source: 'demo' });
+        }
+        let created = 0;
+        for (let k = 0; k < rows.length; k += 200) {
+          const chunk = rows.slice(k, k + 200);
+          const ins = await tx.insert(clients).values(chunk).returning({ id: clients.id });
+          await tx.insert(clientServices).values(ins.flatMap((c) => DEFAULT_SERVICES.map((name, i) => ({ clientId: c.id, name, sort: i }))));
+          created += ins.length;
+        }
+        return { created };
+      });
+    });
+
+    /** Testmandanten entfernen: ohne Buchungen gelöscht, mit Buchungen archiviert */
+    app.delete('/clients/demo', chef, async () =>
+      db.transaction(async (tx) => {
+        const demo = (await tx.select({ id: clients.id }).from(clients).where(eq(clients.source, 'demo'))).map((c) => c.id);
+        if (!demo.length) return { deleted: 0, archived: 0 };
+        const used = new Set((await tx.select({ id: timeEntries.clientId }).from(timeEntries).where(inArray(timeEntries.clientId, demo))).map((r) => r.id));
+        const gone = demo.filter((id) => !used.has(id));
+        const keep = demo.filter((id) => used.has(id));
+        if (gone.length) await tx.delete(clients).where(inArray(clients.id, gone));
+        if (keep.length) await tx.update(clients).set({ active: false }).where(inArray(clients.id, keep));
+        return { deleted: gone.length, archived: keep.length };
+      }),
+    );
+  };
+}

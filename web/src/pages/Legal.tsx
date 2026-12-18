@@ -56,7 +56,7 @@ export function DatenschutzPage() {
       <h2>Welche Daten und wofür</h2>
       <p>
         Die Anwendung dient der Arbeitszeit-, Urlaubs- und Abwesenheitsverwaltung. Verarbeitet werden <strong>Stammdaten</strong> (Name, E-Mail, Rolle,
-        Bundesland, Eintrittsdatum, Sollzeit, Urlaubsanspruch), <strong>Arbeitszeiten</strong> (Beginn, Ende, Pausen, optional Projekt, mit Änderungsprotokoll)
+        Bundesland, Eintrittsdatum, Sollzeit, Urlaubsanspruch), <strong>Arbeitszeiten</strong> (Beginn, Ende, Pausen, je Eintrag Mandant und Leistung, mit Änderungsprotokoll)
         und <strong>Abwesenheiten</strong> (Urlaub, Krankmeldung ohne Diagnose, Sonstiges; bei längerer Krankheit der Vermerk, ob die ärztliche Bescheinigung vorliegt).
       </p>
       <p>

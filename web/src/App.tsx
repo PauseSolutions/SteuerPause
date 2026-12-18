@@ -32,7 +32,7 @@ const titles: Record<string, [string, string]> = {
   '/aufgaben': ['Aufgaben', 'Boards mit Spalten und Karten – privat oder für alle'],
   '/einstellungen': ['Einstellungen', ''],
   '/einstellungen/rechte': ['Einstellungen', 'Rollen (Chef / MA) und Zusatzrechte je Benutzer'],
-  '/einstellungen/projekte': ['Einstellungen', 'Projekte für die Zeiterfassung'],
+  '/einstellungen/mandanten': ['Einstellungen', 'Mandanten & Leistungen für die Zeiterfassung'],
   '/einstellungen/feiertage': ['Einstellungen', 'Gesetzliche Feiertage je Bundesland und betriebliche freie Tage'],
   '/einstellungen/benachrichtigungen': ['Einstellungen', 'E-Mail-Benachrichtigungen an/aus, Absender und Testversand'],
   '/rechnungen': ['Rechnungen', 'Rechnungen schreiben und Kunden verwalten'],

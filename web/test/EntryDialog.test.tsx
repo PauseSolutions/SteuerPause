@@ -1,11 +1,17 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+vi.mock('../src/pages/time/ClientPicker', () => ({
+  ClientPicker: ({ onChange }: { onChange: (c: unknown) => void }) => <button type="button" onClick={() => onChange({ id: 'c1', kind: 'internal', number: null, name: 'Intern' })}>Mandant wählen</button>,
+  ServiceChips: ({ onChange }: { onChange: (id: string) => void }) => <button type="button" onClick={() => onChange('s1')}>Leistung wählen</button>,
+  clientText: (c: { name: string }) => c.name,
+}));
+vi.mock('@tanstack/react-query', async (orig) => ({ ...(await orig<typeof import('@tanstack/react-query')>()), useQuery: () => ({ data: undefined }) }));
 import { EntryDialog } from '../src/pages/time/EntryDialog';
 
 const day = (h: number, m = 0) => new Date(2026, 10, 24, h, m); // 24.11.2026 (Dienstag)
 const setup = (offDay?: (d: string) => boolean) => {
   const onSave = vi.fn();
-  render(<EntryDialog init={{ start: day(8), end: day(16) }} projects={[]} offDay={offDay} onClose={() => {}} onSave={onSave} pending={false} error={null} />);
+  render(<EntryDialog init={{ start: day(8), end: day(16) }} offDay={offDay} onClose={() => {}} onSave={onSave} pending={false} error={null} />);
   const save = () => screen.getByRole('button', { name: 'Speichern' }) as HTMLButtonElement;
   const type = (label: string, value: string) => { const el = screen.getByLabelText(label) as HTMLInputElement; fireEvent.change(el, { target: { value } }); fireEvent.blur(el); };
   return { onSave, save, type };
@@ -20,6 +26,8 @@ describe('Dialog „Zeit erfassen“: Live-Prüfung der Pausen', () => {
 
   it('mit einer Pause verschwindet der Fehler dynamisch, Speichern ist möglich und sendet die Pausen', () => {
     const { save, type, onSave } = setup();
+    fireEvent.click(screen.getByText('Mandant wählen'));
+    fireEvent.click(screen.getByText('Leistung wählen'));
     type('Pausenbeginn 1', '12:00');
     fireEvent.change(screen.getByLabelText('Pausendauer 1 in Minuten'), { target: { value: '30' } });
     expect(screen.queryByText(/am Stück ohne Pause/)).toBeNull();
@@ -30,6 +38,7 @@ describe('Dialog „Zeit erfassen“: Live-Prüfung der Pausen', () => {
     const body = onSave.mock.calls[0]![0] as { breaks: { minutes: number }[] };
     expect(body.breaks).toHaveLength(1);
     expect(body.breaks[0]!.minutes).toBe(30);
+    expect((onSave.mock.calls[0]![0] as { clientId: string; serviceId: string }).serviceId).toBe('s1');
   });
 
   it('weitere Pause hinzufügen und wieder entfernen', () => {

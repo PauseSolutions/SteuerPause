@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { config } from '../config.js';
 import type { Db } from '../db/index.js';
-import { projects, timeEntries, users } from '../db/schema.js';
+import { clients, clientServices, timeEntries, users } from '../db/schema.js';
 import { isPrivileged, requireRole, type AuthUser } from '../lib/auth.js';
 import { localDate } from '../lib/dates.js';
 import { blockingMessage, dayIssues, spansOnDays } from '../lib/compliance.js';
@@ -18,9 +18,12 @@ const entryCols = {
   id: timeEntries.id,
   userId: timeEntries.userId,
   userName: users.name,
-  projectId: timeEntries.projectId,
-  projectName: projects.name,
-  deletedProjectName: timeEntries.deletedProjectName,
+  clientId: timeEntries.clientId,
+  clientName: clients.name,
+  clientNumber: clients.number,
+  clientKind: clients.kind,
+  serviceId: timeEntries.serviceId,
+  serviceName: clientServices.name,
   description: timeEntries.description,
   startedAt: timeEntries.startedAt,
   endedAt: timeEntries.endedAt,
@@ -74,7 +77,8 @@ export function timeRoutes(db: Db) {
     db
       .select(entryCols)
       .from(timeEntries)
-      .leftJoin(projects, eq(projects.id, timeEntries.projectId))
+      .leftJoin(clients, eq(clients.id, timeEntries.clientId))
+      .leftJoin(clientServices, eq(clientServices.id, timeEntries.serviceId))
       .innerJoin(users, eq(users.id, timeEntries.userId))
       .leftJoin(creator, eq(creator.id, timeEntries.createdBy))
       .leftJoin(editor, eq(editor.id, timeEntries.updatedBy));
@@ -130,13 +134,49 @@ export function timeRoutes(db: Db) {
   }
   const warningsFor = (spans: Parameters<typeof dayIssues>[0]) => dayIssues(spans).map((i) => i.message);
 
-  /** Projekt ist optional (null = „Kein Projekt“); wenn angegeben, muss es existieren und aktiv sein */
-  async function checkProject(projectId: string | null | undefined, current?: string | null) {
-    if (!projectId) return null;
-    const [p] = await db.select({ active: projects.active }).from(projects).where(eq(projects.id, projectId));
-    if (!p) throw new HttpError(404, 'Projekt nicht gefunden');
-    if (!p.active && projectId !== current) throw new HttpError(400, 'Das Projekt ist archiviert', 'project_archived');
-    return projectId;
+  /** Mandant (bzw. „Intern“) und Leistung (bzw. Kategorie) müssen existieren, die Leistung gehört zum Mandanten, beides ist aktiv (außer unverändert beim Bearbeiten) */
+  async function checkTarget(clientId: string, serviceId: string, current?: { clientId: string | null; serviceId: string | null }) {
+    const [row] = await db
+      .select({ clientActive: clients.active, serviceActive: clientServices.active, serviceClient: clientServices.clientId })
+      .from(clients)
+      .leftJoin(clientServices, eq(clientServices.id, serviceId))
+      .where(eq(clients.id, clientId));
+    if (!row) throw new HttpError(404, 'Mandant nicht gefunden');
+    if (row.serviceClient !== clientId) throw new HttpError(400, 'Diese Leistung gehört nicht zum gewählten Mandanten', 'validation');
+    const unchanged = current?.clientId === clientId && current?.serviceId === serviceId;
+    if (!unchanged && (!row.clientActive || !row.serviceActive)) throw new HttpError(400, 'Mandant oder Leistung ist archiviert', 'client_archived');
+  }
+
+  /** Eine Tätigkeit innerhalb der Arbeitszeit: Mandant + Leistung + Dauer + Beschreibung */
+  const activitySchema = z.object({ clientId: uuid, serviceId: uuid, minutes: z.number().int().min(1).max(24 * 60).optional(), description: z.string().max(1000).default('') });
+
+  /**
+   * Verteilt die Tätigkeiten nacheinander auf die Arbeitsabschnitte (Zeit ohne Pausen). Alle außer der letzten brauchen `minutes`,
+   * die letzte bekommt den Rest. Ein Abschnitt wird an den Tätigkeitsgrenzen geteilt – es entsteht je Teil ein Eintrag.
+   */
+  function allocate(parts: { startedAt: Date; endedAt: Date }[], acts: z.infer<typeof activitySchema>[]) {
+    if (acts.length === 1) return parts.map((p) => ({ ...p, act: acts[0]! }));
+    const net = parts.reduce((s, p) => s + (p.endedAt.getTime() - p.startedAt.getTime()), 0);
+    const wanted = acts.map((a, i) => (a.minutes ? a.minutes * 60_000 : i === acts.length - 1 ? undefined : 0));
+    if (wanted.slice(0, -1).some((m) => !m)) throw new HttpError(400, 'Bitte bei jeder Tätigkeit außer der letzten die Dauer angeben', 'validation');
+    const given = (wanted.slice(0, -1) as number[]).reduce((s, m) => s + m, 0);
+    const last = wanted[wanted.length - 1] ?? net - given;
+    wanted[wanted.length - 1] = last;
+    if (last <= 0 || (wanted as number[]).reduce((s, m) => s + m, 0) !== net)
+      throw new HttpError(422, `Die Tätigkeiten ergeben ${Math.round(((wanted as number[]).reduce((s, m) => s + m, 0)) / 60_000)} Min., die Arbeitszeit ist aber ${Math.round(net / 60_000)} Min. lang.`, 'allocation_mismatch');
+    const out: { startedAt: Date; endedAt: Date; act: z.infer<typeof activitySchema> }[] = [];
+    let ai = 0, left = wanted[0] as number;
+    for (const p of parts) {
+      let from = p.startedAt.getTime();
+      const end = p.endedAt.getTime();
+      while (from < end) {
+        const take = Math.min(left, end - from);
+        out.push({ startedAt: new Date(from), endedAt: new Date(from + take), act: acts[ai]! });
+        from += take; left -= take;
+        if (left === 0 && ai < acts.length - 1) { ai++; left = wanted[ai] as number; }
+      }
+    }
+    return out;
   }
 
   return async (app: FastifyInstance) => {
@@ -225,25 +265,33 @@ export function timeRoutes(db: Db) {
       });
     });
 
+    /**
+     * Arbeitszeit erfassen – und gleichzeitig, wofür: Entweder eine Tätigkeit (`clientId`, `serviceId`, `description`)
+     * oder mehrere (`activities`: Mandant, Leistung, Dauer in Minuten, Beschreibung), die nacheinander in der Arbeitszeit liegen.
+     * Mandant und Leistung sind Pflicht („Intern“ ist ein Mandant mit Kategorien wie Schulung).
+     */
     app.post('/time/entries', async (req, reply) => {
       const body = z
-        .object({ projectId: uuid.nullish(), description: z.string().max(1000).default(''), userId: uuid.optional() })
+        .object({ clientId: uuid.optional(), serviceId: uuid.optional(), description: z.string().max(1000).default(''), activities: z.array(activitySchema).min(1).max(12).optional(), userId: uuid.optional() })
         .and(timing)
         .and(pause)
         .parse(req.body);
       if (body.userId && body.userId !== req.user!.id && req.user!.role !== 'chef')
         throw new HttpError(403, 'Nur der Chef darf für andere Zeit erfassen');
       const uid = body.userId ?? req.user!.id;
-      const projectId = await checkProject(body.projectId);
+      const acts = body.activities ?? (body.clientId && body.serviceId ? [{ clientId: body.clientId, serviceId: body.serviceId, description: body.description }] : []);
+      if (!acts.length) throw new HttpError(400, 'Bitte Mandant und Leistung wählen', 'validation');
+      for (const a of acts) await checkTarget(a.clientId, a.serviceId);
       const parts = splitAroundBreak(body.startedAt, body.endedAt, body);
+      const slices = allocate(parts, acts);
       await assertUnlocked(db, req.user!, ...parts.map((p) => day(p.startedAt)));
       await assertNoOverlap(uid, parts);
       const spans = await checkBreaks(uid, parts);
       const created = await db.transaction(async (tx) =>
         tx
           .insert(timeEntries)
-          .values(parts.map((p) => ({
-            userId: uid, projectId, description: body.description, startedAt: p.startedAt, endedAt: p.endedAt,
+          .values(slices.map((p) => ({
+            userId: uid, clientId: p.act.clientId, serviceId: p.act.serviceId, description: p.act.description, startedAt: p.startedAt, endedAt: p.endedAt,
             createdBy: req.user!.id, updatedBy: req.user!.id,
           })))
           .returning(),
@@ -256,7 +304,8 @@ export function timeRoutes(db: Db) {
       const existing = await load(id, req.user!);
       const body = z
         .object({
-          projectId: uuid.nullable(),
+          clientId: uuid,
+          serviceId: uuid,
           description: z.string().max(1000),
           startedAt: z.coerce.date(),
           endedAt: z.coerce.date(),
@@ -273,13 +322,15 @@ export function timeRoutes(db: Db) {
       await assertNoOverlap(existing.userId, parts, id);
       const spans = await checkBreaks(existing.userId, parts, id);
 
-      const projectId = body.projectId === undefined ? existing.projectId : await checkProject(body.projectId, existing.projectId);
+      if (!!body.clientId !== !!body.serviceId) throw new HttpError(400, 'Mandant und Leistung immer zusammen angeben', 'validation');
+      if (body.clientId && body.serviceId) await checkTarget(body.clientId, body.serviceId, existing);
+      const clientId = body.clientId ?? existing.clientId, serviceId = body.serviceId ?? existing.serviceId;
       const description = body.description ?? existing.description;
       const now = new Date();
       return db.transaction(async (tx) => {
         const [first] = await tx
           .update(timeEntries)
-          .set({ projectId, ...(body.projectId !== undefined ? { deletedProjectName: null } : {}), description, startedAt: parts[0]!.startedAt, endedAt: parts[0]!.endedAt, updatedAt: now, updatedBy: req.user!.id })
+          .set({ clientId, serviceId, description, startedAt: parts[0]!.startedAt, endedAt: parts[0]!.endedAt, updatedAt: now, updatedBy: req.user!.id })
           .where(eq(timeEntries.id, id))
           .returning();
         // Pausen beim Bearbeiten: der Eintrag wird geteilt, die weiteren Teile werden neu angelegt
@@ -287,7 +338,7 @@ export function timeRoutes(db: Db) {
           ? await tx
               .insert(timeEntries)
               .values(parts.slice(1).map((pt) => ({
-                userId: existing.userId, projectId, description, startedAt: pt.startedAt, endedAt: pt.endedAt,
+                userId: existing.userId, clientId, serviceId, description, startedAt: pt.startedAt, endedAt: pt.endedAt,
                 createdBy: req.user!.id, updatedBy: req.user!.id,
               })))
               .returning()

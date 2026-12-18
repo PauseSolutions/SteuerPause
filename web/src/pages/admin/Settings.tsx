@@ -46,7 +46,7 @@ function SettingsForm({ st }: { st: Settings }) {
     >
       <Card title="Eigene Firma">
         <div className="settings-block">
-          <p className="muted">Die eigene Firma ist bei allen Zeiten automatisch der „Kunde“. Weitere Kunden gibt es nicht; wer möchte, bucht eine Zeit zusätzlich auf ein Projekt.</p>
+          <p className="muted">Bei jeder Zeit wählt man Mandant (oder „Intern“) und Leistung – das pflegst du unter Mandanten.</p>
           <Field label="Firmenname"><input value={d.companyName} required maxLength={120} onChange={(e) => upd({ companyName: e.target.value })} style={{ maxWidth: 420 }} /></Field>
           <Field label="Bundesland der Firma">
             <StateSelect value={d.companyState} onChange={(v) => upd({ companyState: v })} />

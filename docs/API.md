@@ -77,7 +77,7 @@ r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
 | Teamkalender | ja – Krankheit anderer nur als „abwesend“ (`type: "other"`) | ja – sieht „Krank“ |
 | Stammdaten anderer, Teamübersicht, Kontrolle | nein | ja |
 | Berichte | nur eigene | alle |
-| Projekte lesen | ja | ja; anlegen/ändern/löschen nur Chef |
+| Mandanten & Leistungen lesen | ja | ja; anlegen/ändern/löschen nur Chef |
 | Einstellungen lesen | ja | ja; ändern nur Chef |
 | Mitarbeiter, Sollzeit, Urlaubsanspruch ändern | nein | ja |
 | Office-365-Anbindung | nein | ja |
@@ -119,7 +119,7 @@ Validierungsfehler (`400`) haben das Format `"feld: Meldung"`, z. B. `"startDate
 
 - **Zeiten umrechnen:** Eine Woche in der Ortszeit (Mo 00:00 bis Mo 00:00) in UTC umrechnen und als `from`/`to` an `GET /time/entries` senden. Der Server ordnet Einträge dem Tag ihres Beginns in `Europe/Berlin` zu.
 - **Pausen im Dialog:** Der Nutzer erfasst *einen* Zeitraum und beliebig viele Pausen (`breaks`). Der Server teilt in mehrere Einträge. Dieselbe Live-Prüfung wie die Web-App (siehe `APP.md`, Abschnitt „Zeit erfassen“) verhindert den `422`.
-- **Cache:** Stammdaten (`/states`, `/projects`, `/settings`) können gecacht werden; Zeiten, Abwesenheiten und Konten nach jeder Änderung neu laden (die Web-App lädt nach jedem Speichern die betroffenen Listen neu).
+- **Cache:** Stammdaten (`/states`, `/settings`) können gecacht werden; Zeiten, Abwesenheiten und Konten nach jeder Änderung neu laden (die Web-App lädt nach jedem Speichern die betroffenen Listen neu).
 - **Offline:** Der Server kennt keine Offline-Synchronisation. Schreibvorgänge nur online; Lesedaten dürfen kurz gecacht werden.
 - **Menüs nach Rolle:** `user.role` aus der Anmeldung bestimmt, ob die Chef-Bereiche (Anträge, Team, Kontrolle, Berichte, Administration) angezeigt werden.
 - **Rückfragen:** Löschen/Stornieren immer mit Bestätigung (die Web-App fragt so).
@@ -190,13 +190,14 @@ Validierungsfehler (`400`) haben das Format `"feld: Meldung"`, z. B. `"startDate
 - `GET /users/{id}/entitlements` – Urlaubsansprüche je Jahr. Fehlende Jahre (bis zum laufenden Jahr) kommen automatisch fortgeschrieben mit `auto: true`: gleicher Anspruch wie im letzten gepflegten Jahr, `carryover` = Resturlaub des Vorjahres. Ein mit `PUT` oder `PATCH` gespeichertes Jahr überschreibt die Automatik. Dieselbe Regel gilt in `GET /absences/balance`
 - `PUT /users/{id}/entitlements/{year}` – Urlaubsanspruch setzen (Chef)
 
-**Projekte, Feiertage & Einstellungen**
+**Mandanten, Feiertage & Einstellungen**
 
-- `GET /projects` – Projekte
-- `POST /projects` – Projekt anlegen (Chef)
-- `PATCH /projects/{id}` – Projekt ändern/archivieren (Chef)
-- `PUT /projects` – Mehrere Projekte in einem Schritt ändern (Chef)
-- `DELETE /projects/{id}` – Projekt löschen (Chef)
+- `GET /clients?q=&limit=&offset=` – Mandanten durchsuchen (Intern zuerst, Nachladen per `offset`, `hasMore`)
+- `GET /clients/recent` – zuletzt vom Benutzer gebuchte Mandant/Leistung-Paare
+- `GET /clients/{id}/services` – Leistungen (bei „Intern“: Kategorien) eines Mandanten
+- `POST /clients`, `PATCH /clients/{id}`, `DELETE /clients/{id}` – Mandanten pflegen (Chef; neue Mandanten bekommen 5 Standard-Leistungen)
+- `POST /clients/{id}/services`, `PATCH|DELETE /clients/{id}/services/{sid}` – Leistungen pflegen (Chef)
+- `POST /clients/demo` (`count`, Standard 800) / `DELETE /clients/demo` – Testmandanten erzeugen/entfernen (Chef)
 - `GET /states` – Bundesländer
 - `GET /holidays` – Feiertage
 - `POST /holidays/company` – Betrieblichen freien Tag anlegen (Chef): `{ date, name, half? }`; `half: true` = nur ein **halber Tag** frei (z. B. 24.12./31.12.): Soll 50 %, Urlaub an diesem Tag zählt 0,5 Tage; `GET /holidays` liefert `half`, `GET /absences/preview` zusätzlich `halfDays`
@@ -577,7 +578,7 @@ Liefert die Zeiteinträge **mit Beginn im Zeitraum** `[from, to)`, neueste zuers
 
 
 
-**Antwort:** Array von Einträgen: `id`, `userId`, `userName`, `projectId` (oder `null`), `projectName`, `deletedProjectName` (Name eines inzwischen gelöschten Projekts), `description`, `startedAt`, `endedAt`, `createdAt`, `createdByName`, `updatedAt`, `updatedByName`, `locked`.
+**Antwort:** Array von Einträgen: `id`, `userId`, `userName`, `clientId`, `clientName`, `clientNumber`, `clientKind`, `serviceId`, `serviceName` (bei importierten Altdaten `null`), `description`, `startedAt`, `endedAt`, `createdAt`, `createdByName`, `updatedAt`, `updatedByName`, `locked`.
 
 
 **Fehler:** `403` userId einer anderen Person ohne Chef-Recht
@@ -593,7 +594,8 @@ Antwort `200`:
     "id": "2c1f2a41-9b9d-4897-9aac-080ba2a1a630",
     "userId": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4",
     "userName": "Eva Kollegin",
-    "projectId": "5de1acc3-d99d-4f32-a186-e77316921de3",
+    "clientId": "5de1acc3-d99d-4f32-a186-e77316921de3",
+    "serviceId": "0a3c1b52-77f1-4a0e-9d3a-6a5b4e1f0c11",
     "projectName": "Jahresabschluss",
     "deletedProjectName": null,
     "description": "Bilanz Mandant Meier",
@@ -609,7 +611,8 @@ Antwort `200`:
     "id": "308032f3-a999-4aeb-a8f4-80a6d1e4b42c",
     "userId": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4",
     "userName": "Eva Kollegin",
-    "projectId": "5de1acc3-d99d-4f32-a186-e77316921de3",
+    "clientId": "5de1acc3-d99d-4f32-a186-e77316921de3",
+    "serviceId": "0a3c1b52-77f1-4a0e-9d3a-6a5b4e1f0c11",
     "projectName": "Jahresabschluss",
     "deletedProjectName": null,
     "description": "Bilanz Mandant Meier",
@@ -640,7 +643,9 @@ Legt einen Zeiteintrag an. **Pausen:** Mit `breaks` (oder dem alten Einzelpaar `
 |---|---|---|---|
 | `startedAt` | ISO-8601 | ja | Beginn |
 | `endedAt` | ISO-8601 | ja | Ende (nach Beginn, max. 24 h) |
-| `projectId` | UUID | null | nein | optionales Projekt (aktiv) |
+| `clientId` | UUID | ja* | Mandant (aktiv); `serviceId` muss zu ihm gehören |
+| `serviceId` | UUID | ja* | Leistung des Mandanten |
+| `activities` | Array | nein | statt `clientId`/`serviceId`/`description`: mehrere Tätigkeiten `{ clientId, serviceId, description, minutes }` (max. 12). Sie werden nacheinander auf die Netto-Arbeitszeit (ohne Pausen) verteilt; alle außer der letzten brauchen `minutes`, die letzte bekommt den Rest (sonst 422 `allocation_mismatch`). Jede Tätigkeit wird ein eigener Eintrag. |
 | `description` | string, max. 1000 | nein | Beschreibung |
 | `breaks` | [{ at: ISO-8601, minutes: 1–600 }], max. 6 | nein | Pausen innerhalb von Beginn/Ende, aufsteigend ohne Überschneidung |
 | `userId` | UUID | nein | nur Chef: für diese Person erfassen |
@@ -658,7 +663,8 @@ Legt einen Zeiteintrag an. **Pausen:** Mit `breaks` (oder dem alten Einzelpaar `
 Request:
 ```json
 {
-  "projectId": "5de1acc3-d99d-4f32-a186-e77316921de3",
+  "clientId": "5de1acc3-d99d-4f32-a186-e77316921de3",
+    "serviceId": "0a3c1b52-77f1-4a0e-9d3a-6a5b4e1f0c11",
   "description": "Bilanz Mandant Meier",
   "startedAt": "2026-11-23T08:00:00.000Z",
   "endedAt": "2026-11-23T16:30:00.000Z",
@@ -677,7 +683,8 @@ Antwort `201`:
 {
   "id": "308032f3-a999-4aeb-a8f4-80a6d1e4b42c",
   "userId": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4",
-  "projectId": "5de1acc3-d99d-4f32-a186-e77316921de3",
+  "clientId": "5de1acc3-d99d-4f32-a186-e77316921de3",
+    "serviceId": "0a3c1b52-77f1-4a0e-9d3a-6a5b4e1f0c11",
   "deletedProjectName": null,
   "description": "Bilanz Mandant Meier",
   "startedAt": "2026-11-23T08:00:00.000Z",
@@ -690,7 +697,8 @@ Antwort `201`:
     {
       "id": "308032f3-a999-4aeb-a8f4-80a6d1e4b42c",
       "userId": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4",
-      "projectId": "5de1acc3-d99d-4f32-a186-e77316921de3",
+      "clientId": "5de1acc3-d99d-4f32-a186-e77316921de3",
+    "serviceId": "0a3c1b52-77f1-4a0e-9d3a-6a5b4e1f0c11",
       "deletedProjectName": null,
       "description": "Bilanz Mandant Meier",
       "startedAt": "2026-11-23T08:00:00.000Z",
@@ -703,7 +711,8 @@ Antwort `201`:
     {
       "id": "2c1f2a41-9b9d-4897-9aac-080ba2a1a630",
       "userId": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4",
-      "projectId": "5de1acc3-d99d-4f32-a186-e77316921de3",
+      "clientId": "5de1acc3-d99d-4f32-a186-e77316921de3",
+    "serviceId": "0a3c1b52-77f1-4a0e-9d3a-6a5b4e1f0c11",
       "deletedProjectName": null,
       "description": "Bilanz Mandant Meier",
       "startedAt": "2026-11-23T12:30:00.000Z",
@@ -739,7 +748,7 @@ Fehlerbeispiel `423` (Fehler: Zeitraum gesperrt (Rückwirkungsgrenze)):
 
 **Zugriff:** angemeldet (nur eigene; Chef alle)
 
-Ändert Beginn, Ende, Projekt oder Beschreibung. Fehlende Felder bleiben unverändert. Mit `breaks` wird der Eintrag geteilt (der erste Teil behält die `id`, weitere werden neu angelegt). Gleiche Prüfungen wie beim Anlegen (Überschneidung, Sperre, Pausenpflicht). Der Kalender nutzt das auch für Drag-&-Drop (nur Beginn/Ende, **innerhalb desselben Tages**).
+Ändert Beginn, Ende, Mandant/Leistung oder Beschreibung. Fehlende Felder bleiben unverändert. Mit `breaks` wird der Eintrag geteilt (der erste Teil behält die `id`, weitere werden neu angelegt). Gleiche Prüfungen wie beim Anlegen (Überschneidung, Sperre, Pausenpflicht). Der Kalender nutzt das auch für Drag-&-Drop (nur Beginn/Ende, **innerhalb desselben Tages**).
 
 
 **Pfad-Parameter**
@@ -756,7 +765,7 @@ Fehlerbeispiel `423` (Fehler: Zeitraum gesperrt (Rückwirkungsgrenze)):
 |---|---|---|---|
 | `startedAt` | ISO-8601 | nein |  |
 | `endedAt` | ISO-8601 | nein |  |
-| `projectId` | UUID | null | nein | `null` = kein Projekt |
+| `clientId` + `serviceId` | UUID | nein | nur zusammen änderbar |
 | `description` | string | nein |  |
 | `breaks` | wie beim Anlegen | nein |  |
 
@@ -783,7 +792,8 @@ Antwort `200`:
 {
   "id": "308032f3-a999-4aeb-a8f4-80a6d1e4b42c",
   "userId": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4",
-  "projectId": "5de1acc3-d99d-4f32-a186-e77316921de3",
+  "clientId": "5de1acc3-d99d-4f32-a186-e77316921de3",
+    "serviceId": "0a3c1b52-77f1-4a0e-9d3a-6a5b4e1f0c11",
   "deletedProjectName": null,
   "description": "Bilanz Mandant Meier – geändert",
   "startedAt": "2026-11-23T08:00:00.000Z",
@@ -796,7 +806,8 @@ Antwort `200`:
     {
       "id": "308032f3-a999-4aeb-a8f4-80a6d1e4b42c",
       "userId": "3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4",
-      "projectId": "5de1acc3-d99d-4f32-a186-e77316921de3",
+      "clientId": "5de1acc3-d99d-4f32-a186-e77316921de3",
+    "serviceId": "0a3c1b52-77f1-4a0e-9d3a-6a5b4e1f0c11",
       "deletedProjectName": null,
       "description": "Bilanz Mandant Meier – geändert",
       "startedAt": "2026-11-23T08:00:00.000Z",
@@ -1324,7 +1335,7 @@ Stunden, Überstundenkonto und die Prüfung nach dem Arbeitszeitgesetz.
 
 **Zugriff:** angemeldet (Mitarbeiter: nur eigene)
 
-Summiert Stunden eines Zeitraums, gruppiert nach Projekt, Person oder Tag. Gelöschte/archivierte Projekte erscheinen als „Name (gelöscht)“ / „Name (archiviert)“.
+Summiert Stunden eines Zeitraums, gruppiert nach `client` (Standard), `service`, `user` oder `day`. Archivierte Mandanten erscheinen mit „(archiviert)“, Einträge ohne Zuordnung als „Ohne Zuordnung“ / „Name (archiviert)“.
 
 
 
@@ -1336,7 +1347,8 @@ Summiert Stunden eines Zeitraums, gruppiert nach Projekt, Person oder Tag. Gelö
 | `to` | YYYY-MM-DD | ja | inklusive |
 | `groupBy` | `project`|`user`|`day` | nein | Standard `project` |
 | `userId` | UUID | nein | nur Chef |
-| `projectId` | UUID | `none` | `deleted` | nein | Filter |
+| `clientId` | UUID | `none` | nein | Filter |
+| `serviceId` | UUID | nein | Filter |
 
 
 
@@ -1372,7 +1384,7 @@ Antwort `200`:
 
 **Zugriff:** angemeldet (Mitarbeiter: nur eigene)
 
-Alle Zeiteinträge des Zeitraums als CSV (Semikolon, UTF-8 mit BOM, deutsches Zahlenformat; Excel-tauglich). Header `Content-Disposition: attachment`. Spalten: Datum, Mitarbeiter, Projekt, Beschreibung, Beginn, Ende, Stunden. In der App z. B. über das Share-Sheet teilen.
+Alle Zeiteinträge des Zeitraums als CSV (Semikolon, UTF-8 mit BOM, deutsches Zahlenformat; Excel-tauglich). Header `Content-Disposition: attachment`. Spalten: Datum, Mitarbeiter, Mandant, Leistung, Beschreibung, Beginn, Ende, Stunden. In der App z. B. über das Share-Sheet teilen.
 
 
 
@@ -1383,7 +1395,8 @@ Alle Zeiteinträge des Zeitraums als CSV (Semikolon, UTF-8 mit BOM, deutsches Za
 | `from` | YYYY-MM-DD | ja |  |
 | `to` | YYYY-MM-DD | ja |  |
 | `userId` | UUID | nein | nur Chef |
-| `projectId` | UUID | `none` | `deleted` | nein |  |
+| `clientId` | UUID | `none` | nein |  |
+| `serviceId` | UUID | nein |  |
 
 
 
@@ -1395,7 +1408,7 @@ Alle Zeiteinträge des Zeitraums als CSV (Semikolon, UTF-8 mit BOM, deutsches Za
 
 Antwort `200`:
 ```json
-Datum;Mitarbeiter;Projekt;Beschreibung;Beginn;Ende;Stunden
+Datum;Mitarbeiter;Mandant;Leistung;Beschreibung;Beginn;Ende;Stunden
 2026-11-17;"Eva Kollegin";"Jahresabschluss";"Bilanz Mandant Meier";09:00;13:00;4,00
 2026-11-17;"Eva Kollegin";"Jahresabschluss";"Bilanz Mandant Meier";13:30;17:30;4,00
 2026-11-18;"Eva Kollegin";"Lohnbuchhaltung";"Lohnabrechnung";09:00;13:00;4,00
@@ -2018,222 +2031,22 @@ Antwort `200`:
 
 ---
 
-## Projekte, Feiertage & Einstellungen
+## Mandanten, Feiertage & Einstellungen
 
 Stammdaten und firmenweite Einstellungen.
 
 
-### `GET /projects` – Projekte
+### Mandanten & Leistungen
 
-**Zugriff:** angemeldet
+Jede Zeit gehört zu **einem Mandanten und einer Leistung** (Pflicht beim Erfassen). „Intern“ ist ein besonderer Mandant (`kind: "internal"`, ohne Nummer), dessen Leistungen die internen Kategorien sind (Schulung, Verwaltung, Akquise, Team & Organisation, Ohne Kategorie). Jeder Mandant (`kind: "client"`, `number` = DATEV-Mandantennummer, eindeutig) hat Leistungen (Standard: Buchhaltung, Jahresabschluss, Lohn & Gehalt, Steuererklärungen, Beratung); später kommen beide aus dem DATEV-Sync (`source: "datev"`).
 
-Alle Projekte (aktiv und archiviert). Projekte sind **optional** – Zeiten können ohne Projekt erfasst werden. Für die Auswahl beim Erfassen nur `active: true` anbieten. `entryCount` = Zahl gebuchter Zeiten.
+**`GET /clients`** (angemeldet) – Query `q` (Nummer oder Name, Teiltreffer), `limit` (Standard 30, max. 100), `offset`, `inactive=1` (auch archivierte). Antwort: `{ items: [{ id, kind, number, name, active, source, serviceCount }], total, hasMore }`. Sortierung: Intern, dann Treffergüte, dann Name. Gedacht für ein Suchfeld mit Nachladen (800+ Mandanten).
 
+**`GET /clients/recent`** – bis zu 8 zuletzt gebuchte Kombinationen `{ clientId, serviceId, clientName, clientNumber, kind, serviceName }`.
 
+**`GET /clients/{id}/services`** – `[{ id, name, sort, active, entryCount }]`; Chef kann mit `?all=1` archivierte einschließen.
 
-
-
-**Antwort:** Array `{ id, name, active, entryCount }`
-
-
-**Beispiel** – `GET /api/projects`
-
-
-Antwort `200`:
-```json
-[
-  {
-    "id": "5de1acc3-d99d-4f32-a186-e77316921de3",
-    "name": "Jahresabschluss",
-    "active": true,
-    "entryCount": 6
-  },
-  {
-    "id": "72d3f808-effa-45ec-ba90-e8b087de628b",
-    "name": "Lohnbuchhaltung",
-    "active": true,
-    "entryCount": 4
-  }
-]
-```
-
-
-### `POST /projects` – Projekt anlegen (Chef)
-
-**Zugriff:** Chef
-
-Name eindeutig (Groß-/Kleinschreibung egal).
-
-
-
-
-**Request-Body (JSON)**
-
-| Name | Typ | Pflicht | Beschreibung |
-|---|---|---|---|
-| `name` | string, 1–120 | ja |  |
-
-
-**Antwort:** `201`: das Projekt.
-
-
-**Fehler:** `409` Name vergeben
-
-
-**Beispiel** – `POST /api/projects`
-
-
-Request:
-```json
-{
-  "name": "Jahresabschluss"
-}
-```
-
-
-Antwort `201`:
-```json
-{
-  "id": "5de1acc3-d99d-4f32-a186-e77316921de3",
-  "name": "Jahresabschluss",
-  "active": true,
-  "createdAt": "2026-11-24T18:43:35.942Z"
-}
-```
-
-
-### `PATCH /projects/{id}` – Projekt ändern/archivieren (Chef)
-
-**Zugriff:** Chef
-
-Umbenennen oder archivieren (`active: false`).
-
-
-**Pfad-Parameter**
-
-| Name | Typ | Pflicht | Beschreibung |
-|---|---|---|---|
-| `id` | UUID | ja |  |
-
-
-
-**Request-Body (JSON)**
-
-| Name | Typ | Pflicht | Beschreibung |
-|---|---|---|---|
-| `name` | string | nein |  |
-| `active` | boolean | nein |  |
-
-
-**Antwort:** Das Projekt.
-
-
-**Fehler:** `404` nicht gefunden; `409` Name vergeben
-
-
-**Beispiel** – `PATCH /api/projects/72d3f808-effa-45ec-ba90-e8b087de628b` (Projekt archivieren)
-
-
-Request:
-```json
-{
-  "active": false
-}
-```
-
-
-Antwort `200`:
-```json
-{
-  "id": "72d3f808-effa-45ec-ba90-e8b087de628b",
-  "name": "Lohnbuchhaltung",
-  "active": false,
-  "createdAt": "2026-11-24T18:43:35.948Z"
-}
-```
-
-
-### `PUT /projects` – Mehrere Projekte in einem Schritt ändern (Chef)
-
-**Zugriff:** Chef
-
-Ganz oder gar nicht (eine Transaktion) – für „ein Speichern“.
-
-
-
-
-**Request-Body (JSON)**
-
-| Name | Typ | Pflicht | Beschreibung |
-|---|---|---|---|
-| `changes` | [{ id, name?, active? }] | ja | min. 1 Eintrag |
-
-
-**Antwort:** `{ ok, changed }`
-
-
-**Fehler:** `409` doppelter Name
-
-
-**Beispiel** – `PUT /api/projects` (Mehrere Projekte ändern)
-
-
-Request:
-```json
-{
-  "changes": [
-    {
-      "id": "72d3f808-effa-45ec-ba90-e8b087de628b",
-      "name": "Lohn & Gehalt",
-      "active": true
-    }
-  ]
-}
-```
-
-
-Antwort `200`:
-```json
-{
-  "ok": true,
-  "changed": 1
-}
-```
-
-
-### `DELETE /projects/{id}` – Projekt löschen (Chef)
-
-**Zugriff:** Chef
-
-Löscht das Projekt endgültig. Bereits gebuchte Zeiten bleiben erhalten, verlieren die Zuordnung, behalten den Namen in `deletedProjectName` und erscheinen in Berichten als „Name (gelöscht)“.
-
-
-**Pfad-Parameter**
-
-| Name | Typ | Pflicht | Beschreibung |
-|---|---|---|---|
-| `id` | UUID | ja |  |
-
-
-
-
-**Antwort:** `{ ok, entries }` (Zahl betroffener Zeiten)
-
-
-**Fehler:** `404` nicht gefunden
-
-
-**Beispiel** – `DELETE /api/projects/ce3afec4-7780-4f7e-826d-fef824fea39d`
-
-
-Antwort `200`:
-```json
-{
-  "ok": true,
-  "entries": 0
-}
-```
-
+**Chef:** `POST /clients { name, number? }` (409 `name_taken` bei doppelter Nummer), `PATCH /clients/{id} { name?, number?, active? }`, `DELETE /clients/{id}` (409, wenn gebucht oder „Intern“ – dann archivieren), `POST /clients/{id}/services { name }`, `PATCH|DELETE /clients/{id}/services/{sid}`, `POST /clients/demo { count? }` (Testmandanten ab Nr. 10001), `DELETE /clients/demo` → `{ deleted, archived }`.
 
 ### `GET /states` – Bundesländer
 

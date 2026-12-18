@@ -310,13 +310,13 @@ function TimeTab({ userId, issues }: { userId: string; issues: ComplianceIssue[]
       }
     >
       <table>
-        <thead><tr><th>Tag</th><th>Zeiten</th><th>Projekt</th><th className="num">Pause</th><th className="num">Summe</th></tr></thead>
+        <thead><tr><th>Tag</th><th>Zeiten</th><th>Mandant · Leistung</th><th className="num">Pause</th><th className="num">Summe</th></tr></thead>
         <tbody>
           {days.map(([d, list]) => {
             let pause = 0;
             list.forEach((e, i) => { const prev = list[i - 1]; if (prev?.endedAt) pause += Math.max(0, (new Date(e.startedAt).getTime() - new Date(prev.endedAt).getTime()) / 60_000); });
             const sum = list.reduce((s, e) => s + netHours(e), 0);
-            const projects = [...new Set(list.map((e) => e.projectName ?? (e.deletedProjectName ? `${e.deletedProjectName} (gelöscht)` : '')).filter(Boolean))];
+            const projects = [...new Set(list.map((e) => (e.clientName ? `${e.clientName}${e.serviceName ? ` · ${e.serviceName}` : ''}` : '')).filter(Boolean))];
             const bad = issueOn(d);
             return (
               <tr key={d}>

@@ -37,10 +37,12 @@ export const settingsSchema = z.object({
 export const overtimeMonthSchema = z.object({ month: z.string(), workingDays: z.number(), absenceDays: z.number(), targetHours: z.number(), actualHours: z.number(), balanceHours: z.number(), cumulativeHours: z.number() });
 export const overtimeSchema = z.object({ userName: z.string(), timeBinding: z.boolean(), openingHours: z.number(), months: z.array(overtimeMonthSchema), balanceHours: z.number(), through: z.string() });
 
-export const projectSchema = z.object({ id: z.string(), name: z.string(), active: z.boolean(), entryCount: z.number().optional() });
+export const clientSchema = z.object({ id: z.string(), kind: z.enum(['internal', 'client']), number: z.string().nullable(), name: z.string(), active: z.boolean(), source: z.string().optional(), serviceCount: z.number().optional() });
+export const serviceSchema = z.object({ id: z.string(), name: z.string(), sort: z.number(), active: z.boolean(), entryCount: z.number().optional() });
+export const recentTargetSchema = z.object({ clientId: z.string(), serviceId: z.string(), clientName: z.string(), clientNumber: z.string().nullable(), kind: z.string(), serviceName: z.string() });
 
 export const entrySchema = z.object({
-  id: z.string(), userId: z.string(), userName: z.string(), projectId: z.string().nullable(), projectName: z.string().nullable(), deletedProjectName: z.string().nullable(),
+  id: z.string(), userId: z.string(), userName: z.string(), clientId: z.string().nullable(), clientName: z.string().nullable(), clientNumber: z.string().nullable(), clientKind: z.string().nullable(), serviceId: z.string().nullable(), serviceName: z.string().nullable(),
   description: z.string(), externalId: z.string().nullable().optional(), startedAt: z.string(), endedAt: z.string().nullable(), locked: z.boolean().optional(),
   createdAt: z.string(), createdByName: z.string().nullable(), updatedAt: z.string(), updatedByName: z.string().nullable(),
 });
@@ -88,7 +90,9 @@ export type UserWorkdays = z.infer<typeof userWorkdaysSchema>;
 export type Settings = z.infer<typeof settingsSchema>;
 export type OvertimeMonth = z.infer<typeof overtimeMonthSchema>;
 export type Overtime = z.infer<typeof overtimeSchema>;
-export type Project = z.infer<typeof projectSchema>;
+export type Client = z.infer<typeof clientSchema>;
+export type Service = z.infer<typeof serviceSchema>;
+export type RecentTarget = z.infer<typeof recentTargetSchema>;
 export type Entry = z.infer<typeof entrySchema>;
 export type SickNote = z.infer<typeof sickNoteSchema>;
 export type Absence = z.infer<typeof absenceSchema>;

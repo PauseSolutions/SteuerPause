@@ -21,7 +21,7 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
   return data as T;
 }
 
-export type { Absence, AbsenceStatus, AbsenceType, Balance, ComplianceIssue, Entitlement, Entry, Group, Holiday, IssueCode, Me, Overtime, OvertimeMonth, Project, Role, Schedule, Settings, SickNote, SickTodo, TeamOverview, TeamOverviewUser, Theme, User, UserWorkdays } from '@pause-zeit/shared';
+export type { Absence, AbsenceStatus, AbsenceType, Balance, ComplianceIssue, Entitlement, Entry, Group, Holiday, IssueCode, Me, Overtime, OvertimeMonth, Client, Service, RecentTarget, Role, Schedule, Settings, SickNote, SickTodo, TeamOverview, TeamOverviewUser, Theme, User, UserWorkdays } from '@pause-zeit/shared';
 
 export const hrs = (h: number) => h.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const dateDE = (iso: string) => new Date(iso + 'T00:00:00').toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });

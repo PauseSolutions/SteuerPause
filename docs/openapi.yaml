@@ -540,8 +540,7 @@ paths:
           format: uuid
       responses:
         '200':
-          description: 'Array von Einträgen: id, userId, userName, projectId (oder null), projectName,
-            deletedProjectName (Name eines inzwischen gelöschten Projekts), description, startedAt, endedAt,
+          description: 'Array von Einträgen: id, userId, userName, clientId, clientName, clientNumber, clientKind, serviceId, serviceName (Altdaten: null), description, startedAt, endedAt,
             createdAt, createdByName, updatedAt, updatedByName, locked.'
           content:
             application/json:
@@ -556,7 +555,7 @@ paths:
                       type: string
                     userName:
                       type: string
-                    projectId:
+                    clientId:
                       type: string
                     projectName:
                       type: string
@@ -588,7 +587,7 @@ paths:
               - id: 2c1f2a41-9b9d-4897-9aac-080ba2a1a630
                 userId: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
                 userName: Eva Kollegin
-                projectId: 5de1acc3-d99d-4f32-a186-e77316921de3
+                clientId: 5de1acc3-d99d-4f32-a186-e77316921de3
                 projectName: Jahresabschluss
                 deletedProjectName: null
                 description: Bilanz Mandant Meier
@@ -602,7 +601,7 @@ paths:
               - id: 308032f3-a999-4aeb-a8f4-80a6d1e4b42c
                 userId: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
                 userName: Eva Kollegin
-                projectId: 5de1acc3-d99d-4f32-a186-e77316921de3
+                clientId: 5de1acc3-d99d-4f32-a186-e77316921de3
                 projectName: Jahresabschluss
                 deletedProjectName: null
                 description: Bilanz Mandant Meier
@@ -658,10 +657,10 @@ paths:
                   type: string
                   format: date-time
                   description: Ende (nach Beginn, max. 24 h)
-                projectId:
+                clientId:
                   type: string
                   format: uuid
-                  description: optionales Projekt (aktiv)
+                  description: Mandant (Pflicht, zusammen mit serviceId; alternativ activities[])
                 description:
                   type: string
                   description: Beschreibung
@@ -677,7 +676,7 @@ paths:
               - startedAt
               - endedAt
             example:
-              projectId: 5de1acc3-d99d-4f32-a186-e77316921de3
+              clientId: 5de1acc3-d99d-4f32-a186-e77316921de3
               description: Bilanz Mandant Meier
               startedAt: '2026-11-23T08:00:00.000Z'
               endedAt: '2026-11-23T16:30:00.000Z'
@@ -697,7 +696,7 @@ paths:
                     type: string
                   userId:
                     type: string
-                  projectId:
+                  clientId:
                     type: string
                   deletedProjectName:
                     nullable: true
@@ -730,7 +729,7 @@ paths:
                           type: string
                         userId:
                           type: string
-                        projectId:
+                        clientId:
                           type: string
                         deletedProjectName:
                           nullable: true
@@ -760,7 +759,7 @@ paths:
               example:
                 id: 308032f3-a999-4aeb-a8f4-80a6d1e4b42c
                 userId: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
-                projectId: 5de1acc3-d99d-4f32-a186-e77316921de3
+                clientId: 5de1acc3-d99d-4f32-a186-e77316921de3
                 deletedProjectName: null
                 description: Bilanz Mandant Meier
                 startedAt: '2026-11-23T08:00:00.000Z'
@@ -772,7 +771,7 @@ paths:
                 parts:
                 - id: 308032f3-a999-4aeb-a8f4-80a6d1e4b42c
                   userId: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
-                  projectId: 5de1acc3-d99d-4f32-a186-e77316921de3
+                  clientId: 5de1acc3-d99d-4f32-a186-e77316921de3
                   deletedProjectName: null
                   description: Bilanz Mandant Meier
                   startedAt: '2026-11-23T08:00:00.000Z'
@@ -783,7 +782,7 @@ paths:
                   updatedBy: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
                 - id: 2c1f2a41-9b9d-4897-9aac-080ba2a1a630
                   userId: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
-                  projectId: 5de1acc3-d99d-4f32-a186-e77316921de3
+                  clientId: 5de1acc3-d99d-4f32-a186-e77316921de3
                   deletedProjectName: null
                   description: Bilanz Mandant Meier
                   startedAt: '2026-11-23T12:30:00.000Z'
@@ -832,7 +831,7 @@ paths:
   /time/entries/{id}:
     patch:
       summary: Zeiteintrag ändern
-      description: 'Ändert Beginn, Ende, Projekt oder Beschreibung. Fehlende Felder bleiben unverändert.
+      description: 'Ändert Beginn, Ende, Mandant/Leistung oder Beschreibung. Fehlende Felder bleiben unverändert.
         Mit breaks wird der Eintrag geteilt (der erste Teil behält die id, weitere werden neu angelegt).
         Gleiche Prüfungen wie beim Anlegen (Überschneidung, Sperre, Pausenpflicht). Der Kalender nutzt
         das auch für Drag-&-Drop (nur Beginn/Ende, **innerhalb desselben Tages**).
@@ -866,10 +865,10 @@ paths:
                 endedAt:
                   type: string
                   format: date-time
-                projectId:
+                clientId:
                   type: string
                   format: uuid
-                  description: '`null` = kein Projekt'
+                  description: 'nur zusammen mit serviceId'
                 description:
                   type: string
                 breaks:
@@ -888,7 +887,7 @@ paths:
                     type: string
                   userId:
                     type: string
-                  projectId:
+                  clientId:
                     type: string
                   deletedProjectName:
                     nullable: true
@@ -921,7 +920,7 @@ paths:
                           type: string
                         userId:
                           type: string
-                        projectId:
+                        clientId:
                           type: string
                         deletedProjectName:
                           nullable: true
@@ -951,7 +950,7 @@ paths:
               example:
                 id: 308032f3-a999-4aeb-a8f4-80a6d1e4b42c
                 userId: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
-                projectId: 5de1acc3-d99d-4f32-a186-e77316921de3
+                clientId: 5de1acc3-d99d-4f32-a186-e77316921de3
                 deletedProjectName: null
                 description: Bilanz Mandant Meier – geändert
                 startedAt: '2026-11-23T08:00:00.000Z'
@@ -963,7 +962,7 @@ paths:
                 parts:
                 - id: 308032f3-a999-4aeb-a8f4-80a6d1e4b42c
                   userId: 3bf4a3d9-72bf-4c1c-9364-84d10b02f0a4
-                  projectId: 5de1acc3-d99d-4f32-a186-e77316921de3
+                  clientId: 5de1acc3-d99d-4f32-a186-e77316921de3
                   deletedProjectName: null
                   description: Bilanz Mandant Meier – geändert
                   startedAt: '2026-11-23T08:00:00.000Z'
@@ -1945,8 +1944,8 @@ paths:
   /reports/summary:
     get:
       summary: Stunden auswerten
-      description: 'Summiert Stunden eines Zeitraums, gruppiert nach Projekt, Person oder Tag. Gelöschte/archivierte
-        Projekte erscheinen als „Name (gelöscht)“ / „Name (archiviert)“.
+      description: 'Summiert Stunden eines Zeitraums, gruppiert nach client, service, user oder day. Archivierte
+        Mandanten erscheinen als „… (archiviert)“.
 
 
         Zugriff: angemeldet (Mitarbeiter: nur eigene)'
@@ -1984,7 +1983,7 @@ paths:
         schema:
           type: string
           format: uuid
-      - name: projectId
+      - name: clientId
         in: query
         required: false
         description: Filter
@@ -2035,7 +2034,7 @@ paths:
     get:
       summary: CSV-Export
       description: 'Alle Zeiteinträge des Zeitraums als CSV (Semikolon, UTF-8 mit BOM, deutsches Zahlenformat;
-        Excel-tauglich). Header Content-Disposition: attachment. Spalten: Datum, Mitarbeiter, Projekt,
+        Excel-tauglich). Header Content-Disposition: attachment. Spalten: Datum, Mitarbeiter, Mandant, Leistung,
         Beschreibung, Beginn, Ende, Stunden. In der App z. B. über das Share-Sheet teilen.
 
 
@@ -2068,7 +2067,7 @@ paths:
         schema:
           type: string
           format: uuid
-      - name: projectId
+      - name: clientId
         in: query
         required: false
         description: ''
@@ -3195,292 +3194,119 @@ paths:
                 properties:
                   ok:
                     type: boolean
-  /projects:
+  /clients:
     get:
-      summary: Projekte
-      description: 'Alle Projekte (aktiv und archiviert). Projekte sind **optional** – Zeiten können ohne
-        Projekt erfasst werden. Für die Auswahl beim Erfassen nur active: true anbieten. entryCount =
-        Zahl gebuchter Zeiten.
-
-
-        Zugriff: angemeldet'
+      summary: Mandanten durchsuchen (mit Nachladen)
+      description: 'Query q (Nummer oder Name), limit (30, max 100), offset, inactive=1. Antwort { items, total, hasMore }; Intern steht zuerst.'
       tags:
-      - Projekte, Feiertage & Einstellungen
-      operationId: GET__projects
-      security:
-      - bearerAuth: []
-      - cookieAuth: []
+      - Mandanten, Feiertage & Einstellungen
+      parameters:
+      - {name: q, in: query, schema: {type: string}}
+      - {name: limit, in: query, schema: {type: integer}}
+      - {name: offset, in: query, schema: {type: integer}}
+      - {name: inactive, in: query, schema: {type: string}}
       responses:
         '200':
-          description: Array { id, name, active, entryCount }
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  type: object
-                  properties:
-                    id:
-                      type: string
-                    name:
-                      type: string
-                    active:
-                      type: boolean
-                    entryCount:
-                      type: integer
-              example:
-              - id: 5de1acc3-d99d-4f32-a186-e77316921de3
-                name: Jahresabschluss
-                active: true
-                entryCount: 6
-              - id: 72d3f808-effa-45ec-ba90-e8b087de628b
-                name: Lohnbuchhaltung
-                active: true
-                entryCount: 4
-        '401':
-          description: nicht angemeldet / Token ungültig
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
+          description: Seite mit Mandanten
     post:
-      summary: Projekt anlegen (Chef)
-      description: 'Name eindeutig (Groß-/Kleinschreibung egal).
-
-
-        Zugriff: Chef'
+      summary: Mandant anlegen (Chef)
+      description: 'Body { name, number? }. Legt 5 Standard-Leistungen an. 409 name_taken bei doppelter Nummer.'
       tags:
-      - Projekte, Feiertage & Einstellungen
-      operationId: POST__projects
-      security:
-      - bearerAuth: []
-      - cookieAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                name:
-                  type: string
-              required:
-              - name
-            example:
-              name: Jahresabschluss
+      - Mandanten, Feiertage & Einstellungen
       responses:
         '201':
-          description: '201: das Projekt.'
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  id:
-                    type: string
-                  name:
-                    type: string
-                  active:
-                    type: boolean
-                  createdAt:
-                    type: string
-                    format: date-time
-              example:
-                id: 5de1acc3-d99d-4f32-a186-e77316921de3
-                name: Jahresabschluss
-                active: true
-                createdAt: '2026-11-24T18:43:35.942Z'
-        '409':
-          description: Name vergeben
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '401':
-          description: nicht angemeldet / Token ungültig
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-    put:
-      summary: Mehrere Projekte in einem Schritt ändern (Chef)
-      description: 'Ganz oder gar nicht (eine Transaktion) – für „ein Speichern“.
-
-
-        Zugriff: Chef'
+          description: Der Mandant
+  /clients/recent:
+    get:
+      summary: Zuletzt gebuchte Mandant/Leistung-Paare
+      description: 'Bis zu 8 Kombinationen des angemeldeten Benutzers.'
       tags:
-      - Projekte, Feiertage & Einstellungen
-      operationId: PUT__projects
-      security:
-      - bearerAuth: []
-      - cookieAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                changes:
-                  type: string
-                  description: min. 1 Eintrag
-              required:
-              - changes
-            example:
-              changes:
-              - id: 72d3f808-effa-45ec-ba90-e8b087de628b
-                name: Lohn & Gehalt
-                active: true
+      - Mandanten, Feiertage & Einstellungen
       responses:
         '200':
-          description: '{ ok, changed }'
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  ok:
-                    type: boolean
-                  changed:
-                    type: integer
-              example:
-                ok: true
-                changed: 1
-        '409':
-          description: doppelter Name
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '401':
-          description: nicht angemeldet / Token ungültig
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-  /projects/{id}:
-    patch:
-      summary: Projekt ändern/archivieren (Chef)
-      description: 'Umbenennen oder archivieren (active: false).
-
-
-        Zugriff: Chef'
+          description: Liste
+  /clients/demo:
+    post:
+      summary: Testmandanten erzeugen (Chef)
+      description: 'Body { count? } (Standard 800), Nummern ab 10001, je 5 Leistungen.'
       tags:
-      - Projekte, Feiertage & Einstellungen
-      operationId: PATCH__projects__id
-      security:
-      - bearerAuth: []
-      - cookieAuth: []
-      parameters:
-      - name: id
-        in: path
-        required: true
-        description: ''
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                name:
-                  type: string
-                active:
-                  type: boolean
-            example:
-              active: false
+      - Mandanten, Feiertage & Einstellungen
       responses:
         '200':
-          description: Das Projekt.
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  id:
-                    type: string
-                  name:
-                    type: string
-                  active:
-                    type: boolean
-                  createdAt:
-                    type: string
-                    format: date-time
-              example:
-                id: 72d3f808-effa-45ec-ba90-e8b087de628b
-                name: Lohnbuchhaltung
-                active: false
-                createdAt: '2026-11-24T18:43:35.948Z'
-        '404':
-          description: nicht gefunden
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '409':
-          description: Name vergeben
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '401':
-          description: nicht angemeldet / Token ungültig
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
+          description: Anzahl erzeugter Mandanten
     delete:
-      summary: Projekt löschen (Chef)
-      description: 'Löscht das Projekt endgültig. Bereits gebuchte Zeiten bleiben erhalten, verlieren
-        die Zuordnung, behalten den Namen in deletedProjectName und erscheinen in Berichten als „Name
-        (gelöscht)“.
-
-
-        Zugriff: Chef'
+      summary: Testmandanten entfernen (Chef)
+      description: 'Unbenutzte werden gelöscht, bebuchte archiviert. Antwort { deleted, archived }.'
       tags:
-      - Projekte, Feiertage & Einstellungen
-      operationId: DELETE__projects__id
-      security:
-      - bearerAuth: []
-      - cookieAuth: []
-      parameters:
-      - name: id
-        in: path
-        required: true
-        description: ''
-        schema:
-          type: string
-          format: uuid
+      - Mandanten, Feiertage & Einstellungen
       responses:
         '200':
-          description: '{ ok, entries } (Zahl betroffener Zeiten)'
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  ok:
-                    type: boolean
-                  entries:
-                    type: integer
-              example:
-                ok: true
-                entries: 0
-        '404':
-          description: nicht gefunden
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '401':
-          description: nicht angemeldet / Token ungültig
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
+          description: Ergebnis
+  /clients/{id}:
+    patch:
+      summary: Mandant ändern/archivieren (Chef)
+      description: 'Body { name?, number?, active? }.'
+      tags:
+      - Mandanten, Feiertage & Einstellungen
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Der Mandant
+    delete:
+      summary: Mandant löschen (Chef)
+      description: '409, wenn Zeiten gebucht sind oder der Mandant „Intern“ ist – dann archivieren.'
+      tags:
+      - Mandanten, Feiertage & Einstellungen
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Gelöscht
+  /clients/{id}/services:
+    get:
+      summary: Leistungen eines Mandanten
+      description: 'Chef: ?all=1 schließt archivierte ein. Bei Intern sind das die Kategorien.'
+      tags:
+      - Mandanten, Feiertage & Einstellungen
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Liste { id, name, sort, active, entryCount }
+    post:
+      summary: Leistung anlegen (Chef)
+      description: 'Body { name }.'
+      tags:
+      - Mandanten, Feiertage & Einstellungen
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '201':
+          description: Die Leistung
+  /clients/{id}/services/{sid}:
+    patch:
+      summary: Leistung ändern/archivieren (Chef)
+      description: 'Body { name?, active?, sort? }.'
+      tags:
+      - Mandanten, Feiertage & Einstellungen
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: sid, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Die Leistung
+    delete:
+      summary: Leistung löschen (Chef)
+      description: '409, wenn Zeiten darauf gebucht sind – dann archivieren.'
+      tags:
+      - Mandanten, Feiertage & Einstellungen
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: sid, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Gelöscht
   /states:
     get:
       summary: Bundesländer
@@ -3490,7 +3316,7 @@ paths:
 
         Zugriff: angemeldet'
       tags:
-      - Projekte, Feiertage & Einstellungen
+      - Mandanten, Feiertage & Einstellungen
       operationId: GET__states
       security:
       - bearerAuth: []
@@ -3530,7 +3356,7 @@ paths:
 
         Zugriff: angemeldet'
       tags:
-      - Projekte, Feiertage & Einstellungen
+      - Mandanten, Feiertage & Einstellungen
       operationId: GET__holidays
       security:
       - bearerAuth: []
@@ -3590,7 +3416,7 @@ paths:
 
         Optional `half: true` = nur ein halber Tag frei (Soll 50 %, Urlaub zählt dort 0,5 Tage).'
       tags:
-      - Projekte, Feiertage & Einstellungen
+      - Mandanten, Feiertage & Einstellungen
       operationId: POST__holidays_company
       security:
       - bearerAuth: []
@@ -3646,7 +3472,7 @@ paths:
 
         Zugriff: Chef'
       tags:
-      - Projekte, Feiertage & Einstellungen
+      - Mandanten, Feiertage & Einstellungen
       operationId: DELETE__holidays_company__id
       security:
       - bearerAuth: []
@@ -3687,7 +3513,7 @@ paths:
 
         Zugriff: angemeldet'
       tags:
-      - Projekte, Feiertage & Einstellungen
+      - Mandanten, Feiertage & Einstellungen
       operationId: GET__settings
       security:
       - bearerAuth: []
@@ -3746,7 +3572,7 @@ paths:
 
         Zugriff: Chef'
       tags:
-      - Projekte, Feiertage & Einstellungen
+      - Mandanten, Feiertage & Einstellungen
       operationId: PUT__settings
       security:
       - bearerAuth: []
@@ -3844,7 +3670,7 @@ paths:
 
         Zugriff: Chef'
       tags:
-      - Projekte, Feiertage & Einstellungen
+      - Mandanten, Feiertage & Einstellungen
       operationId: GET__integrations_m365
       security:
       - bearerAuth: []
@@ -3901,7 +3727,7 @@ paths:
 
         Zugriff: Chef'
       tags:
-      - Projekte, Feiertage & Einstellungen
+      - Mandanten, Feiertage & Einstellungen
       operationId: PUT__integrations_m365
       security:
       - bearerAuth: []
@@ -3955,7 +3781,7 @@ paths:
 
         Zugriff: Chef'
       tags:
-      - Projekte, Feiertage & Einstellungen
+      - Mandanten, Feiertage & Einstellungen
       operationId: POST__integrations_m365_test
       security:
       - bearerAuth: []
@@ -3989,7 +3815,7 @@ paths:
 
         Zugriff: Chef'
       tags:
-      - Projekte, Feiertage & Einstellungen
+      - Mandanten, Feiertage & Einstellungen
       operationId: POST__integrations_m365_sync
       security:
       - bearerAuth: []

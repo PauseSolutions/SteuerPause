@@ -155,13 +155,38 @@ export const passwordResets = pgTable(
   (t) => [index('password_resets_user_idx').on(t.userId)],
 );
 
-/** Projekte (optional, nur Name) – die eigene Firma ist immer der „Kunde“ (Einstellungen) */
-export const projects = pgTable('projects', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  name: text('name').notNull(),
-  active: boolean('active').notNull().default(true),
-  createdAt: createdAt(),
-});
+/**
+ * Mandanten (Zeiterfassung): genau ein interner Eintrag „Intern“ (kind = 'internal', seine Leistungen sind die internen Kategorien,
+ * z. B. Schulung) und beliebig viele Mandanten (kind = 'client', Nummer = DATEV-Mandantennummer). Später kommen sie aus dem DATEV-Sync.
+ */
+export const clients = pgTable(
+  'clients',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    kind: text('kind').notNull().default('client'),
+    /** DATEV-Mandantennummer (eindeutig, optional) */
+    number: text('number'),
+    name: text('name').notNull(),
+    active: boolean('active').notNull().default(true),
+    /** 'manual' | 'datev' | 'demo' – Testmandanten lassen sich gesammelt entfernen */
+    source: text('source').notNull().default('manual'),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('clients_number_uidx').on(t.number), index('clients_name_idx').on(t.name)],
+);
+
+/** Leistungen je Mandant (z. B. Buchhaltung, Jahresabschluss) bzw. interne Kategorien beim Eintrag „Intern“ */
+export const clientServices = pgTable(
+  'client_services',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    clientId: uuid('client_id').notNull().references(() => clients.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    sort: integer('sort').notNull().default(0),
+    active: boolean('active').notNull().default(true),
+  },
+  (t) => [index('client_services_client_idx').on(t.clientId), uniqueIndex('client_services_name_uidx').on(t.clientId, t.name)],
+);
 
 export const timeEntries = pgTable(
   'time_entries',
@@ -170,10 +195,9 @@ export const timeEntries = pgTable(
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id),
-    /** optional – null = „Kein Projekt“ */
-    projectId: uuid('project_id').references(() => projects.id),
-    /** Name eines inzwischen gelöschten Projekts – damit alte Zeiten in Berichten als „Name (gelöscht)“ erscheinen */
-    deletedProjectName: text('deleted_project_name'),
+    /** Wofür gearbeitet wurde: Mandant (bzw. „Intern“) und Leistung (bzw. interne Kategorie). Leer nur bei Importen ohne Zuordnung. */
+    clientId: uuid('client_id').references(() => clients.id),
+    serviceId: uuid('service_id').references(() => clientServices.id),
     description: text('description').notNull().default(''),
     startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
     endedAt: timestamp('ended_at', { withTimezone: true }),
@@ -187,7 +211,8 @@ export const timeEntries = pgTable(
   },
   (t) => [
     index('time_entries_user_start_idx').on(t.userId, t.startedAt),
-    index('time_entries_project_idx').on(t.projectId),
+    index('time_entries_client_idx').on(t.clientId),
+    index('time_entries_service_idx').on(t.serviceId),
     uniqueIndex('time_entries_external_uidx').on(t.externalId),
   ],
 );

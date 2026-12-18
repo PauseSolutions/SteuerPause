@@ -10,7 +10,7 @@ test('Menü: ein Einstieg für die Administration, Mitarbeiter unter Team, keine
   // Einstellungen: vier Unterseiten
   await nav.getByRole('link', { name: 'Einstellungen' }).click();
   const sub = page.getByRole('navigation', { name: 'Einstellungen' });
-  for (const name of ['Allgemein & Sperren', 'Office 365', 'Feiertage', 'Projekte']) {
+  for (const name of ['Allgemein & Sperren', 'Office 365', 'Feiertage', 'Mandanten']) {
     await sub.getByRole('link', { name }).click();
     await expect(sub.getByRole('link', { name })).toHaveClass(/active/);
   }
