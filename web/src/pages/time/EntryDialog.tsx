@@ -59,12 +59,12 @@ export function EntryDialog({ init, offDay, standardDay, onClose, onSave, onDele
   };
 
   /* ----- Tätigkeiten: die ganze Arbeitszeit muss verteilt werden. Eine Tätigkeit = die ganze Zeit; bei mehreren hat jede ihre Dauer, die Summe muss die Arbeitszeit ergeben ----- */
-  const multi = !e && rows.length > 1;
+  const multi = rows.length > 1;
   const minutesOf = (r: Row) => (multi ? r.minutes : netMin);
   const left = multi ? netMin - rows.reduce((sum, r) => sum + r.minutes, 0) : 0; // >0: noch zu verteilen, <0: zu viel
   const setRow = (key: number, patch: Partial<Row>) => setRows((l) => l.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const biggest = Math.max(...rows.map((r) => (multi ? r.minutes : netMin)));
-  const canAdd = !e && rows.length < 12 && biggest >= 2;
+  const canAdd = rows.length < 12 && biggest >= 2;
   /** Neue Tätigkeit: nimmt die Hälfte der größten bisherigen Tätigkeit (auf 15 Min. gerundet) */
   const addRow = () => setRows((l) => {
     const base = l.map((r) => ({ ...r, minutes: l.length > 1 ? r.minutes : netMin }));
@@ -282,7 +282,7 @@ export function EntryDialog({ init, offDay, standardDay, onClose, onSave, onDele
             );
           })}
 
-          {!e && (
+          {(
             <button type="button" className="act-add" disabled={!canAdd} onClick={addRow} title={canAdd ? 'Zeit auf mehrere Mandanten/Leistungen aufteilen' : undefined}>
               <Plus size={15} /> Weitere Tätigkeit in dieser Zeit
             </button>

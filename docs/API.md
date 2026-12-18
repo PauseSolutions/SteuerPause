@@ -649,6 +649,8 @@ Legt einen Zeiteintrag an. **Pausen:** Mit `breaks` (oder dem alten Einzelpaar `
 | `clientId` | UUID | ja* | Mandant (aktiv); `serviceId` muss zu ihm gehören |
 | `serviceId` | UUID | ja* | Leistung des Mandanten |
 | `activities` | Array | nein | statt `clientId`/`serviceId`/`description`: mehrere Tätigkeiten `{ clientId, serviceId, description, minutes }` (max. 12). Sie werden nacheinander auf die Netto-Arbeitszeit (ohne Pausen) verteilt; alle außer der letzten brauchen `minutes`, die letzte bekommt den Rest (sonst 422 `allocation_mismatch`). Jede Tätigkeit wird ein eigener Eintrag. |
+
+`PATCH /time/entries/{id}` akzeptiert ebenfalls `activities` (mindestens 2, gleiche Regeln): Der erste Teil bleibt dieser Eintrag, die weiteren werden neu angelegt – so teilt man eine bestehende Zeit nachträglich auf mehrere Mandanten auf.
 | `description` | string, max. 1000 | nein | Beschreibung |
 | `breaks` | [{ at: ISO-8601, minutes: 1–600 }], max. 6 | nein | Pausen innerhalb von Beginn/Ende, aufsteigend ohne Überschneidung |
 | `userId` | UUID | nein | nur Chef: für diese Person erfassen |

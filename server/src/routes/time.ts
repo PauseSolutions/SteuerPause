@@ -309,6 +309,7 @@ export function timeRoutes(db: Db) {
           description: z.string().max(1000),
           startedAt: z.coerce.date(),
           endedAt: z.coerce.date(),
+          activities: z.array(activitySchema).min(2).max(12),
         })
         .partial()
         .and(pause)
@@ -322,11 +323,26 @@ export function timeRoutes(db: Db) {
       await assertNoOverlap(existing.userId, parts, id);
       const spans = await checkBreaks(existing.userId, parts, id);
 
+      if (body.activities) for (const a of body.activities) await checkTarget(a.clientId, a.serviceId, existing);
       if (!!body.clientId !== !!body.serviceId) throw new HttpError(400, 'Mandant und Leistung immer zusammen angeben', 'validation');
       if (body.clientId && body.serviceId) await checkTarget(body.clientId, body.serviceId, existing);
       const clientId = body.clientId ?? existing.clientId, serviceId = body.serviceId ?? existing.serviceId;
       const description = body.description ?? existing.description;
       const now = new Date();
+      if (body.activities) {
+        /* mehrere Tätigkeiten im Eintrag: erster Teil bleibt dieser Eintrag, die weiteren werden neu angelegt */
+        const slices = allocate(parts, body.activities);
+        return db.transaction(async (tx) => {
+          const f = slices[0]!;
+          const [first] = await tx.update(timeEntries)
+            .set({ clientId: f.act.clientId, serviceId: f.act.serviceId, description: f.act.description, startedAt: f.startedAt, endedAt: f.endedAt, updatedAt: now, updatedBy: req.user!.id })
+            .where(eq(timeEntries.id, id)).returning();
+          const more = await tx.insert(timeEntries)
+            .values(slices.slice(1).map((p) => ({ userId: existing.userId, clientId: p.act.clientId, serviceId: p.act.serviceId, description: p.act.description, startedAt: p.startedAt, endedAt: p.endedAt, createdBy: req.user!.id, updatedBy: req.user!.id })))
+            .returning();
+          return { ...first!, parts: [first!, ...more], warnings: warningsFor(spans) };
+        });
+      }
       return db.transaction(async (tx) => {
         const [first] = await tx
           .update(timeEntries)

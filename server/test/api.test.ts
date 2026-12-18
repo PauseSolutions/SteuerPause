@@ -271,6 +271,13 @@ describe('Mandanten, Leistungen & Zeiterfassung', () => {
     expect((await app.inject({ method: 'POST', url: '/api/time/entries', headers: emp, payload: { startedAt: '2027-06-08T08:00:00Z', endedAt: '2027-06-08T12:00:00Z', activities: [{ clientId: a.id, serviceId: sa[0].id }, acts[1]] } })).statusCode).toBe(400);
     const rep = (await app.inject({ url: '/api/reports/summary?from=2027-06-07&to=2027-06-07&groupBy=client', headers: admin })).json();
     expect(rep.totals.hours).toBe(8);
+    // Bearbeiten: einen Eintrag nachträglich auf zwei Mandanten aufteilen
+    const one = (await app.inject({ method: 'POST', url: '/api/time/entries', headers: emp, payload: { startedAt: '2027-06-09T08:00:00Z', endedAt: '2027-06-09T12:00:00Z', ...acts[0] } })).json();
+    const split = await app.inject({ method: 'PATCH', url: `/api/time/entries/${one.id}`, headers: emp, payload: { startedAt: '2027-06-09T08:00:00Z', endedAt: '2027-06-09T12:00:00Z', activities: [{ ...acts[0], minutes: 90 }, { clientId: acts[1]!.clientId, serviceId: acts[1]!.serviceId }] } });
+    expect(split.statusCode).toBe(200);
+    expect(split.json().parts).toHaveLength(2);
+    expect(split.json().parts[0].id).toBe(one.id);
+    expect(mins(split.json().parts[1])).toBe(150);
   });
 });
 
