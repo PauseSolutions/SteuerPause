@@ -24,7 +24,7 @@ export function ClientPicker({ value, onChange, autoFocus, label = 'Mandant' }: 
 
   useEffect(() => { const t = setTimeout(() => setTerm(q.trim()), 160); return () => clearTimeout(t); }, [q]);
   const quiet = useRef(false); // Fokus per Programm (Dialog öffnet): Liste bleibt zu, bis man klickt oder tippt
-  useEffect(() => { if (!autoFocus) return; const t = setTimeout(() => { quiet.current = true; input.current?.focus(); quiet.current = false; }, 60); return () => clearTimeout(t); }, [autoFocus]);
+  useEffect(() => { if (!autoFocus) return; const t = setTimeout(() => { const a = document.activeElement; if (a && a !== document.body && a.tagName !== 'DIALOG' && a !== input.current && a.closest('dialog')) return; /* man tippt schon woanders */ quiet.current = true; input.current?.focus(); quiet.current = false; }, 60); return () => clearTimeout(t); }, [autoFocus]);
 
   const res = useInfiniteQuery({
     queryKey: ['clients-search', term],
