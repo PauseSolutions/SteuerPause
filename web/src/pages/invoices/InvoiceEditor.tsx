@@ -7,9 +7,10 @@ import { ConfirmDialog, DateField, ErrorMsg, useToast } from '../../ui';
 import { CustomerDialog } from './Customers';
 import { IntegrityPanel } from './Integrity';
 import { EventsPanel, NoteDialog, SendDialog } from './Workflow';
+import { PayBadge, StageBadge } from './StatusBadges';
 import { useTables } from './Services';
 import {
-  centsFromInput, eur, feeCents, fmtNum, inputFromCents, numFromInput, payOf, stageOf, tenthOptions, totals, itemNet, fullFeeCents,
+  centsFromInput, eur, feeCents, fmtNum, inputFromCents, numFromInput, payOf, tenthOptions, totals, itemNet, fullFeeCents,
   type Customer, type InvoiceDto, type ItemDto, type Service, type StbvvInfo, type Tables,
 } from './shared';
 
@@ -162,7 +163,7 @@ export function InvoiceEditor({ me }: { me: Me }) {
   const d = inv.data;
   const can = d.can ?? { edit: false, delete: false, submit: false, withdraw: false, returnBack: false, approve: false, approveBlockedByFourEyes: false, send: false, markPaid: false, cancel: false };
   const lastReturn = d.returned ? [...(d.events ?? [])].reverse().find((e) => e.kind === 'returned') : undefined;
-  const stage = stageOf(d), pay = payOf(d);
+  const pay = payOf(d);
   const todayIso = new Date().toISOString().slice(0, 10);
 
   return (
@@ -171,8 +172,8 @@ export function InvoiceEditor({ me }: { me: Me }) {
       <div className="abs-toolbar">
         <div className="abs-title"><h2>{d.number ? `${d.kind === 'storno' ? 'Stornorechnung' : 'Rechnung'} ${d.number}` : 'Rechnungsentwurf'} {d.kind === 'storno' && <span className="badge pay-cancelled">Storno</span>}</h2><span className="muted small">{d.customer.name ? `für ${d.customer.name} · ` : ''}{eur(draft ? tot.grossCents : d.grossCents)} brutto</span>
           <div className="inv-status-line" aria-label="Status">
-            <div><span className="lbl">Bearbeitung</span><span className={`badge stage-${stage.key}`}>{stage.label}</span>{d.sentAt && <span className="muted small">am {dateDE(d.sentAt.slice(0, 10))}{d.sentTo ? ` an ${d.sentTo}` : ''}</span>}</div>
-            {pay.key !== 'none' && <div><span className="lbl">Zahlung</span><span className={`badge pay-${pay.key}`}>{pay.label}</span>{pay.detail && <span className="muted small">{pay.detail}</span>}</div>}
+            <div><span className="lbl">Bearbeitung</span><StageBadge r={d} showSent={false} />{d.sentAt && <span className="muted small">versendet am {dateDE(d.sentAt.slice(0, 10))}{d.sentTo ? ` an ${d.sentTo}` : ''}</span>}</div>
+            {pay.key !== 'none' && <div><span className="lbl">Zahlung</span><PayBadge r={d} /></div>}
           </div>
         </div>
         <div className="row" style={{ flexWrap: 'wrap' }}>

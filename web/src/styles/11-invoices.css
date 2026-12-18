@@ -93,24 +93,64 @@
 .integrity code { font-size: 0.78rem; }
 .badge.inv-cancelled { background: var(--danger-soft); color: var(--danger); }
 
-/* Bearbeitung (intern) und Zahlung (Kundenseite) – zwei getrennte Statusreihen */
-.badge.stage-draft { background: var(--surface-2); color: var(--muted); }
-.badge.stage-review { background: var(--warn-soft); color: var(--warn); }
-.badge.stage-approved { background: #e3f0fb; color: #1d4e89; }
-.badge.stage-sent { background: #d8ecfb; color: #14406f; font-weight: 600; }
-.badge.pay-open { background: var(--surface-2); color: var(--text); }
-.badge.pay-overdue { background: var(--danger-soft); color: var(--danger); }
-.badge.pay-paid { background: var(--success-soft); color: var(--success); }
-.badge.pay-cancelled { background: var(--surface-2); color: var(--muted); }
-:root[data-theme='dark'] .badge.stage-approved { background: #14283c; color: #8fc1f2; }
-:root[data-theme='dark'] .badge.stage-sent { background: #173552; color: #a9d1f7; }
-.pay-detail { white-space: nowrap; }
+/* Bearbeitung (intern) und Zahlung (Kundenseite) – zwei getrennte Statusreihen mit Symbol und Farbe */
+:root {
+  --st-draft: #6b6360; --st-draft-bg: #efeceb;
+  --st-review: #6b3fb5; --st-review-bg: #efe6fb;
+  --st-approved: #14639e; --st-approved-bg: #dcedfb;
+  --pay-open: #9a5b00; --pay-open-bg: #fdecc8;
+  --pay-overdue: #b3261e; --pay-overdue-bg: #fbdcda;
+  --pay-paid: #1b7a3d; --pay-paid-bg: #d8f1e1;
+  --pay-cancelled: #6b6360; --pay-cancelled-bg: #efeceb;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --st-draft: #b4aaa7; --st-draft-bg: #2b2423;
+    --st-review: #c7a8f5; --st-review-bg: #2f2147;
+    --st-approved: #8fc6f2; --st-approved-bg: #14304a;
+    --pay-open: #f3c46b; --pay-open-bg: #3d2d0c;
+    --pay-overdue: #f5a29b; --pay-overdue-bg: #4a1b18;
+    --pay-paid: #7fd9a0; --pay-paid-bg: #12351f;
+    --pay-cancelled: #b4aaa7; --pay-cancelled-bg: #2b2423;
+  }
+}
+:root[data-theme='dark'] {
+  --st-draft: #b4aaa7; --st-draft-bg: #2b2423;
+  --st-review: #c7a8f5; --st-review-bg: #2f2147;
+  --st-approved: #8fc6f2; --st-approved-bg: #14304a;
+  --pay-open: #f3c46b; --pay-open-bg: #3d2d0c;
+  --pay-overdue: #f5a29b; --pay-overdue-bg: #4a1b18;
+  --pay-paid: #7fd9a0; --pay-paid-bg: #12351f;
+  --pay-cancelled: #b4aaa7; --pay-cancelled-bg: #2b2423;
+}
+.badge.stage, .badge.pay { display: inline-flex; align-items: center; gap: 0.35rem; font-weight: 600; white-space: nowrap; }
+.badge.stage-draft { background: var(--st-draft-bg); color: var(--st-draft); }
+.badge.stage-review { background: var(--st-review-bg); color: var(--st-review); }
+.badge.stage-approved { background: var(--st-approved-bg); color: var(--st-approved); }
+.badge.pay-open { background: var(--pay-open-bg); color: var(--pay-open); }
+.badge.pay-overdue { background: var(--pay-overdue-bg); color: var(--pay-overdue); }
+.badge.pay-paid { background: var(--pay-paid-bg); color: var(--pay-paid); }
+.badge.pay-cancelled { background: var(--pay-cancelled-bg); color: var(--pay-cancelled); }
+.status-cell { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; vertical-align: top; }
+.status-cell .pay-detail { padding-left: 0.2rem; white-space: nowrap; }
+/* Fortschritt in 3 Schritten: wo steht die Rechnung */
+.steps { display: inline-flex; gap: 3px; width: 100%; }
+.steps i { flex: 1; height: 4px; border-radius: 2px; background: var(--border); }
+.steps-1 i:nth-child(-n+1) { background: var(--st-draft); }
+.steps-2 i:nth-child(-n+2) { background: var(--st-review); }
+.steps-3 i { background: var(--st-approved); }
+.sent-mark { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--border); }
+.sent-mark.done { color: var(--st-approved); }
+.status-cell:has(.sent-mark) { position: relative; padding-right: 1.5rem; }
+.status-cell .sent-mark { position: absolute; right: 0; top: 0.2rem; }
 .inv-table .badge + .badge { margin-left: 0.3rem; }
 .inv-filters { display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 0.9rem; }
 .inv-filter-row { display: flex; align-items: center; gap: 0.7rem; flex-wrap: wrap; }
 .inv-filter-label { min-width: 6.5rem; font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
-.inv-status-line { display: flex; flex-wrap: wrap; gap: 0.5rem 1.4rem; align-items: center; margin: 0.4rem 0 1rem; }
-.inv-status-line > div { display: flex; align-items: center; gap: 0.5rem; }
+.inv-status-line { display: flex; flex-wrap: wrap; gap: 0.5rem 1.6rem; align-items: center; margin: 0.4rem 0 1rem; }
+.inv-status-line > div { display: flex; align-items: center; gap: 0.6rem; }
+.inv-status-line .status-cell { flex-direction: row; align-items: center; gap: 0.6rem; }
+.inv-status-line .steps { width: 3.2rem; }
 .inv-status-line .lbl { font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
 .inv-pay-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.8rem; }
 @media (max-width: 700px) { .inv-filter-label { min-width: 100%; } }

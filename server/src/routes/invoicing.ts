@@ -361,8 +361,8 @@ export function invoicingRoutes(db: Db) {
       const last = new Map<string, string>(); for (const e of flow) last.set(e.invoiceId, e.kind);
       return rows
         // Bearbeitung (intern): Entwurf → Zur Freigabe → Freigegeben → Versendet; Zahlung (Kundenseite): offen / überfällig / bezahlt
-        .filter((r) => (!q.status ? true : q.status === 'storno' ? r.kind === 'storno' : q.status === 'approved' ? isReleased(r) && !r.sentAt && r.kind !== 'storno' : q.status === 'sent' ? isReleased(r) && !!r.sentAt && r.kind !== 'storno' : q.status === 'cancelled' ? r.status === 'cancelled' && r.kind !== 'storno' : q.status === 'overdue' ? r.status === 'open' && !!r.dueDate && r.dueDate < t : r.status === q.status))
-        .filter((r) => (!q.payment ? true : r.kind !== 'storno' && (q.payment === 'overdue' ? r.status === 'open' && !!r.dueDate && r.dueDate < t : q.payment === 'open' ? r.status === 'open' : r.status === q.payment)))
+        .filter((r) => (!q.status ? true : q.status === 'storno' ? r.kind === 'storno' : q.status === 'approved' ? isReleased(r) : q.status === 'sent' ? isReleased(r) && !!r.sentAt && r.kind !== 'storno' : q.status === 'cancelled' ? r.status === 'cancelled' && r.kind !== 'storno' : q.status === 'overdue' ? r.status === 'open' && !!r.dueDate && r.dueDate < t : r.status === q.status))
+        .filter((r) => (!q.payment ? true : (q.payment === 'overdue' ? r.status === 'open' && !!r.dueDate && r.dueDate < t : q.payment === 'open' ? r.status === 'open' : r.status === q.payment)))
         .filter((r) => !q.customerId || r.customerId === q.customerId)
         .filter((r) => !q.year || r.issueDate.startsWith(String(q.year)))
         .filter((r) => !q.q || `${r.number ?? ''} ${(r.customer as { name?: string }).name ?? ''} ${r.reference}`.toLowerCase().includes(q.q.toLowerCase()))

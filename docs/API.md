@@ -2646,7 +2646,7 @@ Alle Endpunkte unter `/api/invoicing/…` erfordern das Recht **Rechnungen** (Ei
 | POST | `/invoicing/stbvv/reload` | Chef: gespeicherte Tabellen verwerfen und frisch von gesetze-im-internet.de laden (ohne Vergleich; bei Fehler bleibt alles unverändert) |
 | POST | `/invoicing/stbvv/reset` | Chef: zurück auf die eingebauten Tabellen |
 | GET | `/invoicing/summary` | Kennzahlen (offen, überfällig, bezahlt) |
-| GET | `/invoicing/invoices?status&payment&q&customerId&year` | Liste. Zwei getrennte Filter: **Bearbeitung** `status=draft\|review\|approved\|sent\|storno` (Entwurf → Zur Freigabe → Freigegeben → Versendet) und **Zahlung** `payment=open\|overdue\|paid\|cancelled` (Kundenseite). Ältere Werte (`status=open\|paid\|overdue\|cancelled`) funktionieren weiter. |
+| GET | `/invoicing/invoices?status&payment&q&customerId&year` | Liste. Zwei getrennte Filter: **Bearbeitung** `status=draft\|review\|approved` (Entwurf → Zur Freigabe → Freigegeben; „versendet“ ist nur ein Zeitstempel `sentAt`, kein Schritt; weiter möglich: `sent`, `storno`) und **Zahlung** `payment=open\|overdue\|paid\|cancelled` (Kundenseite; `cancelled` enthält stornierte Rechnungen und die Stornorechnungen selbst). Ältere Werte (`status=open\|paid\|overdue\|cancelled`) funktionieren weiter. |
 | DELETE | `/invoicing/services` | Chef: **alle** Leistungen löschen (`{deleted}`); bestehende Rechnungen bleiben unverändert |
 | GET | `/invoicing/templates` | Rechnungsvorlagen (Name, Texte, Positionen) |
 | POST/PATCH/DELETE | `/invoicing/templates[/:id]` | Chef: Vorlage anlegen, ändern, löschen |

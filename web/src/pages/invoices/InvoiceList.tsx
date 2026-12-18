@@ -5,10 +5,11 @@ import { Link, useNavigate } from 'react-router';
 import { api, dateDE } from '../../api';
 import { useToast } from '../../ui';
 import { useUrlParam } from '../../urlState';
-import { eur, payOf, stageOf, type InvoiceRow, type InvoiceTemplate, type Summary } from './shared';
+import { PayBadge, StageBadge } from './StatusBadges';
+import { eur, type InvoiceRow, type InvoiceTemplate, type Summary } from './shared';
 
 /** Bearbeitung (intern) und Zahlung (Kundenseite) sind zwei getrennte Filter */
-const STAGE_FILTERS = [['alle', 'Alle'], ['draft', 'Entwurf'], ['review', 'Zur Freigabe'], ['approved', 'Freigegeben'], ['sent', 'Versendet'], ['storno', 'Stornorechnungen']] as const;
+const STAGE_FILTERS = [['alle', 'Alle'], ['draft', 'Entwurf'], ['review', 'Zur Freigabe'], ['approved', 'Freigegeben']] as const;
 const PAY_FILTERS = [['alle', 'Alle'], ['open', 'Offen'], ['overdue', 'Überfällig'], ['paid', 'Bezahlt'], ['cancelled', 'Storniert']] as const;
 
 /** Neue Rechnung: leer, aus einer Vorlage oder als Kopie einer früheren Rechnung */
@@ -96,7 +97,6 @@ export function InvoiceList() {
               <thead><tr><th>Nummer</th><th>Kunde</th><th>Erstellt von</th><th>Datum</th><th className="num">Betrag</th><th>Bearbeitung</th><th>Zahlung</th></tr></thead>
               <tbody>
                 {(list.data ?? []).map((r) => {
-                  const stage = stageOf(r), pay = payOf(r);
                   return (
                     <tr key={r.id}>
                       <td><Link className="link" to={`/rechnungen/${r.id}`}><strong>{r.number ?? 'Entwurf'}</strong></Link>{r.kind === 'storno' && <span className="badge pay-cancelled">Storno</span>}</td>
@@ -104,8 +104,8 @@ export function InvoiceList() {
                       <td>{r.createdByName || <span className="muted">–</span>}</td>
                       <td>{dateDE(r.issueDate)}</td>
                       <td className="num"><strong>{eur(r.grossCents)}</strong></td>
-                      <td><span className={`badge stage-${stage.key}`}>{stage.label}</span>{r.returned && <span className="badge inv-returned">Überarbeiten</span>}</td>
-                      <td>{pay.key === 'none' ? <span className="muted">–</span> : <><span className={`badge pay-${pay.key}`}>{pay.label}</span>{pay.detail && <span className="muted small pay-detail"> {pay.detail}</span>}</>}</td>
+                      <td><StageBadge r={r} />{r.returned && <span className="badge inv-returned">Überarbeiten</span>}</td>
+                      <td><PayBadge r={r} /></td>
                     </tr>
                   );
                 })}
