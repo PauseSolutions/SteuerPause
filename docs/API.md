@@ -111,7 +111,9 @@ Ausführlich in `APP.md`. Für die API besonders relevant:
 | `500` | Serverfehler (`{ "error": "Interner Fehler" }`) | Erneut versuchen / Meldung |
 
 **Fehlercodes (`code`)** – zusätzlich zum Statuscode, stabil und englisch:
-`validation`, `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict`, `unprocessable`, `period_locked`, `rate_limited`, `internal`, `invalid_credentials`, `too_many_attempts`, `wrong_password`, `time_overlap`, `break_required`, `invalid_break`, `project_archived`, `absence_overlap`, `insufficient_vacation`, `no_workdays`, `reason_required`, `year_boundary`, `already_decided`, `already_cancelled`, `cancel_forbidden`, `sick_note_inactive`, `invalid_token`, `after_contract_end`, `empty_sync`, `email_taken`, `name_taken`, `self_demotion`, `last_schedule`, `m365_incomplete`. Neue Codes können hinzukommen; unbekannte Codes wie den Statuscode behandeln.
+`validation`, `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict`, `unprocessable`, `period_locked`, `rate_limited`, `internal`, `invalid_credentials`, `too_many_attempts`, `wrong_password`, `time_overlap`, `break_required`, `invalid_break`, `project_archived`, `absence_overlap`, `insufficient_vacation`, `no_workdays`, `reason_required`, `year_boundary`, `already_decided`, `already_cancelled`, `cancel_forbidden`, `sick_note_inactive`, `invalid_token`, `after_contract_end`, `empty_sync`, `email_taken`, `name_taken`, `self_demotion`, `last_schedule`, `m365_incomplete`, `customer_incomplete` (Kunde ohne Anschrift/E-Mail: keine Rechnung möglich). Neue Codes können hinzukommen; unbekannte Codes wie den Statuscode behandeln.
+
+`break_required` (422) gilt beim Erfassen **und** Verschieben/Ändern: Über 6 Stunden am Stück ohne Pause oder eine zu kurze Gesamtpause (über 6 h: 30 Min., über 9 h: 45 Min.; Pausen zählen ab 15 Min. am Stück) werden nicht gespeichert.
 
 Validierungsfehler (`400`) haben das Format `"feld: Meldung"`, z. B. `"startDate: Datum im Format JJJJ-MM-TT erwartet"`.
 

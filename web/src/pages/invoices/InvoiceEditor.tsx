@@ -254,7 +254,7 @@ export function InvoiceEditor({ me }: { me: Me }) {
               <span className="row" style={{ gap: '0.4rem', flexWrap: 'wrap' }}>
                 <select value={f.customerId} onChange={(e) => set('customerId', e.target.value)} style={{ flex: '1 1 12rem', minWidth: 0 }}>
                   <option value="">– Kunde wählen –</option>
-                  {(customers.data ?? []).filter((c) => !c.archived || c.id === f.customerId).map((c) => <option key={c.id} value={c.id}>{c.name}{c.city ? ` (${c.city})` : ''}</option>)}
+                  {(customers.data ?? []).filter((c) => !c.archived || c.id === f.customerId).map((c) => <option key={c.id} value={c.id}>{c.missing?.length ? '⚠ ' : ''}{c.name}{c.city ? ` (${c.city})` : ''}</option>)}
                 </select>
                 <button type="button" className="btn" onClick={() => setNewCustomer(true)}><UserPlus size={15} /> Neu</button>
                 <button type="button" className="btn" onClick={() => setFromClient(true)} title="Alle Mandanten der Zeiterfassung durchsuchen und als Kunden wählen">Mandant wählen</button>
@@ -269,6 +269,7 @@ export function InvoiceEditor({ me }: { me: Me }) {
             <label className="field" style={{ gridColumn: '1 / -1' }}><span>Einleitung</span><textarea rows={3} value={f.intro} onChange={(e) => set('intro', e.target.value)} maxLength={3000} /></label>
           </div>
 
+          {selCust?.missing?.length ? <p className="notice" role="alert">Rechnung an „{selCust.name}“ ist noch nicht möglich – für die E-Rechnung fehlen beim Kunden: <strong>{selCust.missing.join(', ')}</strong>. <Link to="/rechnungen/kunden" className="link">Kunden ergänzen</Link></p> : null}
           {selCust && <CustomerTimes customer={selCust} serviceFrom={f.serviceFrom} serviceTo={f.serviceTo} />}
 
           <h3 className="sub" style={{ marginTop: '1.2rem' }}>Positionen</h3>

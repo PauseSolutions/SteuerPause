@@ -74,11 +74,18 @@ export function dayIssues(spans: Span[]): { code: IssueCode; message: string }[]
   return out;
 }
 
-/** Wird beim Speichern geprüft: ein Block über 6 Stunden ohne Pause ist nicht zulässig */
+/**
+ * Wird beim Speichern und Verschieben geprüft: Nicht zulässig sind ein Block über 6 Stunden ohne Pause
+ * und eine zu kurze Gesamtpause (über 6 h: 30 min, über 9 h: 45 min; Pausen zählen ab 15 min am Stück).
+ */
 export function blockingMessage(spans: Span[]): string | null {
   const a = analyzeDay(spans);
-  if (a.longestStretchMin <= STRETCH_LIMIT_MIN) return null;
-  return `Mehr als 6 Stunden am Stück ohne Pause (${hm(a.longestStretchMin)}) ist nicht zulässig. Bitte eine Pause eintragen – gesetzlich mindestens 30 Minuten (ab 9 Stunden Arbeitszeit 45 Minuten).`;
+  if (a.longestStretchMin > STRETCH_LIMIT_MIN)
+    return `Mehr als 6 Stunden am Stück ohne Pause (${hm(a.longestStretchMin)}) ist nicht zulässig. Bitte eine Pause eintragen – gesetzlich mindestens 30 Minuten (ab 9 Stunden Arbeitszeit 45 Minuten).`;
+  const need = requiredBreakMin(a.workMin);
+  if (a.breakMin < need)
+    return `So geht das nicht: Bei ${hm(a.workMin)} Arbeitszeit an diesem Tag sind mindestens ${need} Minuten Pause Pflicht (vorhanden: ${a.breakMin} Min.; Pausen zählen ab 15 Minuten am Stück). Bitte die Pause verlängern oder die Zeit anders legen.`;
+  return null;
 }
 
 /**

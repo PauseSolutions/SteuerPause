@@ -75,6 +75,15 @@ export function Clients() {
                   <button type="button" className="btn sm ghost-danger" aria-label={`${c.name} löschen`} onClick={() => { remove.reset(); setDel(c); }}><Trash2 size={14} /></button>
                 </>
               )}
+              {c.kind !== 'internal' && (
+                <div className="row wrap" style={{ flexBasis: '100%', margin: 0, gap: '0.4rem' }}>
+                  {([['street', 'Straße', '12rem'], ['zip', 'PLZ', '5.5rem'], ['city', 'Ort', '9rem'], ['email', 'E-Mail', '14rem']] as const).map(([k, label, w]) => (
+                    <input key={`${k}-${c[k] ?? ''}`} defaultValue={c[k] ?? ''} placeholder={label} aria-label={`${label} ${c.name}`} maxLength={120} style={{ width: w }}
+                      onBlur={(e) => { const v = e.target.value.trim(); if (v !== (c[k] ?? '')) patch.mutate({ id: c.id, body: { [k]: v } }); }} />
+                  ))}
+                  {(!c.street || !c.zip || !c.city || !c.email) && <span className="muted small" title="Für Rechnungen (E-Rechnung) nötig">⚠ Angaben für Rechnung fehlen</span>}
+                </div>
+              )}
             </div>
           ))}
           {list.isLoading && <p className="muted" style={{ padding: '1rem 1.35rem' }}><Loader2 size={14} className="spin" /> Lädt …</p>}

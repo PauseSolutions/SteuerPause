@@ -181,6 +181,7 @@ describe('Mandanten, Leistungen & Zeiterfassung', () => {
     expect(own.every((x: { ownerId: string }) => x.ownerId === ownerId)).toBe(true);
     expect(page1.items[1].ownerId).toBe(ownerId); // direkt nach „Intern“ kommen die eigenen
     expect(page1.items[1].ownerName).toBeTruthy();
+    expect(page1.items[1].street).toBeTruthy(); expect(page1.items[1].email).toMatch(/@/); // Testmandanten haben Anschrift und E-Mail
     const others = (await app.inject({ url: '/api/clients?mine=1&limit=100', headers: admin })).json().items.filter((x: { kind: string }) => x.kind !== 'internal');
     expect(others[0].ownerId).not.toBe(ownerId);
     // „Zuletzt“ wird mit eigenen Mandanten aufgefüllt (jeweils erste Leistung)
@@ -220,6 +221,14 @@ describe('Mandanten, Leistungen & Zeiterfassung', () => {
     expect(cust).toMatchObject({ name: 'Kunde Zeiten GmbH', number: '77001', clientId: cl.id });
     const again = (await app.inject({ method: 'POST', url: '/api/invoicing/customers/from-client', headers: admin, payload: { clientId: cl.id } })).json();
     expect(again.id).toBe(cust.id); // kein Duplikat
+    // ohne Anschrift/E-Mail ist keine E-Rechnung möglich → Kundenliste meldet, was fehlt
+    const listed = (await app.inject({ url: '/api/invoicing/customers', headers: admin })).json().find((c: { id: string }) => c.id === cust.id);
+    expect(listed.missing).toEqual(expect.arrayContaining(['Straße', 'PLZ', 'Ort', 'E-Mail']));
+    // Anschrift am Mandanten ergänzen und als neuer Kunde übernehmen → vollständig
+    const cl2 = (await app.inject({ method: 'POST', url: '/api/clients', headers: admin, payload: { name: 'Voll GmbH', number: '77002', street: 'Weg 1', zip: '20095', city: 'Hamburg', email: 'a@voll.example' } })).json();
+    const cust2 = (await app.inject({ method: 'POST', url: '/api/invoicing/customers/from-client', headers: admin, payload: { clientId: cl2.id } })).json();
+    expect(cust2).toMatchObject({ street: 'Weg 1', city: 'Hamburg', email: 'a@voll.example' });
+    expect((await app.inject({ url: '/api/invoicing/customers', headers: admin })).json().find((c: { id: string }) => c.id === cust2.id).missing).toEqual([]);
     const mk = (h: number, sid: string, d: string) => app.inject({ method: 'POST', url: '/api/time/entries', headers: admin, payload: { startedAt: `2026-03-${d}T0${h}:00:00Z`, endedAt: `2026-03-${d}T0${h + 1}:30:00Z`, clientId: cl.id, serviceId: sid, description: 'Test', noTarget: true } });
     expect((await mk(8, svc[0].id, '10')).statusCode).toBe(201);
     expect((await mk(8, svc[1].id, '11')).statusCode).toBe(201);
@@ -824,17 +833,34 @@ describe('Pausenpflicht (Arbeitszeitgesetz) & Kontrolle', () => {
   it('meldet zu kurze Pausen und Überschreitung von 10 Stunden als Hinweis; Chef sieht alle, MA nur eigene', async () => {
     const ma = await maH();
     const chef = await chefH();
-    // 7 h Arbeit, nur 20 Min. Pause → gespeichert, aber Hinweis
-    const r = await post(ma, { startedAt: '2027-10-02T06:00:00Z', endedAt: '2027-10-02T13:20:00Z', breakAt: '2027-10-02T09:00:00Z', breakMinutes: 20 });
+    // 7 h Arbeit, nur 20 Min. Pause → wird nicht gespeichert (gesetzlich 30 Min.)
+    const short = await post(ma, { startedAt: '2027-10-02T06:00:00Z', endedAt: '2027-10-02T13:20:00Z', breakAt: '2027-10-02T09:00:00Z', breakMinutes: 20 });
+    expect(short.statusCode).toBe(422); expect(short.json().code).toBe('break_required');
+    // über 10 h (mit ausreichender Pause) → gespeichert, aber Hinweis
+    const r = await post(ma, { startedAt: '2027-10-02T06:00:00Z', endedAt: '2027-10-02T18:00:00Z', breaks: [{ at: '2027-10-02T09:30:00Z', minutes: 30 }, { at: '2027-10-02T14:00:00Z', minutes: 30 }] });
     expect(r.statusCode).toBe(201);
-    expect(r.json().warnings[0]).toMatch(/Pause zu kurz/);
+    expect(r.json().warnings[0]).toMatch(/10 Stunden/);
     const all = (await app.inject({ url: '/api/compliance?from=2027-10-01&to=2027-10-30', headers: chef })).json();
     const codes = all.issues.map((i: { code: string; userName: string }) => `${i.userName}:${i.code}`);
-    expect(codes).toContain('Mitarbeiter:break_short');
+    expect(codes).toContain('Mitarbeiter:max_hours');
     const own = (await app.inject({ url: '/api/compliance?from=2027-10-01&to=2027-10-30', headers: ma })).json();
     expect(own.issues.every((i: { userName: string }) => i.userName === 'Mitarbeiter')).toBe(true);
     const me = (await app.inject({ url: '/api/auth/me', headers: chef })).json();
     expect((await app.inject({ url: `/api/compliance?userId=${me.id}`, headers: ma })).statusCode).toBe(403);
+  });
+
+  it('Verschieben/Ändern: eine zu kurze Pause (unter 30 Min. bei über 6 h) wird abgelehnt', async () => {
+    const ma = await maH();
+    const a = (await post(ma, { startedAt: '2027-12-06T06:00:00Z', endedAt: '2027-12-06T10:00:00Z' })).json();
+    const b = (await post(ma, { startedAt: '2027-12-06T10:30:00Z', endedAt: '2027-12-06T14:30:00Z' })).json();
+    expect(b.id).toBeTruthy();
+    // zweiten Block auf 15 Min. Pause heranschieben → 422
+    const mv = await app.inject({ method: 'PATCH', url: `/api/time/entries/${b.id}`, headers: ma, payload: { startedAt: '2027-12-06T10:15:00Z', endedAt: '2027-12-06T14:15:00Z' } });
+    expect(mv.statusCode).toBe(422); expect(mv.json().code).toBe('break_required');
+    expect(mv.json().error).toMatch(/mindestens 30 Minuten/);
+    // 30 Min. bleiben erlaubt
+    expect((await app.inject({ method: 'PATCH', url: `/api/time/entries/${b.id}`, headers: ma, payload: { startedAt: '2027-12-06T10:30:00Z', endedAt: '2027-12-06T14:00:00Z' } })).statusCode).toBe(200);
+    expect(a.id).toBeTruthy();
   });
 
   it('mehrere Pausen: n Pausen ergeben n + 1 Einträge', async () => {

@@ -250,7 +250,7 @@ export function invoicingRoutes(db: Db) {
         q.archived === 'true' ? undefined : eq(invoiceCustomers.archived, false),
         q.q ? or(ilike(invoiceCustomers.name, `%${q.q}%`), ilike(invoiceCustomers.number, `%${q.q}%`), ilike(invoiceCustomers.city, `%${q.q}%`)) : undefined,
       );
-      return db.select().from(invoiceCustomers).where(where).orderBy(asc(invoiceCustomers.name));
+      return (await db.select().from(invoiceCustomers).where(where).orderBy(asc(invoiceCustomers.name))).map((c) => ({ ...c, missing: missingCustomer(c) }));
     });
     app.post('/invoicing/customers', async (req, reply) => {
       const body = customerBody.parse(req.body);
@@ -286,7 +286,7 @@ export function invoicingRoutes(db: Db) {
         return c;
       }
       const [{ n }] = (await db.select({ n: sql<number>`count(*)::int` }).from(invoiceCustomers)) as [{ n: number }];
-      const [c] = await db.insert(invoiceCustomers).values({ number: cl.number ?? `K-${1000 + n + 1}`, name: cl.name, clientId }).returning();
+      const [c] = await db.insert(invoiceCustomers).values({ number: cl.number ?? `K-${1000 + n + 1}`, name: cl.name, clientId, street: cl.street, zip: cl.zip, city: cl.city, country: cl.country || 'Deutschland', email: cl.email, phone: cl.phone }).returning();
       return reply.code(201).send(c);
     });
 
@@ -535,6 +535,7 @@ export function invoicingRoutes(db: Db) {
       const body = invoiceBody.parse({ title: settings.defaults.title, intro: settings.defaults.intro, outro: settings.defaults.outro, ...fromTpl, smallBusiness: settings.defaults.smallBusiness, dueDate: addDays(issue, settings.defaults.paymentDays), ...raw, issueDate: issue });
       const customer = body.customerId ? (await db.select().from(invoiceCustomers).where(eq(invoiceCustomers.id, body.customerId)))[0] : undefined;
       if (body.customerId && !customer) throw new HttpError(404, 'Kunde nicht gefunden');
+      if (customer) { const m = missingCustomer(customer); if (m.length) throw new HttpError(400, `Rechnung an „${customer.name}“ nicht möglich: Beim Kunden fehlen Angaben für die E-Rechnung: ${m.join(', ')}. Bitte zuerst beim Kunden ergänzen.`, 'customer_incomplete'); }
       const { rows, totals } = prepareItems(body.items, body.smallBusiness, (await getActive(db)).tables, { pct: body.discountPct, cents: body.discountCents });
       const id = await db.transaction(async (tx) => {
         const [inv] = await tx.insert(invoices).values({ customerId: customer?.id ?? null, customer: customer ? customerSnap(customer) : { name: '' }, issueDate: body.issueDate, serviceFrom: body.serviceFrom ?? null, serviceTo: body.serviceTo ?? null, dueDate: body.dueDate ?? null, title: body.title, reference: body.reference, intro: body.intro, outro: body.outro, smallBusiness: body.smallBusiness, discountPct: body.discountPct, discountCents: body.discountCents, discountAmountCents: totals.discountAmountCents, netCents: totals.netCents, taxCents: totals.taxCents, grossCents: totals.grossCents, taxBreakdown: totals.breakdown, createdBy: req.user!.id }).returning({ id: invoices.id });
@@ -555,6 +556,7 @@ export function invoicingRoutes(db: Db) {
       const body = invoiceBody.parse(req.body);
       const customer = body.customerId ? (await db.select().from(invoiceCustomers).where(eq(invoiceCustomers.id, body.customerId)))[0] : undefined;
       if (body.customerId && !customer) throw new HttpError(404, 'Kunde nicht gefunden');
+      if (customer) { const m = missingCustomer(customer); if (m.length) throw new HttpError(400, `Rechnung an „${customer.name}“ nicht möglich: Beim Kunden fehlen Angaben für die E-Rechnung: ${m.join(', ')}. Bitte zuerst beim Kunden ergänzen.`, 'customer_incomplete'); }
       const sb = (await getInvoiceSettings(db)).defaults.smallBusiness;
       const { rows, totals } = prepareItems(body.items, sb, (await getActive(db)).tables, { pct: body.discountPct, cents: body.discountCents });
       await db.transaction(async (tx) => {

@@ -178,6 +178,13 @@ export const clients = pgTable(
     source: text('source').notNull().default('manual'),
     /** zuständiger Kollege (Mandantenbetreuer); „Meine Mandanten“ stehen bei der Zeiterfassung zuerst */
     ownerId: uuid('owner_id').references(() => users.id, { onDelete: 'set null' }),
+    /** Anschrift und Kontakt – wird beim Anlegen als Rechnungskunde übernommen (E-Rechnung braucht sie) */
+    street: text('street').notNull().default(''),
+    zip: text('zip').notNull().default(''),
+    city: text('city').notNull().default(''),
+    country: text('country').notNull().default('Deutschland'),
+    email: text('email').notNull().default(''),
+    phone: text('phone').notNull().default(''),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('clients_number_uidx').on(t.number), index('clients_name_idx').on(t.name), index('clients_owner_idx').on(t.ownerId)],

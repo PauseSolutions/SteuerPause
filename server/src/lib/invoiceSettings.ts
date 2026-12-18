@@ -126,12 +126,13 @@ export function missingSettings(s: InvoiceSettings): string[] {
 }
 
 /** Angaben, die der Kunde für eine Rechnung braucht */
-export function missingCustomer(c: { name?: string; street?: string; zip?: string; city?: string; country?: string }): string[] {
+export function missingCustomer(c: { name?: string; street?: string; zip?: string; city?: string; country?: string; email?: string }): string[] {
   const out: string[] = [];
   if (!c.name?.trim()) out.push('Name');
   if (!c.street?.trim()) out.push('Straße');
   if (!c.zip?.trim()) out.push('PLZ');
   if (!c.city?.trim()) out.push('Ort');
   if (!countryCode(c.country ?? 'Deutschland')) out.push('Land');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email?.trim() ?? '')) out.push(c.email?.trim() ? 'E-Mail (ungültig)' : 'E-Mail');
   return out;
 }

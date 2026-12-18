@@ -246,6 +246,13 @@
       "when": 1797597743381,
       "tag": "0034_day_templates",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1797598748792,
+      "tag": "0035_clients_contact",
+      "breakpoints": true
     }
   ]
 }
