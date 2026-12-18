@@ -1,6 +1,6 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Building2, Check, ChevronDown, Home, Loader2, Search } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { api, type Client, type Service } from '../../api';
 
 export type PickedClient = Pick<Client, 'id' | 'kind' | 'number' | 'name'>;
@@ -77,11 +77,16 @@ export function ClientPicker({ value, onChange, autoFocus, label = 'Mandant' }: 
         <div className="cpick-pop">
           <ul id={`${uid}-list`} ref={list} role="listbox" aria-label={`${label} auswählen`} className="cpick-list" onScroll={onScroll} onMouseDown={(e) => e.preventDefault()}>
             {items.map((c, i) => (
-              <li key={c.id} id={`${uid}-o${i}`} role="option" aria-selected={value?.id === c.id} data-active={i === active} className={`cpick-opt ${i === active ? 'on' : ''} ${c.kind === 'internal' ? 'internal' : ''}`} onMouseEnter={() => setActive(i)} onClick={() => pick(c)}>
+              <Fragment key={c.id}>
+                {c.kind !== 'internal' && !q && c.mine && !items[i - 1]?.mine && <li role="presentation" className="cpick-head">Meine Mandanten</li>}
+                {c.kind !== 'internal' && !q && !c.mine && items[i - 1]?.mine && <li role="presentation" className="cpick-head">Alle Mandanten</li>}
+              <li id={`${uid}-o${i}`} role="option" aria-selected={value?.id === c.id} data-active={i === active} className={`cpick-opt ${i === active ? 'on' : ''} ${c.kind === 'internal' ? 'internal' : ''}`} onMouseEnter={() => setActive(i)} onClick={() => pick(c)}>
                 {c.kind === 'internal' ? <Home size={15} aria-hidden="true" /> : <span className="cpick-no">{c.number ?? '–'}</span>}
                 <span className="cpick-name">{c.kind === 'internal' ? 'Intern' : c.name}{c.kind === 'internal' && <span className="muted small"> · Schulung, Verwaltung …</span>}</span>
+                {c.mine && <span className="cpick-mine">Meine</span>}
                 {value?.id === c.id && <Check size={15} aria-hidden="true" />}
               </li>
+              </Fragment>
             ))}
             {res.isFetching && items.length === 0 && <li className="cpick-info"><Loader2 size={14} className="spin" /> Suche …</li>}
             {!res.isFetching && items.length === 0 && <li className="cpick-info">Kein Mandant gefunden</li>}

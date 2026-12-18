@@ -12,7 +12,7 @@ test('Zeiterfassung: Pausenpflicht im Dialog, Eintrag wird gespeichert und angez
   await dialog.getByLabel('Ende', { exact: true }).fill('16:00');
 
   // 8 Stunden ohne Pause: Fehler-Kachel, Speichern gesperrt
-  await expect(dialog.getByText(/8:00 Std\. am Stück ohne Pause/)).toBeVisible();
+  await expect(dialog.getByText(/8:00 Std\. am Stück ohne Pause/).first()).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Speichern' })).toBeDisabled();
 
   // Pause eintragen: Fehler verschwindet, Vorschau zeigt zwei Einträge

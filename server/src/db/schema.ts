@@ -170,9 +170,11 @@ export const clients = pgTable(
     active: boolean('active').notNull().default(true),
     /** 'manual' | 'datev' | 'demo' – Testmandanten lassen sich gesammelt entfernen */
     source: text('source').notNull().default('manual'),
+    /** zuständiger Kollege (Mandantenbetreuer); „Meine Mandanten“ stehen bei der Zeiterfassung zuerst */
+    ownerId: uuid('owner_id').references(() => users.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex('clients_number_uidx').on(t.number), index('clients_name_idx').on(t.name)],
+  (t) => [uniqueIndex('clients_number_uidx').on(t.number), index('clients_name_idx').on(t.name), index('clients_owner_idx').on(t.ownerId)],
 );
 
 /** Leistungen je Mandant (z. B. Buchhaltung, Jahresabschluss) bzw. interne Kategorien beim Eintrag „Intern“ */

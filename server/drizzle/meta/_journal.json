@@ -225,6 +225,13 @@
       "when": 1797589529892,
       "tag": "0031_clients_services",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797594678170,
+      "tag": "0032_clients_owner",
+      "breakpoints": true
     }
   ]
 }

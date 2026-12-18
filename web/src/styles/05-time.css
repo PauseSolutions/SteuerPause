@@ -173,3 +173,28 @@ dialog.tt-wide { width: min(720px, 96vw); max-height: 94vh; overflow-y: auto; }
 .todo strong { color: var(--danger, #c62828); }
 .todo ul { margin: 0.35rem 0 0; padding-left: 1.2rem; display: grid; gap: 0.3rem; }
 .todo .fix-pause { color: var(--danger, #c62828); }
+
+/* Zeitleiste, Kacheln, Schnellwahl */
+.tbar { position: relative; display: flex; height: 48px; border-radius: 12px; overflow: visible; background: var(--surface-2); touch-action: none; user-select: none; }
+.tseg { position: relative; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 650; font-size: 0.8rem; white-space: nowrap; padding: 0 0.3rem; min-width: 3px; }
+.tseg:first-child { border-radius: 12px 0 0 12px; } .tseg:last-child { border-radius: 0 12px 12px 0; } .tseg:only-child { border-radius: 12px; }
+.tseg.pause { background: repeating-linear-gradient(45deg, var(--border), var(--border) 6px, transparent 6px, transparent 12px); color: var(--muted); }
+.tseg.empty { background: var(--surface-2); color: var(--muted); }
+.tgrip { position: absolute; right: -8px; top: -3px; bottom: -3px; width: 16px; cursor: ew-resize; z-index: 3; display: grid; place-items: center; }
+.tgrip::after { content: ''; width: 5px; height: 100%; border-radius: 3px; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35); }
+.tscale { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--muted); margin-top: 3px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.5rem; }
+.tile { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; border: 1px solid var(--border); border-left: 5px solid var(--c, var(--primary)); background: var(--surface); color: var(--text); border-radius: 12px; padding: 0.5rem 0.75rem; cursor: pointer; min-width: 0; }
+.tile:hover { box-shadow: 0 4px 14px rgb(0 0 0 / 0.12); }
+.tile b { font-size: 0.9rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile span { color: var(--muted); font-size: 0.8rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tiles-lab { font-size: 0.8rem; color: var(--muted); margin: 0.2rem 0 0.3rem; display: flex; gap: 0.3rem; align-items: center; }
+.presets { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.presets button { border: 1px solid rgb(255 255 255 / 0.45); background: rgb(255 255 255 / 0.12); color: #fff; border-radius: 999px; padding: 0.2rem 0.75rem; font-size: 0.85rem; cursor: pointer; }
+.presets button:hover { background: rgb(255 255 255 / 0.25); }
+.cpick-head { padding: 0.35rem 0.65rem 0.15rem; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); list-style: none; }
+.cpick-mine { margin-left: auto; font-size: 0.7rem; font-weight: 650; color: var(--primary); background: var(--primary-soft); border-radius: 999px; padding: 0 0.5rem; }
+.md-body > * { min-width: 0; }
+.tseg { min-width: 0; }
+.tlab { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.tbar { max-width: 100%; }

@@ -172,6 +172,21 @@ describe('Mandanten, Leistungen & Zeiterfassung', () => {
     await app.inject({ method: 'POST', url: '/api/time/entries', headers: emp, payload: { clientId: c.id, serviceId: svc[2].id, startedAt: '2027-05-03T08:00:00Z', endedAt: '2027-05-03T10:00:00Z' } });
     const recent = (await app.inject({ url: '/api/clients/recent', headers: emp })).json();
     expect(recent[0]).toMatchObject({ clientId: c.id, serviceId: svc[2].id });
+    // Jeder Testmandant gehört einem Kollegen; eigene stehen zuerst, „mine=1“ zeigt nur eigene (plus Intern)
+    const mine = (await app.inject({ url: '/api/clients?mine=1&limit=100', headers: emp })).json();
+    const own = mine.items.filter((x: { kind: string }) => x.kind !== 'internal');
+    expect(own.length).toBeGreaterThan(50);
+    const ownerId = own[0].ownerId;
+    expect(ownerId).toBeTruthy();
+    expect(own.every((x: { ownerId: string }) => x.ownerId === ownerId)).toBe(true);
+    expect(page1.items[1].ownerId).toBe(ownerId); // direkt nach „Intern“ kommen die eigenen
+    expect(page1.items[1].ownerName).toBeTruthy();
+    const others = (await app.inject({ url: '/api/clients?mine=1&limit=100', headers: admin })).json().items.filter((x: { kind: string }) => x.kind !== 'internal');
+    expect(others[0].ownerId).not.toBe(ownerId);
+    // „Zuletzt“ wird mit eigenen Mandanten aufgefüllt (jeweils erste Leistung)
+    expect(recent.length).toBe(8);
+    expect(recent.some((x: { reason: string }) => x.reason === 'own')).toBe(true);
+    expect(recent[0].reason).toBe('recent');
     // Testmandanten entfernen: ohne Buchungen weg, mit Buchungen archiviert
     const rm = (await app.inject({ method: 'DELETE', url: '/api/clients/demo', headers: admin })).json();
     expect(rm).toEqual({ deleted: 799, archived: 1 });

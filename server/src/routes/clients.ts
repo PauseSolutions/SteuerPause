@@ -2,7 +2,7 @@ import { and, asc, desc, eq, ilike, inArray, ne, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Db } from '../db/index.js';
-import { clients, clientServices, timeEntries } from '../db/schema.js';
+import { clients, clientServices, timeEntries, users } from '../db/schema.js';
 import { requireRole } from '../lib/auth.js';
 import { HttpError, uuid } from '../lib/http.js';
 
@@ -31,19 +31,21 @@ export function clientRoutes(db: Db) {
      * Der Eintrag „Intern“ steht immer zuerst. Archivierte Mandanten nur mit `inactive=1`.
      */
     app.get('/clients', async (req) => {
-      const q = z.object({ q: z.string().trim().max(100).optional(), limit: z.coerce.number().int().min(1).max(100).default(30), offset: z.coerce.number().int().min(0).default(0), inactive: z.enum(['0', '1']).default('0') }).parse(req.query);
+      const q = z.object({ q: z.string().trim().max(100).optional(), limit: z.coerce.number().int().min(1).max(100).default(30), offset: z.coerce.number().int().min(0).default(0), inactive: z.enum(['0', '1']).default('0'), mine: z.enum(['0', '1']).default('0') }).parse(req.query);
+      const me = req.user!.id;
       const term = q.q?.replace(/[%_\\]/g, (m) => `\\${m}`);
       const where = and(
         q.inactive === '1' ? undefined : eq(clients.active, true),
+        q.mine === '1' ? or(eq(clients.ownerId, me), eq(clients.kind, 'internal')) : undefined,
         term ? or(ilike(clients.name, `%${term}%`), ilike(sql`coalesce(${clients.number}, '')`, `${term}%`)) : undefined,
       );
       const rank = term ? sql`(case when ${clients.number} = ${q.q} then 0 when ${clients.name} ilike ${`${term}%`} then 1 else 2 end)` : undefined;
       const [items, counted] = await Promise.all([
         db
-          .select({ id: clients.id, kind: clients.kind, number: clients.number, name: clients.name, active: clients.active, source: clients.source, serviceCount: sql<number>`(select count(*)::int from client_services s where s.client_id = clients.id and s.active)` })
+          .select({ id: clients.id, kind: clients.kind, number: clients.number, name: clients.name, active: clients.active, source: clients.source, ownerId: clients.ownerId, mine: sql<boolean>`coalesce(${clients.ownerId} = ${me}, false)`, ownerName: sql<string | null>`(select u.name from users u where u.id = clients.owner_id)`, serviceCount: sql<number>`(select count(*)::int from client_services s where s.client_id = clients.id and s.active)` })
           .from(clients)
           .where(where)
-          .orderBy(...[desc(sql`${clients.kind} = 'internal'`), ...(rank ? [rank] : []), asc(clients.name)])
+          .orderBy(...[desc(sql`${clients.kind} = 'internal'`), desc(sql`coalesce(${clients.ownerId} = ${me}, false)`), ...(rank ? [rank] : []), asc(clients.name)])
           .limit(q.limit + 1)
           .offset(q.offset),
         db.select({ n: sql<number>`count(*)::int` }).from(clients).where(where),
@@ -62,7 +64,20 @@ export function clientRoutes(db: Db) {
         .groupBy(timeEntries.clientId, timeEntries.serviceId, clients.name, clients.number, clients.kind, clientServices.name)
         .orderBy(desc(sql`max(${timeEntries.startedAt})`))
         .limit(8);
-      return rows.map(({ at: _at, ...r }) => r);
+      const recent = rows.map(({ at: _at, ...r }) => ({ ...r, reason: 'recent' as const }));
+      if (recent.length >= 8) return recent;
+      /* Noch wenig Verlauf (z. B. neue Kollegin): mit den eigenen Mandanten auffüllen, jeweils mit der ersten Leistung */
+      const seen = new Set(recent.map((r) => r.clientId));
+      const own = await db
+        .select({ clientId: clients.id, clientName: clients.name, clientNumber: clients.number, kind: clients.kind, serviceId: clientServices.id, serviceName: clientServices.name })
+        .from(clients)
+        .innerJoin(clientServices, and(eq(clientServices.clientId, clients.id), eq(clientServices.active, true)))
+        .where(and(eq(clients.ownerId, req.user!.id), eq(clients.active, true)))
+        .orderBy(asc(clients.name), asc(clientServices.sort))
+        .limit(200);
+      const firstPer = new Map<string, (typeof own)[number]>();
+      for (const o of own) if (!seen.has(o.clientId) && !firstPer.has(o.clientId)) firstPer.set(o.clientId, o);
+      return [...recent, ...[...firstPer.values()].slice(0, 8 - recent.length).map((o) => ({ ...o, reason: 'own' as const }))];
     });
 
     /** Leistungen (bzw. interne Kategorien) eines Mandanten; für Chefs mit archivierten und Anzahl der Buchungen */
@@ -79,10 +94,10 @@ export function clientRoutes(db: Db) {
     });
 
     app.post('/clients', chef, async (req, reply) => {
-      const body = z.object({ name: nameSchema, number: numberSchema }).parse(req.body);
+      const body = z.object({ name: nameSchema, number: numberSchema, ownerId: uuid.nullish().transform((v) => v ?? null) }).parse(req.body);
       if (body.number && (await db.select({ id: clients.id }).from(clients).where(eq(clients.number, body.number))).length) throw dupeNumber();
       const created = await db.transaction(async (tx) => {
-        const [c] = await tx.insert(clients).values({ kind: 'client', name: body.name, number: body.number }).returning();
+        const [c] = await tx.insert(clients).values({ kind: 'client', name: body.name, number: body.number, ownerId: body.ownerId }).returning();
         await tx.insert(clientServices).values(DEFAULT_SERVICES.map((name, i) => ({ clientId: c!.id, name, sort: i })));
         return c!;
       });
@@ -91,7 +106,7 @@ export function clientRoutes(db: Db) {
 
     app.patch('/clients/:id', chef, async (req) => {
       const { id } = z.object({ id: uuid }).parse(req.params);
-      const body = z.object({ name: nameSchema, number: numberSchema, active: z.boolean() }).partial().parse(req.body);
+      const body = z.object({ name: nameSchema, number: numberSchema, active: z.boolean(), ownerId: uuid.nullable() }).partial().parse(req.body);
       const [cur] = await db.select().from(clients).where(eq(clients.id, id));
       if (!cur) throw new HttpError(404, 'Mandant nicht gefunden');
       if (cur.kind === 'internal' && body.active === false) throw new HttpError(409, '„Intern“ kann nicht archiviert werden', 'conflict');
@@ -148,10 +163,12 @@ export function clientRoutes(db: Db) {
       const { count } = z.object({ count: z.number().int().min(1).max(2000).default(800) }).parse(req.body ?? {});
       return db.transaction(async (tx) => {
         const have = new Set((await tx.select({ number: clients.number }).from(clients)).map((c) => c.number));
-        const rows: { kind: string; number: string; name: string; source: string }[] = [];
+        /* jeder Testmandant gehört einem (aktiven) Kollegen – reihum verteilt, damit „Meine Mandanten“ sich testen lässt */
+        const staff = (await tx.select({ id: users.id }).from(users).where(and(eq(users.active, true), eq(users.archived, false))).orderBy(asc(users.name))).map((u) => u.id);
+        const rows: { kind: string; number: string; name: string; source: string; ownerId: string | null }[] = [];
         for (let i = 0, nr = 10001; rows.length < count; i++, nr++) {
           while (have.has(String(nr))) nr++;
-          rows.push({ kind: 'client', number: String(nr), name: demoName(i), source: 'demo' });
+          rows.push({ kind: 'client', number: String(nr), name: demoName(i), source: 'demo', ownerId: staff.length ? staff[i % staff.length]! : null });
         }
         let created = 0;
         for (let k = 0; k < rows.length; k += 200) {

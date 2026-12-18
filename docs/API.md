@@ -2040,13 +2040,13 @@ Stammdaten und firmenweite Einstellungen.
 
 Jede Zeit gehört zu **einem Mandanten und einer Leistung** (Pflicht beim Erfassen). „Intern“ ist ein besonderer Mandant (`kind: "internal"`, ohne Nummer), dessen Leistungen die internen Kategorien sind (Schulung, Verwaltung, Akquise, Team & Organisation, Ohne Kategorie). Jeder Mandant (`kind: "client"`, `number` = DATEV-Mandantennummer, eindeutig) hat Leistungen (Standard: Buchhaltung, Jahresabschluss, Lohn & Gehalt, Steuererklärungen, Beratung); später kommen beide aus dem DATEV-Sync (`source: "datev"`).
 
-**`GET /clients`** (angemeldet) – Query `q` (Nummer oder Name, Teiltreffer), `limit` (Standard 30, max. 100), `offset`, `inactive=1` (auch archivierte). Antwort: `{ items: [{ id, kind, number, name, active, source, serviceCount }], total, hasMore }`. Sortierung: Intern, dann Treffergüte, dann Name. Gedacht für ein Suchfeld mit Nachladen (800+ Mandanten).
+**`GET /clients`** (angemeldet) – Query `q` (Nummer oder Name, Teiltreffer), `limit` (Standard 30, max. 100), `offset`, `inactive=1` (auch archivierte). Antwort: `{ items: [{ id, kind, number, name, active, source, serviceCount }], total, hasMore }`. Jeder Mandant hat optional einen Betreuer (`ownerId`, `ownerName`); `mine: true` = gehört der angemeldeten Person, `mine=1` als Query zeigt nur eigene (plus Intern). Sortierung: Intern, eigene Mandanten, dann Treffergüte, dann Name. Gedacht für ein Suchfeld mit Nachladen (800+ Mandanten).
 
-**`GET /clients/recent`** – bis zu 8 zuletzt gebuchte Kombinationen `{ clientId, serviceId, clientName, clientNumber, kind, serviceName }`.
+**`GET /clients/recent`** – bis zu 8 Kombinationen `{ clientId, serviceId, clientName, clientNumber, kind, serviceName, reason }`: zuerst die zuletzt gebuchten (`reason: "recent"`), mit wenig Verlauf aufgefüllt durch eigene Mandanten mit ihrer ersten Leistung (`reason: "own"`).
 
 **`GET /clients/{id}/services`** – `[{ id, name, sort, active, entryCount }]`; Chef kann mit `?all=1` archivierte einschließen.
 
-**Chef:** `POST /clients { name, number? }` (409 `name_taken` bei doppelter Nummer), `PATCH /clients/{id} { name?, number?, active? }`, `DELETE /clients/{id}` (409, wenn gebucht oder „Intern“ – dann archivieren), `POST /clients/{id}/services { name }`, `PATCH|DELETE /clients/{id}/services/{sid}`, `POST /clients/demo { count? }` (Testmandanten ab Nr. 10001), `DELETE /clients/demo` → `{ deleted, archived }`.
+**Chef:** `POST /clients { name, number?, ownerId? }` (409 `name_taken` bei doppelter Nummer), `PATCH /clients/{id} { name?, number?, active?, ownerId? }`, `DELETE /clients/{id}` (409, wenn gebucht oder „Intern“ – dann archivieren), `POST /clients/{id}/services { name }`, `PATCH|DELETE /clients/{id}/services/{sid}`, `POST /clients/demo { count? }` (Testmandanten ab Nr. 10001, reihum den aktiven Kollegen als Betreuer zugeordnet), `DELETE /clients/demo` → `{ deleted, archived }`.
 
 ### `GET /states` – Bundesländer
 

@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { Clock, Minus, Plus, Trash2, TriangleAlert, X, Zap } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, dateTimeDE, localISODate, type Entry, type RecentTarget } from '../../api';
 import { DateField, ErrorMsg, TimeField } from '../../ui';
 
 import { hhmm, hue } from './helpers';
 import { checkBreaks, fromMin, segmentsText, toMin } from './breaks';
+import { TimeBar } from './TimeBar';
 import { ClientPicker, ServiceChips, clientText, type PickedClient } from './ClientPicker';
 
 /* ---------- Dialog zum Anlegen/Bearbeiten: Arbeitszeit + was in dieser Zeit gemacht wurde ---------- */
@@ -82,10 +83,28 @@ export function EntryDialog({ init, offDay, onClose, onSave, onDelete, pending, 
 
   /* ----- Zuletzt verwendet: ein Klick füllt die erste leere Tätigkeit (sonst die letzte) ----- */
   const recent = useQuery({ queryKey: ['clients-recent'], queryFn: () => api<RecentTarget[]>('/clients/recent'), staleTime: 30_000, enabled: !e });
+  /** Kachel angeklickt: füllt die erste leere Tätigkeit (= ganze Zeit), sonst kommt eine neue dazu und teilt die größte Tätigkeit */
   const applyRecent = (t: RecentTarget) => {
-    const target = rows.find((r) => !r.client || !r.serviceId) ?? rows[rows.length - 1]!;
-    setRow(target.key, { client: { id: t.clientId, kind: t.kind as 'internal' | 'client', number: t.clientNumber, name: t.clientName }, serviceId: t.serviceId });
+    const pick: PickedClient = { id: t.clientId, kind: t.kind as 'internal' | 'client', number: t.clientNumber, name: t.clientName };
+    setRows((l) => {
+      const empty = l.find((r) => !r.client || !r.serviceId);
+      if (empty) return l.map((r) => (r.key === empty.key ? { ...r, client: pick, serviceId: t.serviceId } : r));
+      if (l.length >= 12) return l;
+      const base = l.map((r) => ({ ...r, minutes: l.length > 1 ? r.minutes : netMin }));
+      const big = base.reduce((m, r) => (r.minutes > m.minutes ? r : m), base[0]!);
+      if (big.minutes < 2) return l;
+      const give = Math.min(big.minutes - 1, Math.max(1, Math.round(big.minutes / 2 / 15) * 15 || 1));
+      return [...base.map((r) => (r.key === big.key ? { ...r, minutes: r.minutes - give } : r)), newRow({ client: pick, serviceId: t.serviceId, minutes: give })];
+    });
   };
+  /** Trenner in der Zeitleiste gezogen: Zeit wandert zwischen Tätigkeit i und i+1 */
+  const moveSplit = (i: number, nm: number) => setRows((l) => {
+    const a = l[i], b = l[i + 1];
+    if (!a || !b || a.minutes + b.minutes < 30) return l;
+    const tot = a.minutes + b.minutes;
+    const v = Math.max(15, Math.min(tot - 15, nm));
+    return v === a.minutes ? l : l.map((r, k) => (k === i ? { ...r, minutes: v } : k === i + 1 ? { ...r, minutes: tot - v } : r));
+  });
 
   /* ----- Pause schnell: Voreinstellungen setzen die Dauer und legen den Beginn passend (12:00, sonst Mitte) ----- */
   const quickPause = (min: number) => {
@@ -137,7 +156,6 @@ export function EntryDialog({ init, offDay, onClose, onSave, onDelete, pending, 
   };
 
   const blocked = todo.length > 0;
-  const split = useMemo(() => rows.map((r) => ({ key: r.key, w: Math.max(0, r.minutes), h: hue(r.client?.id ?? null), set: !!r.client })), [rows]);
 
   return (
     <dialog
@@ -157,6 +175,14 @@ export function EntryDialog({ init, offDay, onClose, onSave, onDelete, pending, 
           <label className="c2">Datum<DateField required value={date} onChange={setDate} label="Datum" /></label>
           <label className="c1">Beginn<TimeField required value={start} onChange={setStart} label="Beginn" /></label>
           <label className="c1">Ende<TimeField required value={end} onChange={setEnd} label="Ende" /></label>
+          {!e && (
+            <div className="md-full presets" aria-label="Schnellwahl Zeit">
+              <button type="button" onClick={() => { setStart('08:00'); setEnd('16:30'); setBrks([{ at: '12:00', min: 30 }]); }}>Standardtag 8–16:30</button>
+              <button type="button" onClick={() => { setStart('08:00'); setEnd('12:00'); setBrks([{ at: '', min: 0 }]); }}>Vormittag</button>
+              <button type="button" onClick={() => { setStart('13:00'); setEnd('17:00'); setBrks([{ at: '', min: 0 }]); }}>Nachmittag</button>
+              <button type="button" onClick={() => { const d = new Date(); setEnd(fromMin(Math.round((d.getHours() * 60 + d.getMinutes()) / 5) * 5)); }}>Ende = jetzt</button>
+            </div>
+          )}
           <div className="md-full pauses">
             <span className="pauses-label">{brks.length > 1 ? 'Pausen' : 'Pause'} (ab 6 Std. Pflicht)</span>
             {brks.map((b, i) => (
@@ -189,21 +215,39 @@ export function EntryDialog({ init, offDay, onClose, onSave, onDelete, pending, 
         <div className="md-body">
           <div className="act-head">
             <h3>Was hast du in dieser Zeit gemacht?</h3>
-            {!e && recent.data && recent.data.length > 0 && (
-              <div className="recent" aria-label="Zuletzt verwendet">
-                <span className="recent-lab"><Zap size={13} /> Zuletzt</span>
-                {recent.data.slice(0, 5).map((t) => (
-                  <button key={`${t.clientId}${t.serviceId}`} type="button" className="recent-chip" onClick={() => applyRecent(t)} title={`${clientText({ number: t.clientNumber, name: t.clientName })} · ${t.serviceName}`}>
-                    <span>{t.kind === 'internal' ? 'Intern' : t.clientName}</span><em>{t.serviceName}</em>
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
 
-          {multi && (
-            <div className="split" role="img" aria-label="Aufteilung der Arbeitszeit">
-              {split.map((s) => <span key={s.key} style={{ flexGrow: Math.max(s.w, 1), background: s.set ? `hsl(${s.h} 60% 50%)` : 'var(--border)' }} />)}
+          {netMin > 0 && (
+            <div>
+              <TimeBar
+                gross={Math.max(1, toMin(end) - toMin(start))}
+                pauses={brks.filter((b) => b.at && b.min > 0).map((b) => ({ off: toMin(b.at) - toMin(start), min: b.min }))}
+                acts={rows.map((r) => ({ key: r.key, minutes: multi ? r.minutes : netMin, color: r.client ? `hsl(${hue(r.client.id)} 60% 48%)` : 'transparent', label: r.client ? (r.client.kind === 'internal' ? 'Intern' : r.client.name) : '' }))}
+                editable={multi}
+                onMove={moveSplit}
+              />
+              <div className="tscale"><span>{start}</span>{multi && <span>Trenner ziehen oder unten Dauer ändern</span>}<span>{end}</span></div>
+            </div>
+          )}
+
+          {!e && recent.data && recent.data.length > 0 && (
+            <div aria-label="Schnellwahl Mandanten">
+              {(['recent', 'own'] as const).map((why) => {
+                const list = recent.data!.filter((t) => (t.reason ?? 'recent') === why).slice(0, why === 'recent' ? 6 : 4);
+                return list.length > 0 && (
+                  <div key={why}>
+                    <div className="tiles-lab">{why === 'recent' ? <><Zap size={13} /> Zuletzt gebucht – ein Klick</> : <>Meine Mandanten</>}</div>
+                    <div className="tiles">
+                      {list.map((t) => (
+                        <button key={`${t.clientId}${t.serviceId}`} type="button" className="tile" style={{ ['--c' as string]: t.kind === 'internal' ? 'var(--muted)' : `hsl(${hue(t.clientId)} 60% 48%)` }} onClick={() => applyRecent(t)} title={`${clientText({ number: t.clientNumber, name: t.clientName })} · ${t.serviceName}`}>
+                          <b>{t.kind === 'internal' ? 'Intern' : t.clientName}</b>
+                          <span>{t.clientNumber ? `${t.clientNumber} · ` : ''}{t.serviceName}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
 

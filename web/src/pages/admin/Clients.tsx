@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Building2, FlaskConical, Home, ListChecks, Loader2, Plus, Search, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { api, type Client, type Service } from '../../api';
+import { api, type Client, type Service, type User } from '../../api';
 import { Card, ConfirmDialog, ErrorMsg, formData, post, useApiMutation } from '../../ui';
 
 interface Page { items: (Client & { serviceCount: number })[]; total: number; hasMore: boolean }
@@ -23,6 +23,7 @@ export function Clients() {
     queryFn: ({ pageParam }) => api<Page>(`/clients?limit=${LIMIT}&offset=${pageParam}&q=${encodeURIComponent(dq)}${inactive ? '&inactive=1' : ''}`),
     getNextPageParam: (last, all) => (last.hasMore ? all.reduce((s, p) => s + p.items.length, 0) : undefined),
   });
+  const users = useQuery({ queryKey: ['users'], queryFn: () => api<User[]>('/users') });
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
   const total = list.data?.pages[0]?.total ?? 0;
   const refresh = [['clients-admin'], ['clients-recent']];
@@ -36,7 +37,7 @@ export function Clients() {
   return (
     <>
       <Card title="Neuer Mandant">
-        <p className="muted" style={{ marginTop: 0 }}>Bei jeder Zeit wählt man Mandant und Leistung. Jeder neue Mandant bekommt 5 Standard-Leistungen. Später kommen Mandanten und Leistungen aus dem DATEV-Sync.</p>
+        <p className="muted" style={{ marginTop: 0 }}>Bei jeder Zeit wählt man Mandant und Leistung. Jeder Mandant hat einen Betreuer (Kollegen sehen ihre eigenen Mandanten bei der Zeiterfassung zuerst) und 5 Standard-Leistungen. Später kommen Mandanten und Leistungen aus dem DATEV-Sync.</p>
         <form className="row wrap" style={{ marginBottom: 0 }} onSubmit={(e) => { const f = formData(e); add.mutate({ name: f.name!, ...(f.number ? { number: f.number } : {}) }); e.currentTarget.reset(); }}>
           <input name="number" placeholder="Nr. (DATEV)" maxLength={20} style={{ width: '8rem' }} />
           <input name="name" placeholder="Name des Mandanten" required maxLength={120} className="grow" />
@@ -60,6 +61,12 @@ export function Clients() {
                   <span className="muted nowrap" style={{ minWidth: '4.5rem' }}>{c.number ?? '–'}</span>
                   <input className="grow" defaultValue={c.name} maxLength={120} aria-label={`Name ${c.name}`} key={c.name} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== c.name) patch.mutate({ id: c.id, body: { name: v } }); else e.target.value = c.name; }} />
                 </>}
+              {c.kind !== 'internal' && (
+                <select aria-label={`Betreuer ${c.name}`} value={c.ownerId ?? ''} onChange={(e) => patch.mutate({ id: c.id, body: { ownerId: e.target.value || null } })} style={{ maxWidth: '10rem' }}>
+                  <option value="">ohne Betreuer</option>
+                  {(users.data ?? []).filter((u) => !u.archived || u.id === c.ownerId).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                </select>
+              )}
               {c.source === 'demo' && <span className="badge" title="Testdaten">Test</span>}
               <button type="button" className="btn sm" onClick={() => setSvc(c)}><ListChecks size={14} /> {c.kind === 'internal' ? 'Kategorien' : 'Leistungen'} ({c.serviceCount})</button>
               {c.kind !== 'internal' && (
@@ -78,7 +85,7 @@ export function Clients() {
       </Card>
 
       <Card title="Testdaten">
-        <p className="muted" style={{ marginTop: 0 }}>Zum Ausprobieren: 800 Pseudo-Mandanten (Nr. ab 10001) mit je 5 Standard-Leistungen. Beim Entfernen werden unbenutzte gelöscht, bereits gebuchte archiviert.</p>
+        <p className="muted" style={{ marginTop: 0 }}>Zum Ausprobieren: 800 Pseudo-Mandanten (Nr. ab 10001) mit je 5 Standard-Leistungen, reihum auf die Kollegen als Betreuer verteilt. Beim Entfernen werden unbenutzte gelöscht, bereits gebuchte archiviert.</p>
         <div className="row wrap" style={{ marginBottom: 0 }}>
           <button className="btn" disabled={demo.isPending} onClick={() => demo.mutate()}><FlaskConical size={16} /> {demo.isPending ? 'Erzeuge …' : '800 Testmandanten erzeugen'}</button>
           <button className="btn ghost-danger" disabled={demoOff.isPending} onClick={() => demoOff.mutate()}><Trash2 size={16} /> Testmandanten entfernen</button>
