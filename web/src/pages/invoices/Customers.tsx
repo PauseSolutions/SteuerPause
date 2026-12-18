@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api';
 import { Card, ConfirmDialog, ErrorMsg, Field, useToast } from '../../ui';
 import { useUrlParam } from '../../urlState';
+import { FromClientDialog } from './CustomerTimes';
 import type { Customer } from './shared';
 
 const EMPTY = { number: '', name: '', contact: '', street: '', zip: '', city: '', country: 'Deutschland', email: '', phone: '', vatId: '', leitwegId: '', notes: '' };
@@ -54,6 +55,7 @@ export function CustomersPage() {
   const list = useQuery({ queryKey: ['customers', q], queryFn: () => api<Customer[]>(`/invoicing/customers?archived=true${q ? `&q=${encodeURIComponent(q)}` : ''}`) });
   const [edit, setEdit] = useState<Customer | 'new' | null>(null);
   const [del, setDel] = useState<Customer | null>(null);
+  const [fromClient, setFromClient] = useState(false);
   const refresh = () => { void qc.invalidateQueries({ queryKey: ['customers'] }); };
   const archive = async (c: Customer) => { try { await api(`/invoicing/customers/${c.id}`, { method: 'PATCH', body: { archived: !c.archived } }); refresh(); } catch (e) { toast((e as Error).message, 'error'); } };
   const remove = async (c: Customer) => {
@@ -63,7 +65,7 @@ export function CustomersPage() {
     <>
       <div className="abs-toolbar">
         <div className="abs-title"><h2>Kunden</h2><span className="muted small">Mandanten und Rechnungsempfänger</span></div>
-        <div className="row"><input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Suchen …" aria-label="Kunden suchen" /><button type="button" className="btn primary" onClick={() => setEdit('new')}><Plus size={17} /> Neuer Kunde</button></div>
+        <div className="row"><input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Suchen …" aria-label="Kunden suchen" /><button type="button" className="btn" onClick={() => setFromClient(true)}>Aus Mandant übernehmen</button><button type="button" className="btn primary" onClick={() => setEdit('new')}><Plus size={17} /> Neuer Kunde</button></div>
       </div>
       <Card>
         {list.data && list.data.length === 0 ? <div className="empty"><strong>Noch keine Kunden</strong><span>Lege den ersten Kunden an – oder direkt beim Schreiben einer Rechnung.</span></div> : (
@@ -74,7 +76,7 @@ export function CustomersPage() {
                 {(list.data ?? []).map((c) => (
                   <tr key={c.id} className={c.archived ? 'dim' : ''}>
                     <td className="nowrap">{c.number}</td>
-                    <td><strong>{c.name}</strong>{c.archived && <span className="badge cancelled" style={{ marginLeft: '0.4rem' }}>archiviert</span>}{c.contact && <div className="muted small">{c.contact}</div>}</td>
+                    <td><strong>{c.name}</strong>{c.archived && <span className="badge cancelled" style={{ marginLeft: '0.4rem' }}>archiviert</span>}{c.clientId && <span className="badge" style={{ marginLeft: '0.4rem' }} title="Mit einem Mandanten der Zeiterfassung verknüpft – bei der Rechnung werden gebuchte Zeiten angezeigt">Mandant</span>}{c.contact && <div className="muted small">{c.contact}</div>}</td>
                     <td>{[c.street, [c.zip, c.city].filter(Boolean).join(' ')].filter(Boolean).join(', ') || '–'}</td>
                     <td>{c.email || '–'}{c.phone && <div className="muted small">{c.phone}</div>}</td>
                     <td className="num nowrap">
@@ -89,6 +91,7 @@ export function CustomersPage() {
           </div>
         )}
       </Card>
+      {fromClient && <FromClientDialog onClose={() => setFromClient(false)} onPicked={() => { setFromClient(false); refresh(); }} />}
       {edit && <CustomerDialog customer={edit === 'new' ? undefined : edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); refresh(); }} />}
       {del && <ConfirmDialog title={`Kunde „${del.name}“ löschen?`} confirmLabel="Löschen" onCancel={() => setDel(null)} onConfirm={() => void remove(del)}><p>Hat der Kunde schon Rechnungen, lässt er sich nur archivieren.</p></ConfirmDialog>}
     </>

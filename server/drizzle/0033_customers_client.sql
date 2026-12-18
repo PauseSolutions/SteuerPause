@@ -1,0 +1,3 @@
+ALTER TABLE "invoice_customers" ADD COLUMN "client_id" uuid;--> statement-breakpoint
+ALTER TABLE "invoice_customers" ADD CONSTRAINT "invoice_customers_client_id_clients_id_fk" FOREIGN KEY ("client_id") REFERENCES "public"."clients"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+CREATE UNIQUE INDEX "invoice_customers_client_uidx" ON "invoice_customers" USING btree ("client_id");

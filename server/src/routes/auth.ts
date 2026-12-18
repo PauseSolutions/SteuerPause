@@ -10,6 +10,7 @@ import { appBase, passwordResetMail, queueMail } from '../lib/mail.js';
 import { effectivePermissions } from '../lib/permissions.js';
 import { COOKIE, createSession, destroySession, hashPassword, purgeExpiredSessions, requireRole, revokeSessions, sessionId, tokenFromRequest, verifyPassword } from '../lib/auth.js';
 import { HttpError } from '../lib/http.js';
+import { dayTemplateBody } from '../lib/dayTemplate.js';
 import { effectiveState, getSettings } from '../lib/settings.js';
 
 let dummyHash: Promise<string> | undefined;
@@ -49,7 +50,7 @@ export function authRoutes(db: Db) {
     await purgeExpiredSessions(db);
     return u;
   }
-  const publicUser = async (u: typeof users.$inferSelect) => ({ id: u.id, name: u.name, email: u.email, role: u.role, state: effectiveState(u.state, await getSettings(db)), theme: u.theme, timeBinding: u.timeBinding, permissions: effectivePermissions(u.role, u.permissions) });
+  const publicUser = async (u: typeof users.$inferSelect) => ({ id: u.id, name: u.name, email: u.email, role: u.role, state: effectiveState(u.state, await getSettings(db)), theme: u.theme, dayTemplates: u.dayTemplates ?? null, timeBinding: u.timeBinding, permissions: effectivePermissions(u.role, u.permissions) });
 
   return async (app: FastifyInstance) => {
     /**
@@ -160,6 +161,13 @@ export function authRoutes(db: Db) {
       return { ids, hidden: u?.hidden ?? [] };
     });
 
+    /** Eigene Standardzeiten je Wochentag ('1' = Montag … '7' = Sonntag); ein fehlender oder leerer Tag = Standardtag der Firma */
+    app.put('/auth/day-templates', { preHandler: requireRole() }, async (req) => {
+      const { templates } = z.object({ templates: z.record(z.string().regex(/^[1-7]$/), dayTemplateBody.nullable()) }).parse(req.body);
+      const clean = Object.fromEntries(Object.entries(templates).filter(([, v]) => v)) as Record<string, z.infer<typeof dayTemplateBody>>;
+      await db.update(users).set({ dayTemplates: Object.keys(clean).length ? clean : null }).where(eq(users.id, req.user!.id));
+      return { dayTemplates: Object.keys(clean).length ? clean : null };
+    });
     app.put('/auth/theme', { preHandler: requireRole() }, async (req) => {
       const { theme } = z.object({ theme: z.enum(['system', 'light', 'dark']) }).parse(req.body);
       await db.update(users).set({ theme }).where(eq(users.id, req.user!.id));

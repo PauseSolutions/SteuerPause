@@ -1,5 +1,5 @@
 export interface Customer {
-  id: string; number: string; name: string; contact: string; street: string; zip: string; city: string; country: string; email: string; phone: string; vatId: string; leitwegId?: string; notes: string; archived: boolean;
+  id: string; number: string; name: string; contact: string; street: string; zip: string; city: string; country: string; email: string; phone: string; vatId: string; leitwegId?: string; notes: string; archived: boolean; clientId?: string | null;
 }
 export type ServiceKind = 'fixed' | 'hourly' | 'stbvv';
 export interface Service {

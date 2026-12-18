@@ -15,7 +15,8 @@ export const issueCodeSchema = z.enum(['no_break', 'break_short', 'long_stretch'
 /** Antwort jeder Fehlerantwort */
 export const apiErrorSchema = z.object({ error: z.string(), code: z.string() });
 
-export const meSchema = z.object({ id: z.string(), name: z.string(), email: z.string(), role: roleSchema, state: z.string(), theme: themeSchema, timeBinding: z.boolean().optional(), permissions: z.array(z.string()).optional() });
+export const dayTemplateSchema = z.object({ start: z.string(), end: z.string(), breakAt: z.string(), breakMin: z.number() });
+export const meSchema = z.object({ dayTemplates: z.record(z.string(), dayTemplateSchema).nullable().optional(),  id: z.string(), name: z.string(), email: z.string(), role: roleSchema, state: z.string(), theme: themeSchema, timeBinding: z.boolean().optional(), permissions: z.array(z.string()).optional() });
 
 /** state = eigenes Bundesland (null = wie die Firma), effectiveState = das tatsächlich geltende */
 export const userSchema = z.object({
@@ -31,7 +32,7 @@ export const userWorkdaysSchema = z.object({ userId: z.string(), schedule: z.arr
 
 export const settingsSchema = z.object({
   lockedUntil: z.string().nullable(), pastDaysLimit: z.number().nullable(), chefBypassLock: z.boolean(), sickNoteAfterDays: z.number().nullable(),
-  companyName: z.string(), companyState: z.string(), effectiveLockedUntil: z.string().nullable(),
+  companyName: z.string(), companyState: z.string(), defaultDay: dayTemplateSchema.optional(), effectiveLockedUntil: z.string().nullable(),
 });
 
 export const overtimeMonthSchema = z.object({ month: z.string(), workingDays: z.number(), absenceDays: z.number(), targetHours: z.number(), actualHours: z.number(), balanceHours: z.number(), cumulativeHours: z.number() });
@@ -77,6 +78,7 @@ export const absencePreviewSchema = z.object({
 export const sessionInfoSchema = z.object({ id: z.string(), kind: z.enum(['web', 'app']), label: z.string().nullable(), createdAt: z.string(), expiresAt: z.string(), current: z.boolean() });
 
 export type Role = z.infer<typeof roleSchema>;
+export type DayTemplate = z.infer<typeof dayTemplateSchema>;
 export type Theme = z.infer<typeof themeSchema>;
 export type AbsenceType = z.infer<typeof absenceTypeSchema>;
 export type AbsenceStatus = z.infer<typeof absenceStatusSchema>;

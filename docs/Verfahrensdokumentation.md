@@ -154,7 +154,7 @@ Der **Quellcode** liegt versioniert in Git (Repository `PauseSolutions/SteuerPau
 |---|---|
 | Benutzer und Sicherheit | `users`, `sessions`, `password_resets`, `api_keys`, `work_schedules` |
 | Einstellungen | `settings`, `company_holidays`, `m365_integration`, `calendar_events` |
-| Zeit und Abwesenheit | `clients` (mit Betreuer), `client_services`, `time_entries`, `vacation_entitlements`, `absences` |
+| Zeit und Abwesenheit | `clients` (mit Betreuer, mit Kunde verknüpfbar), `client_services`, `time_entries`, `vacation_entitlements`, `absences` |
 | Aufgaben | `boards`, `board_members`, `board_columns`, `board_cards`, `card_assignees` |
 | Rechnungen | `invoices`, `invoice_items`, `invoice_events` (Verlauf), `invoice_pdfs` (Archiv), `invoice_customers`, `invoice_services`, `invoice_templates`, `invoice_settings`, `stbvv_data`, `signing_cert` |
 

@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { api, dateDE, type Me } from '../../api';
 import { ConfirmDialog, DateField, ErrorMsg, useToast } from '../../ui';
 import { CustomerDialog } from './Customers';
+import { CustomerTimes, FromClientDialog } from './CustomerTimes';
 import { IntegrityPanel } from './Integrity';
 import { EventsPanel, NoteDialog, SendDialog } from './Workflow';
 import { PayBadge, StageBadge } from './StatusBadges';
@@ -87,6 +88,7 @@ export function InvoiceEditor({ me }: { me: Me }) {
   const [busy, setBusy] = useState(false);
   const [showCatalog, setShowCatalog] = useState(false);
   const [newCustomer, setNewCustomer] = useState(false);
+  const [fromClient, setFromClient] = useState(false);
   const [confirm, setConfirm] = useState<'finalize' | 'delete' | 'cancel' | 'submit' | 'return' | 'send' | 'template' | null>(null);
   const loaded = useRef('');
 
@@ -249,12 +251,13 @@ export function InvoiceEditor({ me }: { me: Me }) {
         <section className="card inv-form">
           <div className="form two">
             <label className="field"><span>Kunde</span>
-              <span className="row" style={{ gap: '0.4rem' }}>
-                <select value={f.customerId} onChange={(e) => set('customerId', e.target.value)} style={{ flex: 1 }}>
+              <span className="row" style={{ gap: '0.4rem', flexWrap: 'wrap' }}>
+                <select value={f.customerId} onChange={(e) => set('customerId', e.target.value)} style={{ flex: '1 1 12rem', minWidth: 0 }}>
                   <option value="">– Kunde wählen –</option>
                   {(customers.data ?? []).filter((c) => !c.archived || c.id === f.customerId).map((c) => <option key={c.id} value={c.id}>{c.name}{c.city ? ` (${c.city})` : ''}</option>)}
                 </select>
                 <button type="button" className="btn" onClick={() => setNewCustomer(true)}><UserPlus size={15} /> Neu</button>
+                <button type="button" className="btn" onClick={() => setFromClient(true)} title="Mandanten der Zeiterfassung als Kunden übernehmen">Aus Mandant</button>
               </span>
             </label>
             <label className="field"><span>Titel</span><input value={f.title} onChange={(e) => set('title', e.target.value)} maxLength={80} /></label>
@@ -265,6 +268,8 @@ export function InvoiceEditor({ me }: { me: Me }) {
             <label className="field"><span>Ihr Zeichen / Referenz</span><input value={f.reference} onChange={(e) => set('reference', e.target.value)} maxLength={120} /></label>
             <label className="field" style={{ gridColumn: '1 / -1' }}><span>Einleitung</span><textarea rows={3} value={f.intro} onChange={(e) => set('intro', e.target.value)} maxLength={3000} /></label>
           </div>
+
+          {selCust && <CustomerTimes customer={selCust} serviceFrom={f.serviceFrom} serviceTo={f.serviceTo} />}
 
           <h3 className="sub" style={{ marginTop: '1.2rem' }}>Positionen</h3>
           <div className="inv-items">
@@ -344,6 +349,7 @@ export function InvoiceEditor({ me }: { me: Me }) {
       <IntegrityPanel id={id} sha={d.pdfSha256} chain={d.pdfChainHash} signedBy={d.pdfSignedBy} archivedAt={d.pdfArchivedAt} />
       <EventsPanel id={id} events={d.events ?? []} onChanged={() => { loaded.current = ''; refresh(); }} />
       {showCatalog && <CatalogDialog onClose={() => setShowCatalog(false)} onPick={addFromService} />}
+      {fromClient && <FromClientDialog onClose={() => setFromClient(false)} onPicked={(c) => { setFromClient(false); void qc.invalidateQueries({ queryKey: ['customers'] }); set('customerId', c.id); }} />}
       {newCustomer && <CustomerDialog onClose={() => setNewCustomer(false)} onSaved={(c) => { setNewCustomer(false); void qc.invalidateQueries({ queryKey: ['customers'] }); set('customerId', c.id); }} />}
       {confirm === 'finalize' && <ConfirmDialog title="Rechnung freigeben?" confirmLabel="Freigeben" onCancel={() => setConfirm(null)} onConfirm={() => void finalize()}><p>Die Rechnung bekommt jetzt ihre <strong>fortlaufende Rechnungsnummer</strong> und lässt sich danach nicht mehr ändern (nur noch stornieren). Die Absenderdaten werden festgehalten.</p></ConfirmDialog>}
       {confirm === 'submit' && <NoteDialog title="Zur Freigabe abgeben?" label="Hinweis an die Freigabe" confirmLabel="Abgeben" pending={busy} error={error} hint="Nach der Abgabe kannst du die Rechnung nicht mehr ändern, bis sie freigegeben, zurückgegeben oder von dir zurückgezogen wird." onCancel={() => setConfirm(null)} onConfirm={(t) => void submit(t)} />}

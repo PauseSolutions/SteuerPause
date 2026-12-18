@@ -198,3 +198,27 @@ dialog.tt-wide { width: min(720px, 96vw); max-height: 94vh; overflow-y: auto; }
 .tseg { min-width: 0; }
 .tlab { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .tbar { max-width: 100%; }
+
+/* „Noch zu erledigen“ – zentrale Checkliste über den Knöpfen */
+.todo { border: 1px solid var(--border); border-left: 5px solid #d98a00; background: color-mix(in srgb, #d98a00 9%, var(--surface)); border-radius: 12px; padding: 0.75rem 1rem; }
+.todo strong { color: var(--text); display: inline-flex; gap: 0.5rem; align-items: center; }
+.todo-n { background: #d98a00; color: #fff; border-radius: 999px; min-width: 1.4rem; height: 1.4rem; display: inline-grid; place-items: center; font-size: 0.78rem; }
+.todo ul { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.5rem; }
+.todo li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.6rem; }
+.todo-dot { width: 10px; height: 10px; border: 2px solid #d98a00; border-radius: 50%; flex: none; }
+.todo-t { flex: 1 1 14rem; }
+.todo .fix-pause { margin: 0; background: var(--primary); border-color: var(--primary); color: #fff; }
+.todo.ok { border-left-color: var(--ok, #2e7d32); background: color-mix(in srgb, var(--ok, #2e7d32) 9%, var(--surface)); }
+.todo.ok strong { color: var(--ok, #2e7d32); }
+
+/* Standardtag-Zeilen (Firma, Konto) */
+.dayfields { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.5rem; }
+.dayfields .tfield, .dayfields input[type='time'] { width: 7rem; }
+.dayfields input[type='number'] { width: 5rem; }
+.dayfields-sep { margin-left: 0.6rem; color: var(--muted); }
+.daygrid { display: grid; gap: 0.7rem; }
+.dayrow { display: grid; grid-template-columns: 9rem 1fr; gap: 0.5rem 1rem; align-items: center; padding: 0.55rem 0; border-top: 1px solid var(--border); }
+.dayrow:first-child { border-top: 0; }
+.dayrow-lab { font-weight: 650; }
+.dayrow-own { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.8rem; }
+@media (max-width: 640px) { .dayrow { grid-template-columns: 1fr; } }

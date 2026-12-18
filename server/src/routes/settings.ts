@@ -5,6 +5,7 @@ import type { Db } from '../db/index.js';
 import { settings } from '../db/schema.js';
 import { requireRole } from '../lib/auth.js';
 import { STATE_CODES } from '../lib/holidays.js';
+import { dayTemplateBody } from '../lib/dayTemplate.js';
 import { dateStr } from '../lib/http.js';
 import { recalcAbsenceDays } from '../lib/services.js';
 import { effectiveLock, getSettings, invalidateSettings } from '../lib/settings.js';
@@ -29,6 +30,7 @@ export function settingsRoutes(db: Db) {
           pastDaysLimit: z.number().int().min(0).max(3650).nullable(),
           chefBypassLock: z.boolean(),
           companyState: z.enum(STATE_CODES as [string, ...string[]]),
+          defaultDay: dayTemplateBody,
           companyName: z.string().trim().min(1, 'Bitte einen Firmennamen angeben').max(120),
           sickNoteAfterDays: z.number().int().min(1).max(30).nullable(),
         })

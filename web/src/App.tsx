@@ -9,6 +9,7 @@ import { ApprovalsPage } from './pages/Approvals';
 import { DashboardPage } from './pages/Dashboard';
 import { LoginPage } from './pages/Login';
 import { ForgotPage, ResetPage } from './pages/PasswordReset';
+import { MyDays } from './components/MyDays';
 import { ControlRoutes } from './pages/Control';
 import { DatenschutzPage, ImpressumPage, LegalLinks } from './pages/Legal';
 import { ArchivePage, EmployeePage, TeamPage } from './pages/Team';
@@ -42,7 +43,7 @@ const titles: Record<string, [string, string]> = {
   '/einstellungen/api': ['Einstellungen', 'API-Schlüssel für Automatisierungen (z. B. n8n)'],
   '/einstellungen/office365': ['Einstellungen', 'Abwesenheiten in den Office-365-Kalender schreiben'],
   '/einstellungen/allgemein': ['Einstellungen', 'Firma, Sperren und Krankmeldung (AU)'],
-  '/konto': ['Mein Konto', 'Passwort ändern'],
+  '/konto': ['Mein Konto', 'Standardzeiten und Passwort'],
 };
 
 const initials = (n: string) => n.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
@@ -172,7 +173,7 @@ export function App() {
             {isPriv(user) && <Route path="/einstellungen/*" element={<AdminPage />} />}
             <Route path="/einstellungen/mitarbeiter" element={<Navigate to="/team" replace />} />
             <Route path="/admin" element={<Navigate to="/einstellungen" replace />} />
-            <Route path="/konto" element={<AccountPage />} />
+            <Route path="/konto" element={<AccountPage me={user} />} />
             <Route path="*" element={<Navigate to="/start" replace />} />
           </Routes>
           </Suspense>
@@ -209,10 +210,12 @@ function ThemeSwitch({ user }: { user: Me }) {
   );
 }
 
-function AccountPage() {
+function AccountPage({ me }: { me: Me }) {
   const [done, setDone] = useState(false);
   const m = useApiMutation((v: { current: string; next: string }) => post('/auth/password', v), [], () => setDone(true));
   return (
+    <>
+    <MyDays key={JSON.stringify(me.dayTemplates ?? null)} me={me} />
     <Card title="Passwort ändern">
       <form className="form" style={{ maxWidth: 420 }} onSubmit={(e) => { setDone(false); const f = formData(e); m.mutate({ current: f.current!, next: f.next! }); }}>
         <Field label="Aktuelles Passwort"><input name="current" type="password" required autoComplete="current-password" /></Field>
@@ -222,5 +225,6 @@ function AccountPage() {
         {done && <p className="ok">Passwort geändert.</p>}
       </form>
     </Card>
+    </>
   );
 }

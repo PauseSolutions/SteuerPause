@@ -13,3 +13,9 @@ export const isoWeek = (d: Date) => {
 };
 export const auditText = (e: Entry) =>
   `Erstellt: ${dateTimeDE(e.createdAt)}${e.createdByName ? ` von ${e.createdByName}` : ''}\nGeändert: ${dateTimeDE(e.updatedAt)}${e.updatedByName ? ` von ${e.updatedByName}` : ''}`;
+
+/** Standardtag für ein Datum: eigene Zeit des Wochentags, sonst Standardtag der Firma */
+export function standardDayFor(own: Record<string, import('../../api').DayTemplate> | null | undefined, company: import('../../api').DayTemplate | undefined, date: string): import('../../api').DayTemplate {
+  const wd = new Date(`${date}T12:00:00`).getDay() || 7; // 1 = Montag … 7 = Sonntag
+  return own?.[String(wd)] ?? company ?? { start: '08:00', end: '16:30', breakAt: '12:00', breakMin: 30 };
+}

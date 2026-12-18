@@ -1,0 +1,2 @@
+ALTER TABLE "settings" ADD COLUMN "default_day" jsonb DEFAULT '{"start":"08:00","end":"16:30","breakAt":"12:00","breakMin":30}'::jsonb NOT NULL;--> statement-breakpoint
+ALTER TABLE "users" ADD COLUMN "day_templates" jsonb;

@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import { Clock, Minus, Plus, Trash2, TriangleAlert, X, Zap } from 'lucide-react';
+import { Clock, Minus, Plus, Trash2, X, Zap } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { api, dateTimeDE, localISODate, type Entry, type RecentTarget } from '../../api';
+import { api, dateTimeDE, type DayTemplate, localISODate, type Entry, type RecentTarget } from '../../api';
 import { DateField, ErrorMsg, TimeField } from '../../ui';
 
 import { hhmm, hue } from './helpers';
@@ -27,8 +27,8 @@ function parseDur(s: string): number | null {
   return null;
 }
 
-export function EntryDialog({ init, offDay, onClose, onSave, onDelete, pending, error }: {
-  init: DialogState; offDay?: (date: string) => boolean; onClose: () => void;
+export function EntryDialog({ init, offDay, standardDay, onClose, onSave, onDelete, pending, error }: {
+  init: DialogState; offDay?: (date: string) => boolean; standardDay?: (date: string) => DayTemplate; onClose: () => void;
   onSave: (body: Record<string, unknown>, createMore: boolean) => void; onDelete?: () => void; pending: boolean; error: unknown;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -119,7 +119,11 @@ export function EntryDialog({ init, offDay, onClose, onSave, onDelete, pending, 
 
   /** Alles, was noch fehlt – jeweils mit klarer Anweisung, was zu tun ist */
   const todo: { text: string; fix?: { label: string; run: () => void } }[] = [];
-  for (const m of issues) todo.push({ text: m.includes('Pause') ? `Pause: ${m}` : m, ...(m.includes('Pause') ? { fix: { label: '30 Min. Pause einfügen', run: () => quickPause(30) } } : {}) });
+  for (const m of issues) {
+    const st = /^(\d\d:\d\d)–(\d\d:\d\d): .*am Stück/.exec(m); // zu lange Strecke ohne Pause → Pause genau dort vorschlagen
+    const at = st ? Math.max(toMin(st[1]!) + 1, Math.round((toMin(st[1]!) + toMin(st[2]!) - 30) / 2 / 5) * 5) : 0;
+    todo.push({ text: st ? `Zwischen ${st[1]} und ${st[2]} (${hm(toMin(st[2]!) - toMin(st[1]!))} Std.) fehlt eine Pause – gesetzlich höchstens 6 Std. am Stück.` : m, ...(st ? { fix: { label: `30 Min. Pause um ${fromMin(at)} einfügen`, run: () => setBrks((l) => (l[0] && !l[0].min ? [{ at: fromMin(at), min: 30 }, ...l.slice(1)] : [...l, { at: fromMin(at), min: 30 }])) } } : {}) });
+  }
   for (const [i, r] of rows.entries()) {
     const nr = rows.length > 1 ? `Tätigkeit ${i + 1}: ` : '';
     if (!r.client) todo.push({ text: `${nr}Mandant wählen (oder „Intern“) – oben im Feld „Mandant“ suchen.` });
@@ -177,7 +181,11 @@ export function EntryDialog({ init, offDay, onClose, onSave, onDelete, pending, 
           <label className="c1">Ende<TimeField required value={end} onChange={setEnd} label="Ende" /></label>
           {!e && (
             <div className="md-full presets" aria-label="Schnellwahl Zeit">
-              <button type="button" onClick={() => { setStart('08:00'); setEnd('16:30'); setBrks([{ at: '12:00', min: 30 }]); }}>Standardtag 8–16:30</button>
+              {(() => {
+                const t = standardDay?.(date) ?? { start: '08:00', end: '16:30', breakAt: '12:00', breakMin: 30 };
+                const short = (v: string) => v.replace(/^0/, '').replace(/:00$/, '');
+                return <button type="button" onClick={() => { setStart(t.start); setEnd(t.end); setBrks([t.breakMin > 0 ? { at: t.breakAt, min: t.breakMin } : { at: '', min: 0 }]); }} title="Standardtag für diesen Wochentag – in „Mein Konto“ änderbar">Standardtag {short(t.start)}–{short(t.end)}</button>;
+              })()}
               <button type="button" onClick={() => { setStart('08:00'); setEnd('12:00'); setBrks([{ at: '', min: 0 }]); }}>Vormittag</button>
               <button type="button" onClick={() => { setStart('13:00'); setEnd('17:00'); setBrks([{ at: '', min: 0 }]); }}>Nachmittag</button>
               <button type="button" onClick={() => { const d = new Date(); setEnd(fromMin(Math.round((d.getHours() * 60 + d.getMinutes()) / 5) * 5)); }}>Ende = jetzt</button>
@@ -207,7 +215,6 @@ export function EntryDialog({ init, offDay, onClose, onSave, onDelete, pending, 
             <span className="net-txt">{hm(netMin)} Std. netto{brk ? ` · ${brk} Min. Pause` : ''}</span>
           </div>
           {offDay?.(date) && <span className="md-full md-hint note">Laut Sollzeit ist an diesem Tag kein Arbeitstag. Zeit lässt sich trotzdem erfassen – bei Teilzeit zählt sie als Plusstunden.</span>}
-          {issues.map((m) => <span key={m} className="md-full md-hint warn"><TriangleAlert size={15} /> {m}</span>)}
           {notes.map((m) => <span key={m} className="md-full md-hint note">{m}</span>)}
           {issues.length === 0 && segs.length > 1 && !multi && <span className="md-full md-hint">Wird als {segs.length} Einträge erfasst: {segTxt}</span>}
         </div>
@@ -289,10 +296,11 @@ export function EntryDialog({ init, offDay, onClose, onSave, onDelete, pending, 
           )}
           {todo.length > 0 && (
             <div className="todo" role="alert">
-              <strong>Zum Speichern fehlt noch:</strong>
-              <ul>{todo.map((t) => <li key={t.text}>{t.text}{t.fix && <button type="button" className="fix-pause" onClick={t.fix.run}>{t.fix.label}</button>}</li>)}</ul>
+              <strong>Noch zu erledigen <span className="todo-n">{todo.length}</span></strong>
+              <ul>{todo.map((t) => <li key={t.text}><span className="todo-dot" aria-hidden="true" /><span className="todo-t">{t.text}</span>{t.fix && <button type="button" className="fix-pause" onClick={t.fix.run}>{t.fix.label}</button>}</li>)}</ul>
             </div>
           )}
+          {todo.length === 0 && <div className="todo ok" role="status"><strong>✓ Alles bereit</strong> <span className="muted small">Strg/⌘ + Enter speichert</span></div>}
 
           {e && (
             <div className="audit">

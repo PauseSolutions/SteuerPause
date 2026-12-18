@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { api, type Settings } from '../../api';
 import { Card, DateField, Field, SaveBar, useApiMutation } from '../../ui';
 
+import { DayFields, FALLBACK_DAY } from '../../components/DayFields';
 import { StateSelect } from './shared';
 
 /* ====================== Allgemein & Sperren ====================== */
@@ -15,7 +16,7 @@ export function SettingsTab() {
 /** Ein Formular für alle Einstellungen – ein Speichern */
 function SettingsForm({ st }: { st: Settings }) {
   const init = {
-    companyName: st.companyName, companyState: st.companyState,
+    companyName: st.companyName, companyState: st.companyState, defaultDay: st.defaultDay ?? FALLBACK_DAY,
     limitOn: st.pastDaysLimit !== null, limitDays: String(st.pastDaysLimit ?? 7),
     lockedUntil: st.lockedUntil ?? '', bypass: st.chefBypassLock,
     sickOn: st.sickNoteAfterDays !== null, sickDays: String(st.sickNoteAfterDays ?? 3),
@@ -36,6 +37,7 @@ function SettingsForm({ st }: { st: Settings }) {
         e.preventDefault();
         save.mutate({
           companyName: d.companyName.trim(),
+          defaultDay: d.defaultDay,
           companyState: d.companyState,
           pastDaysLimit: d.limitOn ? Number(d.limitDays) : null,
           lockedUntil: d.lockedUntil || null,
@@ -52,6 +54,13 @@ function SettingsForm({ st }: { st: Settings }) {
             <StateSelect value={d.companyState} onChange={(v) => upd({ companyState: v })} />
             <small className="muted">Standard für die Feiertage aller Mitarbeiter. Wer in einem anderen Bundesland arbeitet, bekommt es beim Mitarbeiter einzeln eingestellt.</small>
           </Field>
+        </div>
+      </Card>
+
+      <Card title="Standardtag">
+        <div className="settings-block">
+          <p className="muted" style={{ marginTop: 0 }}>Gilt für alle Mitarbeiter als Schnellwahl „Standardtag“ beim Zeit erfassen. Jeder kann sich unter „Mein Konto“ pro Wochentag eigene Zeiten einstellen.</p>
+          <DayFields label="Standardtag" value={d.defaultDay} onChange={(v) => upd({ defaultDay: v })} />
         </div>
       </Card>
 

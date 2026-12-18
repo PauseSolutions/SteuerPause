@@ -154,3 +154,10 @@
 .inv-status-line .lbl { font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
 .inv-pay-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.8rem; }
 @media (max-width: 700px) { .inv-filter-label { min-width: 100%; } }
+
+/* Gebuchte Zeiten beim Kunden */
+.ctimes { grid-column: 1 / -1; border: 1px solid var(--border); border-radius: 12px; padding: 0.8rem 1rem; background: var(--surface-2); margin-top: 0.4rem; }
+.ctimes-head { display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; border: 0; background: transparent; color: var(--text); font: inherit; padding: 0; cursor: pointer; text-align: left; }
+.ctimes-head .muted { margin-left: 0.4rem; }
+.ctimes-sum { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.6rem; }
+.ctimes-chip { background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 0.15rem 0.75rem; font-size: 0.85rem; }

@@ -193,6 +193,50 @@ describe('Mandanten, Leistungen & Zeiterfassung', () => {
     expect((await app.inject({ url: '/api/clients?limit=100', headers: emp })).json().items.some((x: { source?: string }) => x.source === 'demo')).toBe(false);
   });
 
+  it('Standardtag: zentral für die Firma, pro Wochentag überschreibbar', async () => {
+    const admin = (await login('admin@t.de')).headers;
+    const emp = (await login('emp@t.de')).headers;
+    expect((await app.inject({ url: '/api/settings', headers: emp })).json().defaultDay).toEqual({ start: '08:00', end: '16:30', breakAt: '12:00', breakMin: 30 });
+    expect((await app.inject({ method: 'PUT', url: '/api/settings', headers: emp, payload: { defaultDay: { start: '09:00', end: '17:00', breakAt: '12:00', breakMin: 30 } } })).statusCode).toBe(403);
+    const bad = await app.inject({ method: 'PUT', url: '/api/settings', headers: admin, payload: { defaultDay: { start: '09:00', end: '08:00', breakAt: '', breakMin: 0 } } });
+    expect(bad.statusCode).toBe(400);
+    const ok = (await app.inject({ method: 'PUT', url: '/api/settings', headers: admin, payload: { defaultDay: { start: '09:00', end: '17:30', breakAt: '12:30', breakMin: 45 } } })).json();
+    expect(ok.defaultDay.start).toBe('09:00');
+    // eigene Zeiten je Wochentag
+    const mine = await app.inject({ method: 'PUT', url: '/api/auth/day-templates', headers: emp, payload: { templates: { '1': { start: '07:30', end: '14:00', breakAt: '10:00', breakMin: 30 }, '5': { start: '08:00', end: '12:00', breakAt: '', breakMin: 0 }, '3': null } } });
+    expect(mine.statusCode, mine.body).toBe(200);
+    expect(mine.json().dayTemplates['1'].start).toBe('07:30');
+    expect(Object.keys(mine.json().dayTemplates).sort()).toEqual(['1', '5']);
+    expect((await app.inject({ url: '/api/auth/me', headers: emp })).json().dayTemplates['5'].end).toBe('12:00');
+    expect((await app.inject({ method: 'PUT', url: '/api/auth/day-templates', headers: emp, payload: { templates: { '2': { start: '08:00', end: '16:00', breakAt: '07:00', breakMin: 30 } } } })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'PUT', url: '/api/auth/day-templates', headers: emp, payload: { templates: {} } })).json().dayTemplates).toBeNull();
+  });
+
+  it('Mandant = Kunde: übernehmen, verknüpfen und gebuchte Zeiten bei der Rechnung sehen', async () => {
+    const admin = (await login('admin@t.de')).headers;
+    const cl = (await app.inject({ method: 'POST', url: '/api/clients', headers: admin, payload: { name: 'Kunde Zeiten GmbH', number: '77001' } })).json();
+    const svc = (await app.inject({ url: `/api/clients/${cl.id}/services`, headers: admin })).json();
+    const cust = (await app.inject({ method: 'POST', url: '/api/invoicing/customers/from-client', headers: admin, payload: { clientId: cl.id } })).json();
+    expect(cust).toMatchObject({ name: 'Kunde Zeiten GmbH', number: '77001', clientId: cl.id });
+    const again = (await app.inject({ method: 'POST', url: '/api/invoicing/customers/from-client', headers: admin, payload: { clientId: cl.id } })).json();
+    expect(again.id).toBe(cust.id); // kein Duplikat
+    const mk = (h: number, sid: string, d: string) => app.inject({ method: 'POST', url: '/api/time/entries', headers: admin, payload: { startedAt: `2026-03-${d}T0${h}:00:00Z`, endedAt: `2026-03-${d}T0${h + 1}:30:00Z`, clientId: cl.id, serviceId: sid, description: 'Test', noTarget: true } });
+    expect((await mk(8, svc[0].id, '10')).statusCode).toBe(201);
+    expect((await mk(8, svc[1].id, '11')).statusCode).toBe(201);
+    const all = (await app.inject({ url: `/api/invoicing/customers/${cust.id}/times`, headers: admin })).json();
+    expect(all).toMatchObject({ linked: true, count: 2, totalMinutes: 180 });
+    expect(all.byService).toHaveLength(2);
+    expect(all.entries[0].userName).toBeTruthy();
+    const one = (await app.inject({ url: `/api/invoicing/customers/${cust.id}/times?from=2026-03-11&to=2026-03-11`, headers: admin })).json();
+    expect(one).toMatchObject({ count: 1, totalMinutes: 90 });
+    // ein Mandant nur für einen Kunden; Kunde ohne Mandant zeigt „nicht verknüpft“
+    const other = (await app.inject({ method: 'POST', url: '/api/invoicing/customers', headers: admin, payload: { name: 'Anderer Kunde' } })).json();
+    expect((await app.inject({ url: `/api/invoicing/customers/${other.id}/times`, headers: admin })).json().linked).toBe(false);
+    expect((await app.inject({ method: 'PATCH', url: `/api/invoicing/customers/${other.id}`, headers: admin, payload: { clientId: cl.id } })).statusCode).toBe(409);
+    const linked = (await app.inject({ method: 'POST', url: '/api/invoicing/customers/from-client', headers: admin, payload: { clientId: (await app.inject({ url: '/api/clients?limit=1', headers: admin })).json().items[0].id } }));
+    expect(linked.statusCode).toBe(400); // „Intern“ ist kein Kunde
+  });
+
   it('Eine Arbeitszeit mit mehreren Tätigkeiten teilt sich auf Mandanten und Leistungen auf', async () => {
     const admin = (await login('admin@t.de')).headers;
     const emp = (await login('emp@t.de')).headers;

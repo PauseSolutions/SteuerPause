@@ -192,6 +192,9 @@ Validierungsfehler (`400`) haben das Format `"feld: Meldung"`, z. B. `"startDate
 
 **Mandanten, Feiertage & Einstellungen**
 
+- `PUT /auth/day-templates` – eigene Standardzeiten je Wochentag (`{ templates: { "1": { start, end, breakAt, breakMin } | null, … } }`, 1 = Montag); `GET /auth/me` liefert `dayTemplates`. `GET/PUT /settings` enthält `defaultDay` (Standardtag der Firma, Chef); die Schnellwahl „Standardtag“ nimmt die eigene Zeit des Wochentags, sonst den Firmenstandard.
+- `POST /invoicing/customers/from-client { clientId }` – Mandant als Kunde übernehmen (bzw. den verknüpften liefern); `GET /invoicing/customers/{id}/times?from=&to=` – bisher auf den verknüpften Mandanten gebuchte Zeiten (Summen je Leistung + Einträge) für die Rechnungsstellung; Kunden haben `clientId`.
+
 - `GET /clients?q=&limit=&offset=` – Mandanten durchsuchen (Intern zuerst, Nachladen per `offset`, `hasMore`)
 - `GET /clients/recent` – zuletzt vom Benutzer gebuchte Mandant/Leistung-Paare
 - `GET /clients/{id}/services` – Leistungen (bei „Intern“: Kategorien) eines Mandanten

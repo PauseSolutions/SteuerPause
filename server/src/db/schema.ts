@@ -26,6 +26,8 @@ export const absenceStatusEnum = pgEnum('absence_status', [
 
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 
+export interface DayTemplate { start: string; end: string; breakAt: string; breakMin: number }
+
 export const users = pgTable('users', {
   id: uuid('id').primaryKey().defaultRandom(),
   email: text('email').notNull().unique(),
@@ -53,6 +55,8 @@ export const users = pgTable('users', {
   permissions: jsonb('permissions').$type<string[]>(),
   /** Darstellung: system | light | dark – pro Benutzer in der Datenbank */
   theme: text('theme').notNull().default('system'),
+  /** Eigene Standardzeiten je Wochentag (Schlüssel '1' = Montag … '7' = Sonntag); fehlt ein Tag, gilt der Standardtag der Firma */
+  dayTemplates: jsonb('day_templates').$type<Record<string, DayTemplate>>(),
   createdAt: createdAt(),
 });
 
@@ -110,6 +114,8 @@ export const settings = pgTable('settings', {
   companyName: text('company_name').notNull().default('Steuer-Pause'),
   /** Bundesland der Firma – Standard für die Feiertage aller Mitarbeiter (sofern sie kein eigenes haben) */
   companyState: text('company_state').notNull().default('NW'),
+  /** Standardtag der Firma (Schnellwahl beim Zeit erfassen): Beginn, Ende, Pause – jeder Mitarbeiter kann ihn pro Wochentag überschreiben */
+  defaultDay: jsonb('default_day').$type<DayTemplate>().notNull().default({ start: '08:00', end: '16:30', breakAt: '12:00', breakMin: 30 }),
   /** Krankschreibung nötig, wenn eine Krankheit länger als so viele Kalendertage dauert (null = nie) */
   sickNoteAfterDays: integer('sick_note_after_days').default(3),
   /** Benachrichtigungen per E-Mail (über Microsoft Graph). Passwort-vergessen ist immer an und nicht abschaltbar. */
@@ -381,8 +387,10 @@ export const invoiceCustomers = pgTable('invoice_customers', {
   leitwegId: text('leitweg_id').notNull().default(''),
   notes: text('notes').notNull().default(''),
   archived: boolean('archived').notNull().default(false),
+  /** verknüpfter Mandant der Zeiterfassung (ein Mandant = ein Kunde) – darüber sieht man bei der Rechnung die gebuchten Zeiten */
+  clientId: uuid('client_id').references(() => clients.id, { onDelete: 'set null' }),
   createdAt: createdAt(),
-});
+}, (t) => [uniqueIndex('invoice_customers_client_uidx').on(t.clientId)]);
 
 /** Rechnungsvorlagen („Standard-Rechnungen“): Texte und Positionen, aus denen neue Entwürfe entstehen */
 /** Binärdaten (bytea) als Buffer */

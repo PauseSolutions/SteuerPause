@@ -12,7 +12,7 @@ import { post, useApiMutation, useToast } from '../../ui';
 import { useUrlParam } from '../../urlState';
 
 import { EntryDialog, type DialogState } from './EntryDialog';
-import { auditText, hue, isoWeek, nextDay } from './helpers';
+import { auditText, hue, isoWeek, nextDay, standardDayFor } from './helpers';
 
 export function TimePage({ me }: { me: Me }) {
   const toast = useToast();
@@ -333,6 +333,7 @@ export function TimePage({ me }: { me: Me }) {
           key={dialog.entry?.id ?? dialog.start.getTime()}
           init={dialog}
           offDay={isOffDay}
+          standardDay={(date) => standardDayFor(me.dayTemplates, settings.data?.defaultDay, date)}
           onClose={() => setDialog(null)}
           onSave={(body, more) => {
             if (dialog.entry) return update.mutate({ id: dialog.entry.id, body });
