@@ -79,6 +79,25 @@ export function EntryDialog({ init, offDay, standardDay, onClose, onSave, onDele
     const to = i > 0 ? i - 1 : 1;
     return l.filter((r) => r.key !== key).map((r) => (r.key === l[to]!.key ? { ...r, minutes: r.minutes + l[i]!.minutes } : r));
   });
+  /** Uhrzeit von–bis je Tätigkeit: die Tätigkeiten liegen nacheinander in der Arbeitszeit, Pausen werden übersprungen */
+  const spanTexts = (() => {
+    if (!multi) return new Map<number, string>();
+    const pauses = brks.filter((b) => b.at && b.min > 0).map((b) => ({ at: toMin(b.at), min: b.min })).sort((x, y) => x.at - y.at);
+    let t = toMin(start);
+    const skip = () => { for (const p of pauses) if (t >= p.at && t < p.at + p.min) t = p.at + p.min; };
+    const out = new Map<number, string>();
+    for (const r of rows) {
+      skip(); const from = t; let left = Math.max(0, r.minutes);
+      while (left > 0) {
+        skip();
+        const next = pauses.find((p) => p.at > t);
+        const take = next ? Math.min(left, next.at - t) : left;
+        t += take; left -= take;
+      }
+      out.set(r.key, `${fromMin(from)}–${fromMin(t)}`);
+    }
+    return out;
+  })();
   const step = (r: Row, d: number) => setRow(r.key, { minutes: Math.max(1, Math.min(24 * 60, r.minutes + d)) });
 
   /* ----- Zuletzt verwendet: ein Klick füllt die erste leere Tätigkeit (sonst die letzte) ----- */
@@ -267,6 +286,7 @@ export function EntryDialog({ init, offDay, standardDay, onClose, onSave, onDele
                   <div className="act-client">
                     <ClientPicker value={r.client} autoFocus={i === 0 && !e} onChange={(c) => { setRow(r.key, { client: c, serviceId: c.id === r.client?.id ? r.serviceId : '' }); setFocusSvc(r.key); }} />
                   </div>
+                  {multi && spanTexts.get(r.key) && <span className="act-span muted small nowrap" title="Uhrzeit dieser Tätigkeit (Pausen ausgenommen)">{spanTexts.get(r.key)}</span>}
                   {multi && (
                     <div className={`act-dur ${m < 1 ? 'bad' : ''}`}>
                       <button type="button" aria-label="15 Minuten weniger" onClick={() => step(r, -15)}><Minus size={14} /></button>

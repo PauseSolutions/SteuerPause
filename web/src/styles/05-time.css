@@ -235,3 +235,4 @@ dialog.tt-wide { width: min(720px, 96vw); max-height: 94vh; overflow-y: auto; }
   .content.fill-time .tt-card > .tt-toolbar, .content.fill-time .tt-card > .tt-sum { flex: none; }
 }
 @media not all and (min-height: 640px) and (min-width: 900px) { .tt-card > .fc { height: max(440px, calc(100vh - 300px)); } }
+.act-span { align-self: center; font-variant-numeric: tabular-nums; }
