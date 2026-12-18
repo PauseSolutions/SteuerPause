@@ -1,24 +1,47 @@
 import { randomBytes } from 'node:crypto';
-import { and, asc, desc, eq, ilike, inArray, ne, or, sql } from 'drizzle-orm';
+
+import { asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
+
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+
 import { z } from 'zod';
-import { STANDARD_SERVICES } from '../data/standard-services.js';
+
 import type { Db } from '../db/index.js';
-import { clients, clientServices, timeEntries, invoiceCustomers, invoiceEvents, invoiceItems, invoiceServices, invoiceTemplates, invoicePdfs, invoices, invoiceSettings, signingCert, users } from '../db/schema.js';
+
+import { invoiceCustomers, invoiceEvents, invoiceItems, invoiceTemplates, invoicePdfs, invoices, invoiceSettings, signingCert, users } from '../db/schema.js';
+
 import { decryptSecret, encryptSecret } from '../lib/crypto.js';
+
 import { generateSelfSigned, readP12, sha256, signPdf, verifySignature } from '../lib/pdfSign.js';
+
 import { requirePermission, requireRole, type Role } from '../lib/auth.js';
+
 import { appBase, customerInvoiceMail, invoiceWorkflowMail, mailHint, mailReady, queueMail, sendMailNow, type InvoiceWorkflowKind } from '../lib/mail.js';
+
 import { GraphError } from '../lib/m365.js';
+
 import { effectivePermissions } from '../lib/permissions.js';
+
 import { HttpError } from '../lib/http.js';
+
 import { invoiceTotals, itemNetCents } from '../lib/invoiceCalc.js';
+
 import { renderInvoicePdf, type PdfInvoice } from '../lib/invoicePdf.js';
+
 import { buildEInvoiceXml, einvoiceProblems } from '../lib/invoiceXml.js';
+
 import { counterKey, designSchema, formatNumber, getInvoiceSettings, missingCustomer, missingSettings, saveInvoiceSettings, settingsSchema, type InvoiceSettings } from '../lib/invoiceSettings.js';
-import { compare, expectKey, fetchLaw, getActive, resetActive, saveActive } from '../lib/stbvvUpdate.js';
-import { feeCents, fullFeeCents, STBVV_TABLE_NAMES, type StbvvTable } from '../lib/stbvv.js';
+
+import { getActive } from '../lib/stbvvUpdate.js';
+
+import { feeCents } from '../lib/stbvv.js';
+
 import { config } from '../config.js';
+
+import { registerCustomers } from './invoicingCustomers.js';
+
+import { registerCatalog } from './invoicingCatalog.js';
+
 import { localDate } from '../lib/dates.js';
 
 const uuid = z.string().uuid();
@@ -27,16 +50,6 @@ const tableEnum = z.enum(['A', 'B', 'C']);
 const txt = (max = 300) => z.string().max(max).default('');
 const addDays = (iso: string, n: number) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
-const customerBody = z.object({
-  number: txt(40), name: z.string().trim().min(1, 'Bitte einen Namen angeben').max(200), contact: txt(200), street: txt(200), zip: txt(20), city: txt(100),
-  country: txt(80).default('Deutschland'), email: txt(200), phone: txt(60), vatId: txt(30), leitwegId: txt(50), notes: txt(2000), clientId: uuid.nullish(),
-});
-const serviceBody = z.object({
-  name: z.string().trim().min(1, 'Bitte eine Bezeichnung angeben').max(200), description: txt(2000), area: txt(100), kind: z.enum(['fixed', 'hourly', 'stbvv']).default('fixed'),
-  unit: txt(30).default('Stk.'), unitPriceCents: z.number().int().min(0).max(1_000_000_000).default(0), taxRate: z.number().min(0).max(100).default(19),
-  stbvvTable: tableEnum.nullish(), tenthFrom: z.number().min(0).max(100).nullish(), tenthTo: z.number().min(0).max(100).nullish(), tenthDefault: z.number().min(0).max(100).nullish(),
-  valueLabel: txt(200), valueMin: z.number().min(0).nullish(), paragraph: txt(100), active: z.boolean().default(true),
-});
 const stbvvItem = z.object({ table: tableEnum, value: z.number().min(0).max(1e12), tenth: z.number().min(0).max(100), paragraph: txt(100), valueLabel: txt(200) });
 const itemBody = z.object({
   serviceId: uuid.nullish(), title: z.string().trim().min(1, 'Jede Position braucht eine Bezeichnung').max(300), description: txt(3000),
@@ -212,6 +225,8 @@ export function invoicingRoutes(db: Db) {
     app.addHook('preHandler', requireRole());
     app.addHook('preHandler', requirePermission('invoices'));
     const chefOnly = { preHandler: requireRole('chef') };
+    registerCustomers(app, db);
+    registerCatalog(app, db, chefOnly);
 
     /* ------------------------------------------------ Einstellungen und Design */
     app.get('/invoicing/settings', async () => getInvoiceSettings(db));
@@ -242,157 +257,6 @@ export function invoicingRoutes(db: Db) {
       }, body.design);
       return reply.header('content-type', 'application/pdf').header('content-disposition', 'inline; filename="vorschau.pdf"').send(pdf);
     });
-
-    /* ------------------------------------------------ Kunden */
-    app.get('/invoicing/customers', async (req) => {
-      const q = z.object({ q: z.string().optional(), archived: z.enum(['true', 'false']).optional() }).parse(req.query);
-      const where = and(
-        q.archived === 'true' ? undefined : eq(invoiceCustomers.archived, false),
-        q.q ? or(ilike(invoiceCustomers.name, `%${q.q}%`), ilike(invoiceCustomers.number, `%${q.q}%`), ilike(invoiceCustomers.city, `%${q.q}%`)) : undefined,
-      );
-      return (await db.select().from(invoiceCustomers).where(where).orderBy(asc(invoiceCustomers.name))).map((c) => ({ ...c, missing: missingCustomer(c) }));
-    });
-    app.post('/invoicing/customers', async (req, reply) => {
-      const body = customerBody.parse(req.body);
-      if (!body.number) {
-        const [{ n }] = (await db.select({ n: sql<number>`count(*)::int` }).from(invoiceCustomers)) as [{ n: number }];
-        body.number = `K-${1000 + n + 1}`;
-      }
-      await assertClientFree(body.clientId, undefined);
-      const [c] = await db.insert(invoiceCustomers).values(body).returning();
-      return reply.code(201).send(c);
-    });
-    /** Ein Mandant lässt sich nur mit einem Kunden verknüpfen */
-    const assertClientFree = async (clientId: string | null | undefined, selfId: string | undefined) => {
-      if (!clientId) return;
-      const [cl] = await db.select({ id: clients.id }).from(clients).where(eq(clients.id, clientId));
-      if (!cl) throw new HttpError(404, 'Mandant nicht gefunden');
-      const [other] = await db.select({ id: invoiceCustomers.id, name: invoiceCustomers.name }).from(invoiceCustomers).where(and(eq(invoiceCustomers.clientId, clientId), selfId ? ne(invoiceCustomers.id, selfId) : undefined));
-      if (other) throw new HttpError(409, `Dieser Mandant ist schon mit dem Kunden „${other.name}“ verknüpft.`, 'conflict');
-    };
-
-    /** Mandant als Kunde übernehmen: legt den Kunden an (Nummer und Name des Mandanten) oder liefert den bereits verknüpften */
-    app.post('/invoicing/customers/from-client', async (req, reply) => {
-      const { clientId } = z.object({ clientId: uuid }).parse(req.body);
-      const [cl] = await db.select().from(clients).where(eq(clients.id, clientId));
-      if (!cl) throw new HttpError(404, 'Mandant nicht gefunden');
-      if (cl.kind === 'internal') throw new HttpError(400, '„Intern“ ist kein Kunde', 'validation');
-      const [linked] = await db.select().from(invoiceCustomers).where(eq(invoiceCustomers.clientId, clientId));
-      if (linked) return linked;
-      // gleiche Nummer schon als Kunde vorhanden (z. B. früher von Hand angelegt) → verknüpfen statt doppelt anlegen
-      const [same] = cl.number ? await db.select().from(invoiceCustomers).where(and(eq(invoiceCustomers.number, cl.number), sql`${invoiceCustomers.clientId} is null`)) : [];
-      if (same) {
-        const [c] = await db.update(invoiceCustomers).set({ clientId }).where(eq(invoiceCustomers.id, same.id)).returning();
-        return c;
-      }
-      const [{ n }] = (await db.select({ n: sql<number>`count(*)::int` }).from(invoiceCustomers)) as [{ n: number }];
-      const [c] = await db.insert(invoiceCustomers).values({ number: cl.number ?? `K-${1000 + n + 1}`, name: cl.name, clientId, street: cl.street, zip: cl.zip, city: cl.city, country: cl.country || 'Deutschland', email: cl.email, phone: cl.phone }).returning();
-      return reply.code(201).send(c);
-    });
-
-    /** Bisher auf den verknüpften Mandanten gebuchte Zeiten – für die Rechnungsstellung (optional nach Zeitraum) */
-    app.get('/invoicing/customers/:id/times', async (req) => {
-      const { id } = z.object({ id: uuid }).parse(req.params);
-      const q = z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).parse(req.query);
-      const [cust] = await db.select().from(invoiceCustomers).where(eq(invoiceCustomers.id, id));
-      if (!cust) throw new HttpError(404, 'Kunde nicht gefunden');
-      if (!cust.clientId) return { linked: false, client: null, totalMinutes: 0, count: 0, byService: [], byUser: [], entries: [] };
-      const [cl] = await db.select({ id: clients.id, name: clients.name, number: clients.number }).from(clients).where(eq(clients.id, cust.clientId));
-      const where = and(
-        eq(timeEntries.clientId, cust.clientId), sql`${timeEntries.endedAt} is not null`,
-        q.from ? sql`${timeEntries.startedAt} >= ${new Date(`${q.from}T00:00:00`)}` : undefined,
-        q.to ? sql`${timeEntries.startedAt} < ${new Date(new Date(`${q.to}T00:00:00`).getTime() + 86_400_000)}` : undefined,
-      );
-      const minutes = sql<number>`round(extract(epoch from (${timeEntries.endedAt} - ${timeEntries.startedAt})) / 60)::int`;
-      const [entries, byService, byUser] = await Promise.all([
-        db.select({ id: timeEntries.id, startedAt: timeEntries.startedAt, endedAt: timeEntries.endedAt, userName: users.name, serviceName: clientServices.name, description: timeEntries.description, minutes })
-          .from(timeEntries).innerJoin(users, eq(users.id, timeEntries.userId)).leftJoin(clientServices, eq(clientServices.id, timeEntries.serviceId)).where(where).orderBy(desc(timeEntries.startedAt)).limit(500),
-        db.select({ serviceName: sql<string>`coalesce(${clientServices.name}, 'Ohne Leistung')`, minutes: sql<number>`coalesce(sum(round(extract(epoch from (${timeEntries.endedAt} - ${timeEntries.startedAt})) / 60)), 0)::int`, count: sql<number>`count(*)::int` })
-          .from(timeEntries).leftJoin(clientServices, eq(clientServices.id, timeEntries.serviceId)).where(where).groupBy(clientServices.name).orderBy(desc(sql`3`)),
-        db.select({ userName: users.name, minutes: sql<number>`coalesce(sum(round(extract(epoch from (${timeEntries.endedAt} - ${timeEntries.startedAt})) / 60)), 0)::int`, count: sql<number>`count(*)::int` })
-          .from(timeEntries).innerJoin(users, eq(users.id, timeEntries.userId)).where(where).groupBy(users.id, users.name).orderBy(desc(sql`2`)),
-      ]);
-      const totalMinutes = byService.reduce((n, r) => n + r.minutes, 0);
-      return { linked: true, client: cl ?? null, totalMinutes, count: byService.reduce((n, r) => n + r.count, 0), byService, byUser, entries };
-    });
-    app.patch('/invoicing/customers/:id', async (req) => {
-      const { id } = z.object({ id: uuid }).parse(req.params);
-      const body = customerBody.partial().extend({ archived: z.boolean().optional() }).parse(req.body);
-      await assertClientFree(body.clientId, id);
-      const [c] = await db.update(invoiceCustomers).set(body).where(eq(invoiceCustomers.id, id)).returning();
-      if (!c) throw new HttpError(404, 'Kunde nicht gefunden');
-      return c;
-    });
-    app.delete('/invoicing/customers/:id', async (req) => {
-      const { id } = z.object({ id: uuid }).parse(req.params);
-      const used = await db.select({ id: invoices.id }).from(invoices).where(eq(invoices.customerId, id)).limit(1);
-      if (used.length) throw new HttpError(409, 'Zu diesem Kunden gibt es Rechnungen – er kann nur archiviert werden.', 'conflict');
-      const gone = await db.delete(invoiceCustomers).where(eq(invoiceCustomers.id, id)).returning({ id: invoiceCustomers.id });
-      if (!gone.length) throw new HttpError(404, 'Kunde nicht gefunden');
-      return { ok: true };
-    });
-
-    /* ------------------------------------------------ Leistungen, Standardkatalog, Gebührenrechner */
-    app.get('/invoicing/services', async () => db.select().from(invoiceServices).orderBy(asc(invoiceServices.area), asc(invoiceServices.name)));
-    app.post('/invoicing/services', chefOnly, async (req, reply) => {
-      const [s] = await db.insert(invoiceServices).values({ ...serviceBody.parse(req.body), source: 'custom' }).returning();
-      return reply.code(201).send(s);
-    });
-    app.patch('/invoicing/services/:id', chefOnly, async (req) => {
-      const { id } = z.object({ id: uuid }).parse(req.params);
-      const [s] = await db.update(invoiceServices).set(serviceBody.partial().parse(req.body)).where(eq(invoiceServices.id, id)).returning();
-      if (!s) throw new HttpError(404, 'Leistung nicht gefunden');
-      return s;
-    });
-    app.delete('/invoicing/services', chefOnly, async () => {
-      const gone = await db.delete(invoiceServices).returning({ id: invoiceServices.id });
-      return { deleted: gone.length };
-    });
-    app.delete('/invoicing/services/:id', chefOnly, async (req) => {
-      const { id } = z.object({ id: uuid }).parse(req.params);
-      const gone = await db.delete(invoiceServices).where(eq(invoiceServices.id, id)).returning({ id: invoiceServices.id });
-      if (!gone.length) throw new HttpError(404, 'Leistung nicht gefunden');
-      return { ok: true };
-    });
-    /** Standardkatalog (z. B. Gebühren nach StBVV): zum Ansehen und Übernehmen in den eigenen Katalog */
-    app.get('/invoicing/standard-services', async () => {
-      const have = new Set((await db.select({ k: invoiceServices.standardKey }).from(invoiceServices)).map((r) => r.k));
-      return STANDARD_SERVICES.map((s) => ({ ...s, imported: have.has(s.key) }));
-    });
-    app.post('/invoicing/services/import-standard', chefOnly, async (req) => {
-      const { keys } = z.object({ keys: z.array(z.string()).max(500).optional() }).parse(req.body ?? {});
-      const have = new Set((await db.select({ k: invoiceServices.standardKey }).from(invoiceServices)).map((r) => r.k));
-      const pick = STANDARD_SERVICES.filter((s) => !have.has(s.key) && (!keys || keys.includes(s.key)));
-      if (pick.length) await db.insert(invoiceServices).values(pick.map((s) => ({ name: s.name, description: s.description, area: s.area, kind: s.kind, unit: s.unit, unitPriceCents: s.unitPriceCents ?? 0, taxRate: 19, stbvvTable: s.stbvvTable ?? null, tenthFrom: s.tenthFrom ?? null, tenthTo: s.tenthTo ?? null, tenthDefault: s.tenthDefault ?? null, valueLabel: s.valueLabel ?? '', valueMin: s.valueMin ?? null, paragraph: s.paragraph, source: 'standard', standardKey: s.key })));
-      return { imported: pick.length };
-    });
-    app.get('/invoicing/stbvv/fee', async (req) => {
-      const q = z.object({ table: tableEnum, value: z.coerce.number().min(0).max(1e12), tenth: z.coerce.number().min(0).max(100).default(10) }).parse(req.query);
-      const tables = (await getActive(db)).tables;
-      const full = fullFeeCents(q.table, q.value, tables);
-      return { table: q.table, tableName: STBVV_TABLE_NAMES[q.table as StbvvTable], value: q.value, tenth: q.tenth, fullFeeCents: full, feeCents: feeCents(q.table, q.value, q.tenth, tables) };
-    });
-    app.get('/invoicing/stbvv/tables', async () => { const a = await getActive(db); return { source: a.source, names: STBVV_TABLE_NAMES, tables: a.tables, custom: a.custom, appliedAt: a.appliedAt }; });
-    /* Gebührenverordnung auf Änderungen prüfen und aktualisieren (nur Chefs) */
-    app.post('/invoicing/stbvv/check', chefOnly, async () => {
-      const f = await fetchLaw();
-      return compare(await getActive(db), f);
-    });
-    app.post('/invoicing/stbvv/apply', chefOnly, async (req) => {
-      const { expect } = z.object({ expect: z.string().min(1) }).parse(req.body);
-      const f = await fetchLaw();
-      if (expectKey(f) !== expect) throw new HttpError(409, 'Die Verordnung hat sich seit der Prüfung geändert. Bitte erneut prüfen.', 'conflict');
-      await saveActive(db, f);
-      return { applied: true, ...(await (async () => { const a = await getActive(db); return { source: a.source, appliedAt: a.appliedAt }; })()) };
-    });
-    /** Gespeicherte Tabellen verwerfen und frisch von gesetze-im-internet.de laden (ohne Vergleich). Schlägt der Abruf fehl, bleibt alles wie es war. */
-    app.post('/invoicing/stbvv/reload', chefOnly, async () => {
-      const f = await fetchLaw();
-      await saveActive(db, f);
-      const a = await getActive(db);
-      return { reloaded: true, source: a.source, appliedAt: a.appliedAt };
-    });
-    app.post('/invoicing/stbvv/reset', chefOnly, async () => { await resetActive(db); return { reset: true }; });
 
     /* ------------------------------------------------ Rechnungen */
     app.get('/invoicing/summary', async () => {
