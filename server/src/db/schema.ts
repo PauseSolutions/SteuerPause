@@ -5,6 +5,7 @@ import {
   customType,
   date,
   doublePrecision,
+  numeric,
   index,
   integer,
   pgEnum,
@@ -55,6 +56,8 @@ export const users = pgTable('users', {
   permissions: jsonb('permissions').$type<string[]>(),
   /** Darstellung: system | light | dark – pro Benutzer in der Datenbank */
   theme: text('theme').notNull().default('system'),
+  /** Startpasswort (aus der Einrichtung) muss beim ersten Anmelden geändert werden */
+  mustChangePassword: boolean('must_change_password').notNull().default(false),
   /** Eigene Standardzeiten je Wochentag (Schlüssel '1' = Montag … '7' = Sonntag); fehlt ein Tag, gilt der Standardtag der Firma */
   dayTemplates: jsonb('day_templates').$type<Record<string, DayTemplate>>(),
   createdAt: createdAt(),
@@ -433,7 +436,7 @@ export const invoiceTemplates = pgTable('invoice_templates', {
   title: text('title').notNull().default(''),
   intro: text('intro').notNull().default(''),
   outro: text('outro').notNull().default(''),
-  discountPct: doublePrecision('discount_pct').notNull().default(0),
+  discountPct: numeric('discount_pct', { precision: 7, scale: 3, mode: 'number' }).notNull().default(0),
   discountCents: integer('discount_cents').notNull().default(0),
   /** Positionen wie im Rechnungsentwurf (title, description, quantity, unit, unitPriceCents, discountPct, taxRate, stbvv, serviceId) */
   items: jsonb('items').$type<Record<string, unknown>[]>().notNull().default([]),
@@ -452,7 +455,7 @@ export const invoiceServices = pgTable('invoice_services', {
   kind: text('kind').notNull().default('fixed'),
   unit: text('unit').notNull().default('Stk.'),
   unitPriceCents: integer('unit_price_cents').notNull().default(0),
-  taxRate: doublePrecision('tax_rate').notNull().default(19),
+  taxRate: numeric('tax_rate', { precision: 7, scale: 3, mode: 'number' }).notNull().default(19),
   /** StBVV: Tabelle 'A' | 'B' | 'C' und Rahmen in Zehnteln (z. B. 1/10 bis 6/10, Vorschlag 3/10) */
   stbvvTable: text('stbvv_table'),
   tenthFrom: doublePrecision('tenth_from'),
@@ -511,7 +514,7 @@ export const invoices = pgTable(
     cancelsId: uuid('cancels_id'),
     xmlZugferd: text('xml_zugferd'),
     xmlXrechnung: text('xml_xrechnung'),
-    discountPct: doublePrecision('discount_pct').notNull().default(0),
+    discountPct: numeric('discount_pct', { precision: 7, scale: 3, mode: 'number' }).notNull().default(0),
     discountCents: integer('discount_cents').notNull().default(0),
     discountAmountCents: integer('discount_amount_cents').notNull().default(0),
     netCents: integer('net_cents').notNull().default(0),
@@ -538,8 +541,8 @@ export const invoiceItems = pgTable(
     quantity: doublePrecision('quantity').notNull().default(1),
     unit: text('unit').notNull().default('Stk.'),
     unitPriceCents: integer('unit_price_cents').notNull().default(0),
-    discountPct: doublePrecision('discount_pct').notNull().default(0),
-    taxRate: doublePrecision('tax_rate').notNull().default(19),
+    discountPct: numeric('discount_pct', { precision: 7, scale: 3, mode: 'number' }).notNull().default(0),
+    taxRate: numeric('tax_rate', { precision: 7, scale: 3, mode: 'number' }).notNull().default(19),
     netCents: integer('net_cents').notNull().default(0),
     /** StBVV-Angaben (Tabelle, Gegenstandswert, Zehntel, Fundstelle) – nur bei Gebühren nach Gegenstandswert */
     stbvv: jsonb('stbvv'),

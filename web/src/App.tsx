@@ -148,6 +148,7 @@ export function App() {
         </aside>
       {menuOpen && <div className="scrim" onClick={() => setMenuOpen(false)} />}
       <div className={`content ${fullBleed ? 'bleed' : ''} ${fillScreen ? 'fill' : ''} ${loc.pathname === '/zeit' ? 'fill-time' : ''}`}>
+        {user.mustChangePassword && loc.pathname !== '/konto' && <Navigate to="/konto" replace />}
         <header className="topbar">
           <NavLink to="/start" className="top-mark" aria-label="Zur Übersicht" title="Zur Übersicht"><Logo variant="mark" /></NavLink>
           <h1>{title}</h1>
@@ -212,9 +213,11 @@ function ThemeSwitch({ user }: { user: Me }) {
 
 function AccountPage({ me }: { me: Me }) {
   const [done, setDone] = useState(false);
-  const m = useApiMutation((v: { current: string; next: string }) => post('/auth/password', v), [], () => setDone(true));
+  const qc = useQueryClient();
+  const m = useApiMutation((v: { current: string; next: string }) => post('/auth/password', v), [], () => { setDone(true); void qc.invalidateQueries({ queryKey: ['me'] }); });
   return (
     <>
+    {me.mustChangePassword && <p className="notice" role="alert">Bitte vergib jetzt ein eigenes Passwort – das Startpasswort aus der Einrichtung muss geändert werden, bevor es weitergeht.</p>}
     <MyDays key={JSON.stringify(me.dayTemplates ?? null)} me={me} />
     <Card title="Passwort ändern">
       <form className="form" style={{ maxWidth: 420 }} onSubmit={(e) => { setDone(false); const f = formData(e); m.mutate({ current: f.current!, next: f.next! }); }}>

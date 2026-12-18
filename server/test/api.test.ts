@@ -1481,6 +1481,10 @@ describe('Zeiten-Sync (z. B. Clockodo über n8n)', () => {
     const mine = async () => ((await app.inject({ url: `/api/time/entries?from=2026-11-01T00:00:00Z&to=2026-12-01T00:00:00Z&userId=${u.id}`, headers: chef })).json() as { externalId: string; description: string; endedAt: string }[]);
 
     expect((await sync({ ...window, entries: [e('1', '10')] }, emp)).statusCode).toBe(403); // nur Chef
+    // Datenbank-Regel: überlappende Zeiten derselben Person sind auch über den Abgleich unmöglich (409), Anschließen geht
+    const clash = await sync({ ...window, entries: [e('ov1', '12', '07:00', '10:00'), e('ov2', '12', '09:00', '11:00')] });
+    expect(clash.statusCode).toBe(409); expect(clash.json().code).toBe('time_overlap');
+    expect((await mine()).some((x) => x.externalId === 'ov1')).toBe(false); // nichts halb gespeichert
 
     const first = (await sync({ ...window, entries: [e('1', '10'), e('2', '11', '07:00', '15:00')] })).json();
     expect(first).toMatchObject({ created: 2, updated: 0, unchanged: 0, deleted: 0 });

@@ -42,6 +42,9 @@ export async function buildApp(db: Db, opts: { logger?: boolean | { level: strin
       const first = err.issues[0];
       return reply.code(400).send({ error: `${first?.path.join('.') || 'Eingabe'}: ${first?.message ?? 'ungültig'}`, code: 'validation' });
     }
+    // Datenbank-Regel „keine Doppelbuchung“ (Exclusion-Constraint) – z. B. bei gleichzeitigen Anfragen oder /time/sync
+    const pgCode = (err as { code?: string; cause?: { code?: string } }).cause?.code ?? (err as { code?: string }).code;
+    if (pgCode === '23P01') return reply.code(409).send({ error: 'Überschneidung: In diesem Zeitraum gibt es schon eine Zeit. Zeiten dürfen nicht doppelt gebucht werden.', code: 'time_overlap' });
     if (err instanceof HttpError) return reply.code(err.status).send({ error: err.message, code: err.code });
     if (err.statusCode && err.statusCode < 500) return reply.code(err.statusCode).send({ error: err.message, code: defaultCode(err.statusCode) });
     req.log.error(err);

@@ -260,6 +260,27 @@
       "when": 1797600205593,
       "tag": "0036_integrity_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797600916499,
+      "tag": "0037_time_no_overlap",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797600990941,
+      "tag": "0038_must_change_password",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797601100092,
+      "tag": "0039_percent_numeric",
+      "breakpoints": true
     }
   ]
 }

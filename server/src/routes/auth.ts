@@ -50,7 +50,7 @@ export function authRoutes(db: Db) {
     await purgeExpiredSessions(db);
     return u;
   }
-  const publicUser = async (u: typeof users.$inferSelect) => ({ id: u.id, name: u.name, email: u.email, role: u.role, state: effectiveState(u.state, await getSettings(db)), theme: u.theme, dayTemplates: u.dayTemplates ?? null, timeBinding: u.timeBinding, permissions: effectivePermissions(u.role, u.permissions) });
+  const publicUser = async (u: typeof users.$inferSelect) => ({ id: u.id, name: u.name, email: u.email, role: u.role, state: effectiveState(u.state, await getSettings(db)), theme: u.theme, mustChangePassword: u.mustChangePassword, dayTemplates: u.dayTemplates ?? null, timeBinding: u.timeBinding, permissions: effectivePermissions(u.role, u.permissions) });
 
   return async (app: FastifyInstance) => {
     /**
@@ -178,7 +178,7 @@ export function authRoutes(db: Db) {
       const { current, next } = z.object({ current: z.string(), next: z.string().min(10, 'Mindestens 10 Zeichen').max(500) }).parse(req.body);
       const [u] = await db.select().from(users).where(eq(users.id, req.user!.id));
       if (!u || !(await verifyPassword(u.passwordHash, current))) throw new HttpError(400, 'Aktuelles Passwort falsch', 'wrong_password');
-      await db.update(users).set({ passwordHash: await hashPassword(next) }).where(eq(users.id, u.id));
+      await db.update(users).set({ passwordHash: await hashPassword(next), mustChangePassword: false }).where(eq(users.id, u.id));
       await revokeSessions(db, u.id, tokenFromRequest(req)); // andere Geräte müssen sich neu anmelden
       return { ok: true };
     });

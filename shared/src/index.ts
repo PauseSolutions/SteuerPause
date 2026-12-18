@@ -16,7 +16,7 @@ export const issueCodeSchema = z.enum(['no_break', 'break_short', 'long_stretch'
 export const apiErrorSchema = z.object({ error: z.string(), code: z.string() });
 
 export const dayTemplateSchema = z.object({ start: z.string(), end: z.string(), breakAt: z.string(), breakMin: z.number() });
-export const meSchema = z.object({ dayTemplates: z.record(z.string(), dayTemplateSchema).nullable().optional(),  id: z.string(), name: z.string(), email: z.string(), role: roleSchema, state: z.string(), theme: themeSchema, timeBinding: z.boolean().optional(), permissions: z.array(z.string()).optional() });
+export const meSchema = z.object({ mustChangePassword: z.boolean().optional(), dayTemplates: z.record(z.string(), dayTemplateSchema).nullable().optional(),  id: z.string(), name: z.string(), email: z.string(), role: roleSchema, state: z.string(), theme: themeSchema, timeBinding: z.boolean().optional(), permissions: z.array(z.string()).optional() });
 
 /** state = eigenes Bundesland (null = wie die Firma), effectiveState = das tatsächlich geltende */
 export const userSchema = z.object({

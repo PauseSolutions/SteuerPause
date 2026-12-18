@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
+import { btree_gist } from '@electric-sql/pglite/contrib/btree_gist';
 import { drizzle as drizzlePglite } from 'drizzle-orm/pglite';
 import { migrate as migratePglite } from 'drizzle-orm/pglite/migrator';
 import { drizzle as drizzlePg } from 'drizzle-orm/node-postgres';
@@ -29,7 +30,7 @@ export async function createDb(opts: { url?: string; dir?: string; memory?: bool
   }
   // PGlite legt fehlende Elternordner nicht selbst an (data/ existiert im frischen Checkout nicht)
   if (!opts.memory && opts.dir) mkdirSync(opts.dir, { recursive: true });
-  const client = new PGlite(opts.memory ? undefined : opts.dir);
+  const client = new PGlite({ ...(opts.memory || !opts.dir ? {} : { dataDir: opts.dir }), extensions: { btree_gist } });
   const db = drizzlePglite(client, { schema });
   await migratePglite(db, { migrationsFolder });
   return { db: db as unknown as Db, close: () => client.close() };

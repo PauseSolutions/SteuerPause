@@ -22,7 +22,7 @@ if (n > 0) {
   }
   const [admin] = await db
     .insert(users)
-    .values({ email, name: 'Administrator', role: 'chef', employmentStart: today, passwordHash: await hashPassword(password) })
+    .values({ email, name: 'Administrator', role: 'chef', employmentStart: today, passwordHash: await hashPassword(password), mustChangePassword: config.isProd })
     .returning();
   await db.insert(settings).values({ id: 1, companyState: process.env.ADMIN_STATE ?? 'NW' }).onConflictDoNothing();
   await db.insert(workSchedules).values({ userId: admin!.id, validFrom: today, weeklyHours: 40 });
