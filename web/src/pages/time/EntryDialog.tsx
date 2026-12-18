@@ -98,17 +98,19 @@ export function EntryDialog({ init, offDay, onClose, onSave, onDelete, pending, 
   const { issues, notes, segs } = checkBreaks(start, end, brks);
   const segTxt = segmentsText(segs);
 
-  const targetProblem = (() => {
-    for (const [i, r] of rows.entries()) {
-      const nr = rows.length > 1 ? ` (Tätigkeit ${i + 1})` : '';
-      if (!r.client) return `Bitte einen Mandanten wählen${nr}.`;
-      if (!r.serviceId) return `Bitte eine Leistung wählen${nr}.`;
-      if (minutesOf(r) < 1) return `Für Tätigkeit ${i + 1} ist keine Zeit übrig – bitte die Dauern anpassen.`;
-    }
-    if (multi && left > 0) return `Noch ${hm(left)} Std. zu verteilen – die ganze Arbeitszeit muss zugeordnet sein.`;
-    if (multi && left < 0) return `${hm(-left)} Std. zu viel verteilt – bitte die Dauern anpassen.`;
-    return '';
-  })();
+  /** Alles, was noch fehlt – jeweils mit klarer Anweisung, was zu tun ist */
+  const todo: { text: string; fix?: { label: string; run: () => void } }[] = [];
+  for (const m of issues) todo.push({ text: m.includes('Pause') ? `Pause: ${m}` : m, ...(m.includes('Pause') ? { fix: { label: '30 Min. Pause einfügen', run: () => quickPause(30) } } : {}) });
+  for (const [i, r] of rows.entries()) {
+    const nr = rows.length > 1 ? `Tätigkeit ${i + 1}: ` : '';
+    if (!r.client) todo.push({ text: `${nr}Mandant wählen (oder „Intern“) – oben im Feld „Mandant“ suchen.` });
+    else if (!r.serviceId) todo.push({ text: `${nr}Leistung für „${r.client.name}“ wählen – auf eine der Schaltflächen klicken (oder Ziffer drücken).` });
+    if (multi && r.minutes < 1) todo.push({ text: `${nr}Dauer eintragen (mindestens 1 Minute) oder die Tätigkeit mit ✕ entfernen.` });
+  }
+  if (multi && left > 0) todo.push({ text: `Noch ${hm(left)} Std. der Arbeitszeit sind keiner Tätigkeit zugeordnet – Dauer einer Tätigkeit erhöhen oder „Rest“ zuweisen.` });
+  if (multi && left < 0) todo.push({ text: `Die Tätigkeiten sind zusammen ${hm(-left)} Std. länger als die Arbeitszeit – Dauer einer Tätigkeit verkürzen oder eine entfernen.` });
+  if (!(toMin(end) > toMin(start))) todo.push({ text: 'Das Ende muss nach dem Beginn liegen – Beginn/Ende oben anpassen.' });
+  const targetProblem = todo.find((t) => !issues.some((m) => t.text.endsWith(m)))?.text ?? '';
 
   const submit = (ev: React.FormEvent) => {
     ev.preventDefault();
@@ -134,7 +136,7 @@ export function EntryDialog({ init, offDay, onClose, onSave, onDelete, pending, 
     onSave({ ...times, activities: rows.map((r, i) => ({ clientId: r.client!.id, serviceId: r.serviceId, description: r.desc, ...(i < rows.length - 1 ? { minutes: r.minutes } : {}) })) }, more);
   };
 
-  const blocked = issues.length > 0 || !!targetProblem;
+  const blocked = todo.length > 0;
   const split = useMemo(() => rows.map((r) => ({ key: r.key, w: Math.max(0, r.minutes), h: hue(r.client?.id ?? null), set: !!r.client })), [rows]);
 
   return (
@@ -241,7 +243,12 @@ export function EntryDialog({ init, offDay, onClose, onSave, onDelete, pending, 
               {left === 0 && <span>✓ alles zugeordnet</span>}
             </div>
           )}
-          {targetProblem && <p className="act-hint" role="alert">{targetProblem}</p>}
+          {todo.length > 0 && (
+            <div className="todo" role="alert">
+              <strong>Zum Speichern fehlt noch:</strong>
+              <ul>{todo.map((t) => <li key={t.text}>{t.text}{t.fix && <button type="button" className="fix-pause" onClick={t.fix.run}>{t.fix.label}</button>}</li>)}</ul>
+            </div>
+          )}
 
           {e && (
             <div className="audit">
@@ -254,10 +261,10 @@ export function EntryDialog({ init, offDay, onClose, onSave, onDelete, pending, 
           <div className="md-foot">
             {onDelete && <button type="button" className="btn ghost-danger" onClick={() => confirm('Eintrag löschen?') && onDelete()}><Trash2 size={16} /> Löschen</button>}
             <span className="spacer" />
-            {targetProblem && !issues.length && <span className="foot-why">{targetProblem}</span>}
+            
             {!e && <label className="check"><input type="checkbox" checked={more} onChange={(ev) => setMore(ev.target.checked)} /> Weitere erstellen</label>}
             <button type="button" className="btn" onClick={() => ref.current?.close()}>Abbrechen</button>
-            <button className="btn primary" disabled={pending || blocked} title={issues.length ? 'Bitte erst die roten Hinweise beheben' : targetProblem || 'Speichern (Strg/⌘ + Enter)'}>Speichern</button>
+            <button className="btn primary" disabled={pending || blocked} title={todo.length ? 'Erst erledigen: ' + todo.map((t) => t.text).join(' ') : 'Speichern (Strg/⌘ + Enter)'}>Speichern</button>
           </div>
         </div>
       </form>

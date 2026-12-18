@@ -20,7 +20,7 @@ const setup = (offDay?: (d: string) => boolean) => {
 describe('Dialog „Zeit erfassen“: Live-Prüfung der Pausen', () => {
   it('8 Stunden ohne Pause: rote Fehler-Kachel, Speichern gesperrt', () => {
     const { save } = setup();
-    expect(screen.getByText(/08:00–16:00: 8:00 Std\. am Stück ohne Pause/)).toBeTruthy();
+    expect(screen.getAllByText(/08:00–16:00: 8:00 Std\. am Stück ohne Pause/).length).toBeGreaterThan(0);
     expect(save().disabled).toBe(true);
   });
 

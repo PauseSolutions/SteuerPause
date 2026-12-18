@@ -168,3 +168,8 @@ dialog.tt-wide { width: min(720px, 96vw); max-height: 94vh; overflow-y: auto; }
 .act-hint { color: var(--danger, #c62828); font-weight: 550; }
 .svc-chips.need::before { content: 'Leistung wählen:'; flex-basis: 100%; font-size: 0.8rem; font-weight: 650; color: var(--danger, #c62828); }
 .foot-why { font-size: 0.82rem; color: var(--danger, #c62828); max-width: 18rem; }
+.fix-pause { margin-left: 0.6rem; border: 1px solid currentColor; background: transparent; color: inherit; border-radius: 999px; padding: 0.15rem 0.7rem; font-weight: 650; cursor: pointer; white-space: nowrap; }
+.todo { border: 1px solid var(--danger, #c62828); background: color-mix(in srgb, var(--danger, #c62828) 8%, transparent); color: var(--text); border-radius: 12px; padding: 0.7rem 0.9rem; font-size: 0.9rem; }
+.todo strong { color: var(--danger, #c62828); }
+.todo ul { margin: 0.35rem 0 0; padding-left: 1.2rem; display: grid; gap: 0.3rem; }
+.todo .fix-pause { color: var(--danger, #c62828); }
