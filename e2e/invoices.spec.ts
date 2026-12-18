@@ -95,8 +95,11 @@ test('Rechnungen: Firmendaten, Standard-Leistungen, Kunde, StBVV-Gebühr, Abschl
   const xr = await page.request.get(page.url().replace('/rechnungen/', '/api/invoicing/invoices/') + '/xrechnung');
   expect(xr.status()).toBe(200);
   expect(await xr.text()).toContain('xrechnung_3.0');
-  await page.getByRole('button', { name: 'Als bezahlt markieren' }).click();
-  await expect(page.locator('.badge.inv-paid').first()).toBeVisible();
+  await expect(page.locator('.inv-status-line')).toContainText('Freigegeben');
+  await page.getByRole('button', { name: 'Zahlungseingang buchen' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.locator('.badge.pay-paid').first()).toBeVisible();
+  await expect(page.locator('.inv-pay-card')).toContainText('Bezahlt am');
 
   // Liste zeigt die Rechnung
   await page.goto('/rechnungen');

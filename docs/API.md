@@ -2646,7 +2646,7 @@ Alle Endpunkte unter `/api/invoicing/…` erfordern das Recht **Rechnungen** (Ei
 | POST | `/invoicing/stbvv/reload` | Chef: gespeicherte Tabellen verwerfen und frisch von gesetze-im-internet.de laden (ohne Vergleich; bei Fehler bleibt alles unverändert) |
 | POST | `/invoicing/stbvv/reset` | Chef: zurück auf die eingebauten Tabellen |
 | GET | `/invoicing/summary` | Kennzahlen (offen, überfällig, bezahlt) |
-| GET | `/invoicing/invoices?status&q&customerId&year` | Liste (`status=overdue` möglich) |
+| GET | `/invoicing/invoices?status&payment&q&customerId&year` | Liste. Zwei getrennte Filter: **Bearbeitung** `status=draft\|review\|approved\|sent\|storno` (Entwurf → Zur Freigabe → Freigegeben → Versendet) und **Zahlung** `payment=open\|overdue\|paid\|cancelled` (Kundenseite). Ältere Werte (`status=open\|paid\|overdue\|cancelled`) funktionieren weiter. |
 | DELETE | `/invoicing/services` | Chef: **alle** Leistungen löschen (`{deleted}`); bestehende Rechnungen bleiben unverändert |
 | GET | `/invoicing/templates` | Rechnungsvorlagen (Name, Texte, Positionen) |
 | POST/PATCH/DELETE | `/invoicing/templates[/:id]` | Chef: Vorlage anlegen, ändern, löschen |
@@ -2661,7 +2661,7 @@ Alle Endpunkte unter `/api/invoicing/…` erfordern das Recht **Rechnungen** (Ei
 | GET | `/invoicing/invoices/:id/mail-draft` | Recht `invoices_send`: Vorschlag für Empfänger, Betreff, Text |
 | POST | `/invoicing/invoices/:id/send` | Recht `invoices_send`: `{to, cc[], subject, body, attachXml}` Versand per Office 365 mit ZUGFeRD-PDF (+ XRechnung); 400, wenn Mail nicht eingerichtet |
 | POST | `/invoicing/invoices/:id/mark-sent` | Recht `invoices_send`: als versendet markieren (Versand außerhalb) |
-| POST | `/invoicing/invoices/:id/paid` | Recht `invoices_send`: `{paid, paidAt?}` |
+| POST | `/invoicing/invoices/:id/paid` | Recht `invoices_send`: `{paid, paidAt?}` – Zahlungseingang von Hand buchen (`paidAt` JJJJ-MM-TT, Standard heute; nicht in der Zukunft und nicht vor dem Rechnungsdatum, sonst 422); erneut mit anderem Datum ändert es, `paid:false` nimmt die Zahlung zurück. Das Datum steht im Verlauf. |
 | POST | `/invoicing/invoices/:id/duplicate` | als Entwurf kopieren |
 | GET | `/invoicing/readiness` | Vollständigkeit der Einstellungen |
 

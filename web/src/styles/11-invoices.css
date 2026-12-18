@@ -92,3 +92,25 @@
 .integrity dd { margin: 0; overflow-wrap: anywhere; }
 .integrity code { font-size: 0.78rem; }
 .badge.inv-cancelled { background: var(--danger-soft); color: var(--danger); }
+
+/* Bearbeitung (intern) und Zahlung (Kundenseite) – zwei getrennte Statusreihen */
+.badge.stage-draft { background: var(--surface-2); color: var(--muted); }
+.badge.stage-review { background: var(--warn-soft); color: var(--warn); }
+.badge.stage-approved { background: #e3f0fb; color: #1d4e89; }
+.badge.stage-sent { background: #d8ecfb; color: #14406f; font-weight: 600; }
+.badge.pay-open { background: var(--surface-2); color: var(--text); }
+.badge.pay-overdue { background: var(--danger-soft); color: var(--danger); }
+.badge.pay-paid { background: var(--success-soft); color: var(--success); }
+.badge.pay-cancelled { background: var(--surface-2); color: var(--muted); }
+:root[data-theme='dark'] .badge.stage-approved { background: #14283c; color: #8fc1f2; }
+:root[data-theme='dark'] .badge.stage-sent { background: #173552; color: #a9d1f7; }
+.pay-detail { white-space: nowrap; }
+.inv-table .badge + .badge { margin-left: 0.3rem; }
+.inv-filters { display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 0.9rem; }
+.inv-filter-row { display: flex; align-items: center; gap: 0.7rem; flex-wrap: wrap; }
+.inv-filter-label { min-width: 6.5rem; font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.inv-status-line { display: flex; flex-wrap: wrap; gap: 0.5rem 1.4rem; align-items: center; margin: 0.4rem 0 1rem; }
+.inv-status-line > div { display: flex; align-items: center; gap: 0.5rem; }
+.inv-status-line .lbl { font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.inv-pay-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.8rem; }
+@media (max-width: 700px) { .inv-filter-label { min-width: 100%; } }

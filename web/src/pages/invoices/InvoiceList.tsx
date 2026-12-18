@@ -5,9 +5,11 @@ import { Link, useNavigate } from 'react-router';
 import { api, dateDE } from '../../api';
 import { useToast } from '../../ui';
 import { useUrlParam } from '../../urlState';
-import { eur, statusLabel, type InvoiceRow, type InvoiceTemplate, type Summary } from './shared';
+import { eur, payOf, stageOf, type InvoiceRow, type InvoiceTemplate, type Summary } from './shared';
 
-const FILTERS = [['alle', 'Alle'], ['draft', 'Entwürfe'], ['review', 'Zur Freigabe'], ['open', 'Offen'], ['overdue', 'Überfällig'], ['paid', 'Bezahlt'], ['cancelled', 'Storniert'], ['storno', 'Stornorechnungen']] as const;
+/** Bearbeitung (intern) und Zahlung (Kundenseite) sind zwei getrennte Filter */
+const STAGE_FILTERS = [['alle', 'Alle'], ['draft', 'Entwurf'], ['review', 'Zur Freigabe'], ['approved', 'Freigegeben'], ['sent', 'Versendet'], ['storno', 'Stornorechnungen']] as const;
+const PAY_FILTERS = [['alle', 'Alle'], ['open', 'Offen'], ['overdue', 'Überfällig'], ['paid', 'Bezahlt'], ['cancelled', 'Storniert']] as const;
 
 /** Neue Rechnung: leer, aus einer Vorlage oder als Kopie einer früheren Rechnung */
 function NewInvoiceDialog({ onClose, onPick }: { onClose: () => void; onPick: (kind: 'blank' | 'template' | 'copy', id?: string) => void }) {
@@ -44,10 +46,11 @@ export function InvoiceList() {
   const navigate = useNavigate();
   const toast = useToast();
   const [status, setStatus] = useUrlParam('status', 'alle');
+  const [payment, setPayment] = useUrlParam('zahlung', 'alle');
   const [q, setQ] = useUrlParam('q', '');
   const ready = useQuery({ queryKey: ['inv-ready'], queryFn: () => api<{ ready: boolean; missing: string[] }>('/invoicing/readiness') });
   const sum = useQuery({ queryKey: ['inv-summary'], queryFn: () => api<Summary>('/invoicing/summary') });
-  const list = useQuery({ queryKey: ['invoices', status, q], queryFn: () => api<InvoiceRow[]>(`/invoicing/invoices?${status !== 'alle' ? `status=${status}&` : ''}${q ? `q=${encodeURIComponent(q)}` : ''}`) });
+  const list = useQuery({ queryKey: ['invoices', status, payment, q], queryFn: () => api<InvoiceRow[]>(`/invoicing/invoices?${status !== 'alle' ? `status=${status}&` : ''}${payment !== 'alle' ? `payment=${payment}&` : ''}${q ? `q=${encodeURIComponent(q)}` : ''}`) });
   const [pick, setPick] = useState(false);
   const create = async (kind: 'blank' | 'template' | 'copy', id?: string) => {
     try {
@@ -70,9 +73,18 @@ export function InvoiceList() {
         <div className="kpi"><div className="muted small">Zur Freigabe</div><div className={`big ${s?.reviewCount ? 'warn' : ''}`}>{s?.reviewCount ?? 0}</div><div className="muted small">{s?.draftCount ?? 0} Entwürfe</div></div>
       </div>
       <section className="card">
-        <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: '0.8rem' }}>
-          <div className="abs-filter" role="group" aria-label="Status filtern" style={{ margin: 0 }}>
-            {FILTERS.map(([k, l]) => <button key={k} type="button" className={status === k ? 'on' : ''} aria-pressed={status === k} onClick={() => setStatus(k)}>{l}</button>)}
+        <div className="inv-filters">
+          <div className="inv-filter-row">
+            <span className="inv-filter-label" id="f-stage">Bearbeitung</span>
+            <div className="abs-filter" role="group" aria-labelledby="f-stage" style={{ margin: 0 }}>
+              {STAGE_FILTERS.map(([k, l]) => <button key={k} type="button" className={status === k ? 'on' : ''} aria-pressed={status === k} onClick={() => setStatus(k)}>{l}</button>)}
+            </div>
+          </div>
+          <div className="inv-filter-row">
+            <span className="inv-filter-label" id="f-pay">Zahlung</span>
+            <div className="abs-filter" role="group" aria-labelledby="f-pay" style={{ margin: 0 }}>
+              {PAY_FILTERS.map(([k, l]) => <button key={k} type="button" className={payment === k ? 'on' : ''} aria-pressed={payment === k} onClick={() => setPayment(k)}>{l}</button>)}
+            </div>
           </div>
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Suchen: Nummer, Kunde, Zeichen …" aria-label="Rechnungen suchen" style={{ minWidth: '16rem' }} />
         </div>
@@ -81,19 +93,19 @@ export function InvoiceList() {
         ) : (
           <div className="table-wrap">
             <table className="abs-table inv-table">
-              <thead><tr><th>Nummer</th><th>Kunde</th><th>Erstellt von</th><th>Datum</th><th>Fällig</th><th className="num">Betrag</th><th>Status</th></tr></thead>
+              <thead><tr><th>Nummer</th><th>Kunde</th><th>Erstellt von</th><th>Datum</th><th className="num">Betrag</th><th>Bearbeitung</th><th>Zahlung</th></tr></thead>
               <tbody>
                 {(list.data ?? []).map((r) => {
-                  const st = r.overdue ? 'overdue' : r.status;
+                  const stage = stageOf(r), pay = payOf(r);
                   return (
                     <tr key={r.id}>
-                      <td><Link className="link" to={`/rechnungen/${r.id}`}><strong>{r.number ?? 'Entwurf'}</strong></Link></td>
+                      <td><Link className="link" to={`/rechnungen/${r.id}`}><strong>{r.number ?? 'Entwurf'}</strong></Link>{r.kind === 'storno' && <span className="badge pay-cancelled">Storno</span>}</td>
                       <td>{r.customerName || <span className="muted">–</span>}{r.reference && <div className="muted small">{r.reference}</div>}</td>
                       <td>{r.createdByName || <span className="muted">–</span>}</td>
                       <td>{dateDE(r.issueDate)}</td>
-                      <td>{r.dueDate ? dateDE(r.dueDate) : '–'}</td>
                       <td className="num"><strong>{eur(r.grossCents)}</strong></td>
-                      <td><span className={`badge inv-${st}`}>{r.kind === 'storno' ? 'Storno' : statusLabel[st]}</span>{r.returned && <span className="badge inv-returned">Überarbeiten</span>}{r.sentAt && <span className="badge inv-sent">Versendet</span>}</td>
+                      <td><span className={`badge stage-${stage.key}`}>{stage.label}</span>{r.returned && <span className="badge inv-returned">Überarbeiten</span>}</td>
+                      <td>{pay.key === 'none' ? <span className="muted">–</span> : <><span className={`badge pay-${pay.key}`}>{pay.label}</span>{pay.detail && <span className="muted small pay-detail"> {pay.detail}</span>}</>}</td>
                     </tr>
                   );
                 })}

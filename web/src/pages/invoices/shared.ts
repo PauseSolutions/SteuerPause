@@ -80,6 +80,30 @@ export function totals(items: { quantity: number; unitPriceCents: number; discou
   const net = breakdown.reduce((s, l) => s + l.netCents, 0); const tax = breakdown.reduce((s, l) => s + l.taxCents, 0);
   return { subtotalCents, discountAmountCents, netCents: net, taxCents: tax, grossCents: net + tax, breakdown };
 }
+/**
+ * Zwei getrennte Blickwinkel auf eine Rechnung:
+ *  – Bearbeitung (intern): Entwurf → Zur Freigabe → Freigegeben → Versendet
+ *  – Zahlung (Kundenseite): Offen / Überfällig / Bezahlt (erst ab der Freigabe)
+ */
+export type StageKey = 'draft' | 'review' | 'approved' | 'sent';
+export type PayKey = 'none' | 'open' | 'overdue' | 'paid' | 'cancelled';
+type Stageable = { status: InvoiceStatus; sentAt?: string | null };
+export const STAGE_LABEL: Record<StageKey, string> = { draft: 'Entwurf', review: 'Zur Freigabe', approved: 'Freigegeben', sent: 'Versendet' };
+export function stageOf(r: Stageable): { key: StageKey; label: string } {
+  const key: StageKey = r.status === 'draft' ? 'draft' : r.status === 'review' ? 'review' : r.sentAt ? 'sent' : 'approved';
+  return { key, label: STAGE_LABEL[key] };
+}
+const deShort = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
+export function payOf(r: { status: InvoiceStatus; kind?: 'invoice' | 'storno'; dueDate: string | null; paidAt: string | null }, today = new Date().toISOString().slice(0, 10)): { key: PayKey; label: string; detail: string } {
+  if (r.kind === 'storno' || r.status === 'draft' || r.status === 'review') return { key: 'none', label: '–', detail: '' };
+  if (r.status === 'cancelled') return { key: 'cancelled', label: 'Storniert', detail: '' };
+  if (r.status === 'paid') return { key: 'paid', label: 'Bezahlt', detail: r.paidAt ? `am ${deShort(r.paidAt)}` : '' };
+  if (r.dueDate && r.dueDate < today) {
+    const days = Math.max(1, Math.round((Date.parse(today) - Date.parse(r.dueDate)) / 86_400_000));
+    return { key: 'overdue', label: 'Überfällig', detail: `seit ${days} ${days === 1 ? 'Tag' : 'Tagen'}` };
+  }
+  return { key: 'open', label: 'Offen', detail: r.dueDate ? `fällig ${deShort(r.dueDate)}` : '' };
+}
 export const statusLabel: Record<InvoiceStatus | 'overdue', string> = { draft: 'Entwurf', review: 'Zur Freigabe', open: 'Offen', paid: 'Bezahlt', cancelled: 'Storniert', overdue: 'Überfällig' };
 /** Zehntel-Auswahl innerhalb des Gebührenrahmens in halben Schritten (z. B. 1; 1,5; 2 … 6) */
 export function tenthOptions(from: number | null, to: number | null, current: number): number[] {

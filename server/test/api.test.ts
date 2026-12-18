@@ -1501,6 +1501,17 @@ describe('Rechte und Aufgaben-Boards', () => {
     // bezahlt, Zusammenfassung, ohne Kunde nicht abschließbar, Entwurf löschen
     expect((await app.inject({ method: 'POST', url: `/api/invoicing/invoices/${draft.id}/paid`, headers: chef, payload: { paid: true } })).json().status).toBe('paid');
     expect((await app.inject({ method: 'POST', url: `/api/invoicing/invoices/${draft.id}/paid`, headers: ma, payload: { paid: false } })).statusCode).toBe(403); // Zahlungen nur mit „versenden“
+    // Zahlungsdatum: Zukunft und Zeitpunkt vor dem Rechnungsdatum sind unzulässig, ein gültiges Datum wird gespeichert und gefiltert
+    const paidOn = (payload: object) => app.inject({ method: 'POST', url: `/api/invoicing/invoices/${draft.id}/paid`, headers: chef, payload });
+    expect((await paidOn({ paid: true, paidAt: '2999-01-01' })).statusCode).toBe(422);
+    expect((await paidOn({ paid: true, paidAt: '2000-01-01' })).statusCode).toBe(422);
+    const okDay = new Date().toISOString().slice(0, 10);
+    expect((await paidOn({ paid: true, paidAt: okDay })).json().paidAt).toBe(okDay);
+    const byPay = async (qs: string) => (await app.inject({ url: `/api/invoicing/invoices?${qs}`, headers: chef })).json() as { id: string }[];
+    expect((await byPay('payment=paid')).some((r) => r.id === draft.id)).toBe(true);
+    expect((await byPay('payment=open')).some((r) => r.id === draft.id)).toBe(false);
+    expect((await byPay('status=approved')).some((r) => r.id === draft.id)).toBe(true); // freigegeben, noch nicht versendet
+    expect((await byPay('status=sent')).some((r) => r.id === draft.id)).toBe(false);
     const sum = (await app.inject({ url: '/api/invoicing/summary', headers: ma })).json();
     expect(sum.openCount).toBe(1);
     const d3 = (await app.inject({ method: 'POST', url: '/api/invoicing/invoices', headers: ma, payload: {} })).json();

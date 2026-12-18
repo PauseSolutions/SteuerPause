@@ -350,8 +350,9 @@ export function invoicingRoutes(db: Db) {
       const issued = all.filter((r) => (r.status === 'open' || r.status === 'paid') && r.issue.startsWith(year));
       return { draftCount: all.filter((r) => r.status === 'draft').length, reviewCount: all.filter((r) => r.status === 'review').length, openCount: open.length, openCents: sum(open), overdueCount: overdue.length, overdueCents: sum(overdue), yearNetCents: issued.reduce((s, r) => s + r.net, 0), yearGrossCents: sum(issued), paidYearCents: sum(all.filter((r) => r.status === 'paid' && r.paidAt?.startsWith(year))) };
     });
+    const isReleased = (r: { status: string }) => r.status !== 'draft' && r.status !== 'review';
     app.get('/invoicing/invoices', async (req) => {
-      const q = z.object({ status: z.enum(['draft', 'review', 'open', 'paid', 'cancelled', 'overdue', 'storno']).optional(), q: z.string().optional(), customerId: uuid.optional(), year: z.coerce.number().int().optional() }).parse(req.query);
+      const q = z.object({ status: z.enum(['draft', 'review', 'approved', 'sent', 'open', 'paid', 'cancelled', 'overdue', 'storno']).optional(), payment: z.enum(['open', 'overdue', 'paid', 'cancelled']).optional(), q: z.string().optional(), customerId: uuid.optional(), year: z.coerce.number().int().optional() }).parse(req.query);
       const rows = await db.select().from(invoices).orderBy(desc(invoices.issueDate), desc(invoices.createdAt)).limit(1000);
       const t = today();
       const names = new Map((await db.select({ id: users.id, name: users.name }).from(users)).map((u) => [u.id, u.name]));
@@ -359,7 +360,9 @@ export function invoicingRoutes(db: Db) {
       const flow = await db.select({ invoiceId: invoiceEvents.invoiceId, kind: invoiceEvents.kind }).from(invoiceEvents).where(inArray(invoiceEvents.kind, ['created', 'submitted', 'withdrawn', 'returned'])).orderBy(asc(invoiceEvents.createdAt));
       const last = new Map<string, string>(); for (const e of flow) last.set(e.invoiceId, e.kind);
       return rows
-        .filter((r) => (!q.status ? true : q.status === 'storno' ? r.kind === 'storno' : q.status === 'cancelled' ? r.status === 'cancelled' && r.kind !== 'storno' : q.status === 'overdue' ? r.status === 'open' && !!r.dueDate && r.dueDate < t : r.status === q.status))
+        // Bearbeitung (intern): Entwurf → Zur Freigabe → Freigegeben → Versendet; Zahlung (Kundenseite): offen / überfällig / bezahlt
+        .filter((r) => (!q.status ? true : q.status === 'storno' ? r.kind === 'storno' : q.status === 'approved' ? isReleased(r) && !r.sentAt && r.kind !== 'storno' : q.status === 'sent' ? isReleased(r) && !!r.sentAt && r.kind !== 'storno' : q.status === 'cancelled' ? r.status === 'cancelled' && r.kind !== 'storno' : q.status === 'overdue' ? r.status === 'open' && !!r.dueDate && r.dueDate < t : r.status === q.status))
+        .filter((r) => (!q.payment ? true : r.kind !== 'storno' && (q.payment === 'overdue' ? r.status === 'open' && !!r.dueDate && r.dueDate < t : q.payment === 'open' ? r.status === 'open' : r.status === q.payment)))
         .filter((r) => !q.customerId || r.customerId === q.customerId)
         .filter((r) => !q.year || r.issueDate.startsWith(String(q.year)))
         .filter((r) => !q.q || `${r.number ?? ''} ${(r.customer as { name?: string }).name ?? ''} ${r.reference}`.toLowerCase().includes(q.q.toLowerCase()))
@@ -568,8 +571,11 @@ export function invoicingRoutes(db: Db) {
       const { inv } = await loadInvoice(id);
       if (!isSender(req)) throw new HttpError(403, 'Zahlungseingänge buchen darf nur, wer das Recht „Rechnungen: versenden“ hat.', 'forbidden');
       if (inv.status !== 'open' && inv.status !== 'paid') throw new HttpError(409, 'Nur freigegebene Rechnungen lassen sich als bezahlt markieren.', 'conflict');
-      await db.update(invoices).set({ status: body.paid ? 'paid' : 'open', paidAt: body.paid ? (body.paidAt ?? today()) : null, updatedAt: new Date() }).where(eq(invoices.id, id));
-      await logEvent(db, id, req.user ?? undefined, body.paid ? 'paid' : 'reopened');
+      const paidAt = body.paid ? (body.paidAt ?? today()) : null;
+      if (paidAt && paidAt > today()) throw new HttpError(422, 'Das Zahlungsdatum darf nicht in der Zukunft liegen.', 'unprocessable');
+      if (paidAt && paidAt < inv.issueDate) throw new HttpError(422, 'Das Zahlungsdatum liegt vor dem Rechnungsdatum.', 'unprocessable');
+      await db.update(invoices).set({ status: body.paid ? 'paid' : 'open', paidAt, updatedAt: new Date() }).where(eq(invoices.id, id));
+      await logEvent(db, id, req.user ?? undefined, body.paid ? 'paid' : 'reopened', paidAt ? `Zahlungseingang am ${paidAt.slice(8, 10)}.${paidAt.slice(5, 7)}.${paidAt.slice(0, 4)}` : '');
       const r = await loadInvoice(id);
       return viewFor(req, r.inv, r.items);
     });

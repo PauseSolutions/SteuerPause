@@ -9,7 +9,7 @@ import { IntegrityPanel } from './Integrity';
 import { EventsPanel, NoteDialog, SendDialog } from './Workflow';
 import { useTables } from './Services';
 import {
-  centsFromInput, eur, feeCents, fmtNum, inputFromCents, numFromInput, statusLabel, tenthOptions, totals, itemNet, fullFeeCents,
+  centsFromInput, eur, feeCents, fmtNum, inputFromCents, numFromInput, payOf, stageOf, tenthOptions, totals, itemNet, fullFeeCents,
   type Customer, type InvoiceDto, type ItemDto, type Service, type StbvvInfo, type Tables,
 } from './shared';
 
@@ -126,6 +126,8 @@ export function InvoiceEditor({ me }: { me: Me }) {
     setBusy(true); setError(null);
     try { await api(`/invoicing/invoices/${id}/${path}`, { method: 'POST', body: payload ?? {} }); loaded.current = ''; refresh(); if (msg) toast(msg); return true; } catch (e) { setError(e); return false; } finally { setBusy(false); }
   };
+  const [payDlg, setPayDlg] = useState(false);
+  const [payDate, setPayDate] = useState('');
   const pdf = async () => { if (draft && dirty && !(await save(true))) return; window.open(`/api/invoicing/invoices/${id}/pdf`, '_blank'); };
   const finalize = async () => { setConfirm(null); if (dirty && !(await save(true))) return; await act('finalize', {}, 'Rechnung freigegeben.'); };
   const submit = async (note: string) => { if (dirty && !(await save(true))) return; if (await act('submit', { note }, 'Zur Freigabe abgegeben.')) setConfirm(null); };
@@ -160,14 +162,19 @@ export function InvoiceEditor({ me }: { me: Me }) {
   const d = inv.data;
   const can = d.can ?? { edit: false, delete: false, submit: false, withdraw: false, returnBack: false, approve: false, approveBlockedByFourEyes: false, send: false, markPaid: false, cancel: false };
   const lastReturn = d.returned ? [...(d.events ?? [])].reverse().find((e) => e.kind === 'returned') : undefined;
-  const overdue = d.status === 'open' && !!d.dueDate && d.dueDate < new Date().toISOString().slice(0, 10);
-  const stKey = overdue ? 'overdue' : d.status;
+  const stage = stageOf(d), pay = payOf(d);
+  const todayIso = new Date().toISOString().slice(0, 10);
 
   return (
     <div className="inv-editor">
       <Link to="/rechnungen" className="link emp-back"><ArrowLeft size={15} /> Alle Rechnungen</Link>
       <div className="abs-toolbar">
-        <div className="abs-title"><h2>{d.number ? `${d.kind === 'storno' ? 'Stornorechnung' : 'Rechnung'} ${d.number}` : 'Rechnungsentwurf'} <span className={`badge inv-${stKey}`}>{d.kind === 'storno' ? 'Storno' : statusLabel[stKey]}</span></h2><span className="muted small">{d.customer.name ? `für ${d.customer.name} · ` : ''}{eur(draft ? tot.grossCents : d.grossCents)} brutto{d.paidAt ? ` · bezahlt am ${dateDE(d.paidAt)}` : ''}</span></div>
+        <div className="abs-title"><h2>{d.number ? `${d.kind === 'storno' ? 'Stornorechnung' : 'Rechnung'} ${d.number}` : 'Rechnungsentwurf'} {d.kind === 'storno' && <span className="badge pay-cancelled">Storno</span>}</h2><span className="muted small">{d.customer.name ? `für ${d.customer.name} · ` : ''}{eur(draft ? tot.grossCents : d.grossCents)} brutto</span>
+          <div className="inv-status-line" aria-label="Status">
+            <div><span className="lbl">Bearbeitung</span><span className={`badge stage-${stage.key}`}>{stage.label}</span>{d.sentAt && <span className="muted small">am {dateDE(d.sentAt.slice(0, 10))}{d.sentTo ? ` an ${d.sentTo}` : ''}</span>}</div>
+            {pay.key !== 'none' && <div><span className="lbl">Zahlung</span><span className={`badge pay-${pay.key}`}>{pay.label}</span>{pay.detail && <span className="muted small">{pay.detail}</span>}</div>}
+          </div>
+        </div>
         <div className="row" style={{ flexWrap: 'wrap' }}>
           <button type="button" className="btn" onClick={() => void pdf()}><FileDown size={16} /> {d.xmlAvailable ? 'PDF (ZUGFeRD)' : 'PDF ansehen'}</button>
           {d.xrechnungAvailable && <a className="btn" href={`/api/invoicing/invoices/${id}/xrechnung`} download><FileDown size={16} /> XRechnung (XML)</a>}
@@ -181,12 +188,37 @@ export function InvoiceEditor({ me }: { me: Me }) {
           {can.delete && <button type="button" className="btn ghost-danger" disabled={busy} onClick={() => setConfirm('delete')}><Trash2 size={16} /> Löschen</button>}
           {can.send && <button type="button" className="btn primary" disabled={busy} onClick={() => setConfirm('send')}><Mail size={16} /> {d.sentAt ? 'Erneut senden' : 'Per E-Mail senden'}</button>}
           {can.send && !d.sentAt && <button type="button" className="btn" disabled={busy} onClick={() => void act('mark-sent', {}, 'Als versendet markiert.')}>Als versendet markieren</button>}
-          {d.status === 'open' && can.markPaid && <button type="button" className="btn success" disabled={busy} onClick={() => void act('paid', { paid: true }, 'Als bezahlt markiert.')}>Als bezahlt markieren</button>}
           {d.status === 'open' && can.cancel && <button type="button" className="btn ghost-danger" onClick={() => setConfirm('cancel')}>Stornieren</button>}
-          {d.status === 'paid' && can.markPaid && <button type="button" className="btn" onClick={() => void act('paid', { paid: false }, 'Wieder offen.')}>Wieder auf offen setzen</button>}
         </div>
       </div>
       <ErrorMsg error={error} />
+      {!draft && d.kind !== 'storno' && (d.status === 'open' || d.status === 'paid') && (
+        <section className="card inv-pay-card" aria-label="Zahlung">
+          <div>
+            <strong>{d.status === 'paid' ? `Bezahlt${d.paidAt ? ` am ${dateDE(d.paidAt)}` : ''}` : pay.key === 'overdue' ? `Überfällig ${pay.detail}` : 'Noch nicht bezahlt'}</strong>
+            <div className="muted small">{d.status === 'paid' ? 'Der Zahlungseingang wurde von Hand gebucht.' : `Fällig ${d.dueDate ? dateDE(d.dueDate) : 'ohne Datum'} · ${eur(d.grossCents)}. Den Zahlungseingang trägst du von Hand ein.`}</div>
+          </div>
+          {can.markPaid && (
+            <div className="row" style={{ flexWrap: 'wrap' }}>
+              {d.status === 'open' ? <button type="button" className="btn success" disabled={busy} onClick={() => { setPayDate(todayIso); setPayDlg(true); }}>Zahlungseingang buchen</button> : <>
+                <button type="button" className="btn" disabled={busy} onClick={() => { setPayDate(d.paidAt ?? todayIso); setPayDlg(true); }}>Zahlungsdatum ändern</button>
+                <button type="button" className="btn" disabled={busy} onClick={() => void act('paid', { paid: false }, 'Zahlung zurückgenommen – wieder offen.')}>Zahlung zurücknehmen</button>
+              </>}
+            </div>
+          )}
+        </section>
+      )}
+      {payDlg && (
+        <dialog ref={(el) => { if (el && !el.open) el.showModal(); }} className="modal" aria-label="Zahlungseingang" onClose={() => setPayDlg(false)}>
+          <h2>{d.status === 'paid' ? 'Zahlungsdatum ändern' : 'Zahlungseingang buchen'}</h2>
+          <label className="field"><span>Bezahlt am</span><input type="date" value={payDate} min={d.issueDate} max={todayIso} onChange={(e) => setPayDate(e.target.value)} aria-label="Zahlungsdatum" /></label>
+          <p className="muted small">Rechnung {d.number}, {eur(d.grossCents)}. Das Datum erscheint in der Liste und im Verlauf.</p>
+          <div className="row" style={{ justifyContent: 'flex-end', marginTop: '1rem' }}>
+            <button type="button" className="btn" onClick={() => setPayDlg(false)}>Abbrechen</button>
+            <button type="button" className="btn success" disabled={busy || !payDate} onClick={() => void act('paid', { paid: true, paidAt: payDate }, 'Zahlung gebucht.').then((ok) => { if (ok) setPayDlg(false); })}>Speichern</button>
+          </div>
+        </dialog>
+      )}
       {lastReturn && <p className="notice returned" role="status"><strong>Zurückgegeben von {lastReturn.userName}:</strong> {lastReturn.note}</p>}
       {d.status === 'review' && !can.edit && <p className="notice" role="status">Diese Rechnung liegt zur Freigabe vor{d.createdByName ? ` (erstellt von ${d.createdByName})` : ''}.</p>}
       {can.approveBlockedByFourEyes && <p className="notice" role="status">Vier-Augen-Prinzip: Deine eigene Rechnung gibt eine andere Person frei. Gib sie dafür zur Freigabe ab.</p>}
