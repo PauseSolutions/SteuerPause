@@ -23,7 +23,8 @@ export function ClientPicker({ value, onChange, autoFocus, label = 'Mandant' }: 
   const list = useRef<HTMLUListElement>(null);
 
   useEffect(() => { const t = setTimeout(() => setTerm(q.trim()), 160); return () => clearTimeout(t); }, [q]);
-  useEffect(() => { if (!autoFocus) return; const t = setTimeout(() => input.current?.focus(), 60); return () => clearTimeout(t); }, [autoFocus]);
+  const quiet = useRef(false); // Fokus per Programm (Dialog öffnet): Liste bleibt zu, bis man klickt oder tippt
+  useEffect(() => { if (!autoFocus) return; const t = setTimeout(() => { quiet.current = true; input.current?.focus(); quiet.current = false; }, 60); return () => clearTimeout(t); }, [autoFocus]);
 
   const res = useInfiniteQuery({
     queryKey: ['clients-search', term],
@@ -67,7 +68,8 @@ export function ClientPicker({ value, onChange, autoFocus, label = 'Mandant' }: 
           spellCheck={false}
           placeholder={value ? '' : 'Mandant oder Nummer suchen …'}
           value={open ? q : value ? clientText(value) : ''}
-          onFocus={(e) => { setOpen(true); e.currentTarget.select(); }}
+          onFocus={(e) => { if (!quiet.current) setOpen(true); e.currentTarget.select(); }}
+          onClick={() => setOpen(true)}
           onChange={(e) => { setQ(e.target.value); setOpen(true); }}
           onKeyDown={onKey}
         />
