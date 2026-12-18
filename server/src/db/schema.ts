@@ -187,7 +187,7 @@ export const clients = pgTable(
     phone: text('phone').notNull().default(''),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex('clients_number_uidx').on(t.number), index('clients_name_idx').on(t.name), index('clients_owner_idx').on(t.ownerId)],
+  (t) => [check('clients_kind_chk', sql`${t.kind} in ('internal', 'client')`), uniqueIndex('clients_number_uidx').on(t.number), index('clients_name_idx').on(t.name), index('clients_owner_idx').on(t.ownerId)],
 );
 
 /** Leistungen je Mandant (z. B. Buchhaltung, Jahresabschluss) bzw. interne Kategorien beim Eintrag „Intern“ */
@@ -226,8 +226,10 @@ export const timeEntries = pgTable(
   },
   (t) => [
     index('time_entries_user_start_idx').on(t.userId, t.startedAt),
-    index('time_entries_client_idx').on(t.clientId),
+    index('time_entries_start_idx').on(t.startedAt), // Berichte/Kontrolle über alle Personen im Zeitraum
+    index('time_entries_client_idx').on(t.clientId, t.startedAt), // gebuchte Zeiten je Mandant (Rechnung, Berichte)
     index('time_entries_service_idx').on(t.serviceId),
+    check('time_entries_end_after_start', sql`${t.endedAt} is null or ${t.endedAt} > ${t.startedAt}`),
     uniqueIndex('time_entries_external_uidx').on(t.externalId),
   ],
 );

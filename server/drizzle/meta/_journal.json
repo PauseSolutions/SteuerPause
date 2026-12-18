@@ -253,6 +253,13 @@
       "when": 1797598748792,
       "tag": "0035_clients_contact",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797600205593,
+      "tag": "0036_integrity_indexes",
+      "breakpoints": true
     }
   ]
 }
