@@ -4,12 +4,14 @@
 
 # ---- 1) Bauen ---------------------------------------------------------------
 FROM node:22-bookworm-slim AS build
+# Speicher begrenzen: kleine Server (4 GB) sollen beim Bauen nicht in den Swap-/Cache-Strudel geraten
+ENV NODE_OPTIONS=--max-old-space-size=1536
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY shared/package.json shared/
 COPY server/package.json server/
 COPY web/package.json web/
-RUN npm ci
+RUN npm ci --no-audit --no-fund
 COPY shared shared
 COPY server server
 COPY web web
@@ -18,11 +20,13 @@ RUN npm run build
 # ---- 2) Nur Laufzeit-Abhängigkeiten des Servers -----------------------------
 FROM node:22-bookworm-slim AS deps
 WORKDIR /app
+# Absichtlich erst nach dem Build-Schritt (statt parallel dazu): zwei gleichzeitige npm-Installationen und Builds sprengen kleine Server
+COPY --from=build /app/package.json /tmp/after-build.json
 COPY package.json package-lock.json ./
 COPY shared/package.json shared/
 COPY server/package.json server/
 COPY web/package.json web/
-RUN npm ci --omit=dev --workspace server --include-workspace-root=false && npm cache clean --force
+RUN npm ci --no-audit --no-fund --omit=dev --workspace server --include-workspace-root=false && npm cache clean --force
 
 # ---- 3) Laufzeit ------------------------------------------------------------
 FROM node:22-bookworm-slim
