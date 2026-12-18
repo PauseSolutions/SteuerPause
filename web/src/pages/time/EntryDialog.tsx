@@ -57,20 +57,28 @@ export function EntryDialog({ init, offDay, onClose, onSave, onDelete, pending, 
     setEnd(fromMin(Math.min(total + toMin(start), 24 * 60 - 1)));
   };
 
-  /* ----- Tätigkeiten: alle außer der letzten haben eine feste Dauer, die letzte bekommt den Rest ----- */
+  /* ----- Tätigkeiten: die ganze Arbeitszeit muss verteilt werden. Eine Tätigkeit = die ganze Zeit; bei mehreren hat jede ihre Dauer, die Summe muss die Arbeitszeit ergeben ----- */
   const multi = !e && rows.length > 1;
-  const fixed = rows.slice(0, -1).reduce((s, r) => s + r.minutes, 0);
-  const rest = netMin - fixed; // Dauer der letzten Tätigkeit
-  const minutesOf = (r: Row, i: number) => (i === rows.length - 1 ? rest : r.minutes);
+  const minutesOf = (r: Row) => (multi ? r.minutes : netMin);
+  const left = multi ? netMin - rows.reduce((sum, r) => sum + r.minutes, 0) : 0; // >0: noch zu verteilen, <0: zu viel
   const setRow = (key: number, patch: Partial<Row>) => setRows((l) => l.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  const biggest = Math.max(...rows.map((r) => (multi ? r.minutes : netMin)));
+  const canAdd = !e && rows.length < 12 && biggest >= 2;
+  /** Neue Tätigkeit: nimmt die Hälfte der größten bisherigen Tätigkeit (auf 15 Min. gerundet) */
   const addRow = () => setRows((l) => {
-    const left = netMin - l.slice(0, -1).reduce((s, r) => s + r.minutes, 0);
-    const half = Math.max(15, Math.round(left / 2 / 15) * 15);
-    return [...l.slice(0, -1), { ...l[l.length - 1]!, minutes: Math.min(half, Math.max(1, left - 1)) }, newRow()];
+    const base = l.map((r) => ({ ...r, minutes: l.length > 1 ? r.minutes : netMin }));
+    const big = base.reduce((m, r) => (r.minutes > m.minutes ? r : m), base[0]!);
+    const give = Math.min(big.minutes - 1, Math.max(1, Math.round(big.minutes / 2 / 15) * 15 || 1));
+    return [...base.map((r) => (r.key === big.key ? { ...r, minutes: r.minutes - give } : r)), newRow({ minutes: give })];
   });
-  const removeRow = (key: number) => setRows((l) => (l.length > 1 ? l.filter((r) => r.key !== key) : l));
-  const canAdd = !e && rows.length < 12 && rest >= 2 && rows[rows.length - 1]!.client !== null;
-  const step = (r: Row, d: number) => setRow(r.key, { minutes: Math.max(1, Math.min(netMin - 1, r.minutes + d)) });
+  /** Entfernen: die Zeit der gelöschten Tätigkeit geht an die Nachbarin, damit nichts verloren geht */
+  const removeRow = (key: number) => setRows((l) => {
+    if (l.length < 2) return l;
+    const i = l.findIndex((r) => r.key === key);
+    const to = i > 0 ? i - 1 : 1;
+    return l.filter((r) => r.key !== key).map((r) => (r.key === l[to]!.key ? { ...r, minutes: r.minutes + l[i]!.minutes } : r));
+  });
+  const step = (r: Row, d: number) => setRow(r.key, { minutes: Math.max(1, Math.min(24 * 60, r.minutes + d)) });
 
   /* ----- Zuletzt verwendet: ein Klick füllt die erste leere Tätigkeit (sonst die letzte) ----- */
   const recent = useQuery({ queryKey: ['clients-recent'], queryFn: () => api<RecentTarget[]>('/clients/recent'), staleTime: 30_000, enabled: !e });
@@ -95,8 +103,10 @@ export function EntryDialog({ init, offDay, onClose, onSave, onDelete, pending, 
       const nr = rows.length > 1 ? ` (Tätigkeit ${i + 1})` : '';
       if (!r.client) return `Bitte einen Mandanten wählen${nr}.`;
       if (!r.serviceId) return `Bitte eine Leistung wählen${nr}.`;
-      if (minutesOf(r, i) < 1) return `Für Tätigkeit ${i + 1} ist keine Zeit übrig – bitte die Dauern anpassen.`;
+      if (minutesOf(r) < 1) return `Für Tätigkeit ${i + 1} ist keine Zeit übrig – bitte die Dauern anpassen.`;
     }
+    if (multi && left > 0) return `Noch ${hm(left)} Std. zu verteilen – die ganze Arbeitszeit muss zugeordnet sein.`;
+    if (multi && left < 0) return `${hm(-left)} Std. zu viel verteilt – bitte die Dauern anpassen.`;
     return '';
   })();
 
@@ -125,7 +135,7 @@ export function EntryDialog({ init, offDay, onClose, onSave, onDelete, pending, 
   };
 
   const blocked = issues.length > 0 || !!targetProblem;
-  const split = useMemo(() => rows.map((r, i) => ({ key: r.key, w: Math.max(0, i === rows.length - 1 ? rest : r.minutes), h: hue(r.client?.id ?? null), set: !!r.client })), [rows, rest]);
+  const split = useMemo(() => rows.map((r) => ({ key: r.key, w: Math.max(0, r.minutes), h: hue(r.client?.id ?? null), set: !!r.client })), [rows]);
 
   return (
     <dialog
@@ -196,8 +206,7 @@ export function EntryDialog({ init, offDay, onClose, onSave, onDelete, pending, 
           )}
 
           {rows.map((r, i) => {
-            const last = i === rows.length - 1;
-            const m = minutesOf(r, i);
+            const m = minutesOf(r);
             const h = hue(r.client?.id ?? null);
             return (
               <div key={r.key} className="act-row" style={r.client ? { ['--act' as string]: `hsl(${h} 60% 48%)` } : undefined}>
@@ -207,11 +216,9 @@ export function EntryDialog({ init, offDay, onClose, onSave, onDelete, pending, 
                   </div>
                   {multi && (
                     <div className={`act-dur ${m < 1 ? 'bad' : ''}`}>
-                      <button type="button" aria-label="15 Minuten weniger" disabled={last} onClick={() => step(r, -15)}><Minus size={14} /></button>
-                      {last
-                        ? <output aria-label={`Dauer Tätigkeit ${i + 1}`}>{hm(Math.max(0, m))}<small>Rest</small></output>
-                        : <input aria-label={`Dauer Tätigkeit ${i + 1}`} defaultValue={hm(r.minutes)} key={r.minutes} onBlur={(ev) => { const v = parseDur(ev.target.value); if (v && v >= 1) setRow(r.key, { minutes: Math.min(v, netMin - 1) }); else ev.target.value = hm(r.minutes); }} onKeyDown={(ev) => ev.key === 'Enter' && (ev.preventDefault(), (ev.target as HTMLInputElement).blur())} />}
-                      <button type="button" aria-label="15 Minuten mehr" disabled={last} onClick={() => step(r, 15)}><Plus size={14} /></button>
+                      <button type="button" aria-label="15 Minuten weniger" onClick={() => step(r, -15)}><Minus size={14} /></button>
+                      <input aria-label={`Dauer Tätigkeit ${i + 1}`} defaultValue={hm(r.minutes)} key={r.minutes} onBlur={(ev) => { const v = parseDur(ev.target.value); if (v && v >= 1) setRow(r.key, { minutes: Math.min(v, 24 * 60) }); else ev.target.value = hm(r.minutes); }} onKeyDown={(ev) => ev.key === 'Enter' && (ev.preventDefault(), (ev.target as HTMLInputElement).blur())} />
+                      <button type="button" aria-label="15 Minuten mehr" onClick={() => step(r, 15)}><Plus size={14} /></button>
                     </div>
                   )}
                   {multi && <button type="button" className="icon-btn act-x" aria-label={`Tätigkeit ${i + 1} entfernen`} onClick={() => removeRow(r.key)}><X size={16} /></button>}
@@ -223,11 +230,18 @@ export function EntryDialog({ init, offDay, onClose, onSave, onDelete, pending, 
           })}
 
           {!e && (
-            <button type="button" className="act-add" disabled={!canAdd} onClick={addRow} title={canAdd ? undefined : 'Erst Mandant der letzten Tätigkeit wählen (und es muss Zeit übrig sein)'}>
+            <button type="button" className="act-add" disabled={!canAdd} onClick={addRow} title={canAdd ? 'Zeit auf mehrere Mandanten/Leistungen aufteilen' : undefined}>
               <Plus size={15} /> Weitere Tätigkeit in dieser Zeit
             </button>
           )}
-          {targetProblem && <p className="act-hint">{targetProblem}</p>}
+          {multi && (
+            <div className={`act-sum ${left === 0 ? 'ok' : 'bad'}`} aria-live="polite">
+              <span>Verteilt {hm(netMin - left)} von {hm(netMin)} Std.</span>
+              {left > 0 && rows.map((r, i) => <button key={r.key} type="button" onClick={() => setRow(r.key, { minutes: r.minutes + left })}>Rest ({hm(left)}) zu Tätigkeit {i + 1}</button>)}
+              {left === 0 && <span>✓ alles zugeordnet</span>}
+            </div>
+          )}
+          {targetProblem && <p className="act-hint" role="alert">{targetProblem}</p>}
 
           {e && (
             <div className="audit">
@@ -240,6 +254,7 @@ export function EntryDialog({ init, offDay, onClose, onSave, onDelete, pending, 
           <div className="md-foot">
             {onDelete && <button type="button" className="btn ghost-danger" onClick={() => confirm('Eintrag löschen?') && onDelete()}><Trash2 size={16} /> Löschen</button>}
             <span className="spacer" />
+            {targetProblem && !issues.length && <span className="foot-why">{targetProblem}</span>}
             {!e && <label className="check"><input type="checkbox" checked={more} onChange={(ev) => setMore(ev.target.checked)} /> Weitere erstellen</label>}
             <button type="button" className="btn" onClick={() => ref.current?.close()}>Abbrechen</button>
             <button className="btn primary" disabled={pending || blocked} title={issues.length ? 'Bitte erst die roten Hinweise beheben' : targetProblem || 'Speichern (Strg/⌘ + Enter)'}>Speichern</button>

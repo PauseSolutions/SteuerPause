@@ -23,7 +23,7 @@ export function ClientPicker({ value, onChange, autoFocus, label = 'Mandant' }: 
   const list = useRef<HTMLUListElement>(null);
 
   useEffect(() => { const t = setTimeout(() => setTerm(q.trim()), 160); return () => clearTimeout(t); }, [q]);
-  useEffect(() => { if (autoFocus) input.current?.focus(); }, [autoFocus]);
+  useEffect(() => { if (!autoFocus) return; const t = setTimeout(() => input.current?.focus(), 60); return () => clearTimeout(t); }, [autoFocus]);
 
   const res = useInfiniteQuery({
     queryKey: ['clients-search', term],
@@ -108,7 +108,7 @@ export function ServiceChips({ clientId, value, onChange, focusFirst, onFocused,
   return (
     <div
       ref={ref}
-      className="svc-chips"
+      className={`svc-chips ${value ? '' : 'need'}`}
       role="radiogroup"
       aria-label="Leistung"
       onKeyDown={(e) => { const n = Number(e.key); if (n >= 1 && n <= list.length) { e.preventDefault(); onChange(list[n - 1]!.id); } }}

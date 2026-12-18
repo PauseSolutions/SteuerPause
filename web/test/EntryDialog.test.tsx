@@ -54,3 +54,31 @@ describe('Dialog „Zeit erfassen“: Live-Prüfung der Pausen', () => {
     expect(screen.getByText(/Laut Sollzeit ist an diesem Tag kein Arbeitstag/)).toBeTruthy();
   });
 });
+
+describe('Dialog: Zeit auf Tätigkeiten verteilen', () => {
+  it('eine Tätigkeit = ganze Zeit (auch Intern), speicherbar', () => {
+    const { save, onSave } = setup();
+    fireEvent.change(screen.getByLabelText('Pausendauer 1 in Minuten'), { target: { value: '30' } });
+    fireEvent.change(screen.getByLabelText('Pausenbeginn 1'), { target: { value: '12:00' } });
+    fireEvent.click(screen.getByText('Mandant wählen'));
+    fireEvent.click(screen.getByText('Leistung wählen'));
+    expect(save().disabled).toBe(false);
+    fireEvent.click(save());
+    expect((onSave.mock.calls[0]![0] as { activities?: unknown }).activities).toBeUndefined();
+  });
+
+  it('aufteilen: Summe muss die Arbeitszeit ergeben, Löschen gibt die Zeit zurück', () => {
+    const { save } = setup();
+    fireEvent.change(screen.getByLabelText('Pausendauer 1 in Minuten'), { target: { value: '30' } });
+    fireEvent.change(screen.getByLabelText('Pausenbeginn 1'), { target: { value: '12:00' } });
+    fireEvent.click(screen.getByText('Mandant wählen'));
+    fireEvent.click(screen.getByText('Leistung wählen'));
+    fireEvent.click(screen.getByRole('button', { name: /Weitere Tätigkeit/ }));
+    expect(screen.getByText(/Verteilt 7:30 von 7:30/)).toBeTruthy();
+    fireEvent.click(screen.getAllByRole('button', { name: '15 Minuten mehr' })[0]!);
+    expect(screen.getByText(/Verteilt 7:45 von 7:30/)).toBeTruthy();
+    expect(save().disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Tätigkeit 2 entfernen' }));
+    expect(screen.queryByText(/Verteilt/)).toBeNull();
+  });
+});
