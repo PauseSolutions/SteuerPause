@@ -296,7 +296,7 @@ export function invoicingRoutes(db: Db) {
       const q = z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).parse(req.query);
       const [cust] = await db.select().from(invoiceCustomers).where(eq(invoiceCustomers.id, id));
       if (!cust) throw new HttpError(404, 'Kunde nicht gefunden');
-      if (!cust.clientId) return { linked: false, client: null, totalMinutes: 0, count: 0, byService: [], entries: [] };
+      if (!cust.clientId) return { linked: false, client: null, totalMinutes: 0, count: 0, byService: [], byUser: [], entries: [] };
       const [cl] = await db.select({ id: clients.id, name: clients.name, number: clients.number }).from(clients).where(eq(clients.id, cust.clientId));
       const where = and(
         eq(timeEntries.clientId, cust.clientId), sql`${timeEntries.endedAt} is not null`,
@@ -304,14 +304,16 @@ export function invoicingRoutes(db: Db) {
         q.to ? sql`${timeEntries.startedAt} < ${new Date(new Date(`${q.to}T00:00:00`).getTime() + 86_400_000)}` : undefined,
       );
       const minutes = sql<number>`round(extract(epoch from (${timeEntries.endedAt} - ${timeEntries.startedAt})) / 60)::int`;
-      const [entries, byService] = await Promise.all([
+      const [entries, byService, byUser] = await Promise.all([
         db.select({ id: timeEntries.id, startedAt: timeEntries.startedAt, endedAt: timeEntries.endedAt, userName: users.name, serviceName: clientServices.name, description: timeEntries.description, minutes })
           .from(timeEntries).innerJoin(users, eq(users.id, timeEntries.userId)).leftJoin(clientServices, eq(clientServices.id, timeEntries.serviceId)).where(where).orderBy(desc(timeEntries.startedAt)).limit(500),
         db.select({ serviceName: sql<string>`coalesce(${clientServices.name}, 'Ohne Leistung')`, minutes: sql<number>`coalesce(sum(round(extract(epoch from (${timeEntries.endedAt} - ${timeEntries.startedAt})) / 60)), 0)::int`, count: sql<number>`count(*)::int` })
           .from(timeEntries).leftJoin(clientServices, eq(clientServices.id, timeEntries.serviceId)).where(where).groupBy(clientServices.name).orderBy(desc(sql`3`)),
+        db.select({ userName: users.name, minutes: sql<number>`coalesce(sum(round(extract(epoch from (${timeEntries.endedAt} - ${timeEntries.startedAt})) / 60)), 0)::int`, count: sql<number>`count(*)::int` })
+          .from(timeEntries).innerJoin(users, eq(users.id, timeEntries.userId)).where(where).groupBy(users.id, users.name).orderBy(desc(sql`2`)),
       ]);
       const totalMinutes = byService.reduce((n, r) => n + r.minutes, 0);
-      return { linked: true, client: cl ?? null, totalMinutes, count: byService.reduce((n, r) => n + r.count, 0), byService, entries };
+      return { linked: true, client: cl ?? null, totalMinutes, count: byService.reduce((n, r) => n + r.count, 0), byService, byUser, entries };
     });
     app.patch('/invoicing/customers/:id', async (req) => {
       const { id } = z.object({ id: uuid }).parse(req.params);

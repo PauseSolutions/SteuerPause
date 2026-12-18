@@ -224,6 +224,7 @@ describe('Mandanten, Leistungen & Zeiterfassung', () => {
     expect((await mk(8, svc[0].id, '10')).statusCode).toBe(201);
     expect((await mk(8, svc[1].id, '11')).statusCode).toBe(201);
     const all = (await app.inject({ url: `/api/invoicing/customers/${cust.id}/times`, headers: admin })).json();
+    expect(all.byUser.reduce((n: number, u: { minutes: number }) => n + u.minutes, 0)).toBe(all.totalMinutes);
     expect(all).toMatchObject({ linked: true, count: 2, totalMinutes: 180 });
     expect(all.byService).toHaveLength(2);
     expect(all.entries[0].userName).toBeTruthy();

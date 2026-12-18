@@ -257,7 +257,7 @@ export function InvoiceEditor({ me }: { me: Me }) {
                   {(customers.data ?? []).filter((c) => !c.archived || c.id === f.customerId).map((c) => <option key={c.id} value={c.id}>{c.name}{c.city ? ` (${c.city})` : ''}</option>)}
                 </select>
                 <button type="button" className="btn" onClick={() => setNewCustomer(true)}><UserPlus size={15} /> Neu</button>
-                <button type="button" className="btn" onClick={() => setFromClient(true)} title="Mandanten der Zeiterfassung als Kunden übernehmen">Aus Mandant</button>
+                <button type="button" className="btn" onClick={() => setFromClient(true)} title="Alle Mandanten der Zeiterfassung durchsuchen und als Kunden wählen">Mandant wählen</button>
               </span>
             </label>
             <label className="field"><span>Titel</span><input value={f.title} onChange={(e) => set('title', e.target.value)} maxLength={80} /></label>

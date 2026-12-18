@@ -9,6 +9,7 @@ import type { Customer } from './shared';
 interface Times {
   linked: boolean; client: { id: string; name: string; number: string | null } | null; totalMinutes: number; count: number;
   byService: { serviceName: string; minutes: number; count: number }[];
+  byUser: { userName: string; minutes: number; count: number }[];
   entries: { id: string; startedAt: string; endedAt: string; userName: string; serviceName: string | null; description: string; minutes: number }[];
 }
 const hm = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
@@ -80,6 +81,10 @@ export function CustomerTimes({ customer, serviceFrom, serviceTo }: { customer: 
           {d && d.count === 0 && <p className="muted small">In diesem Zeitraum wurde nichts auf diesen Mandanten gebucht.</p>}
           {d && d.count > 0 && (
             <>
+              <div className="ctimes-sum" aria-label="Wer hat wie viel gearbeitet">
+                <span className="muted small" style={{ alignSelf: 'center' }}>Gearbeitet haben:</span>
+                {d.byUser.map((u) => <span key={u.userName} className="ctimes-chip"><b>{u.userName}</b> {hm(u.minutes)} Std. ({dec(u.minutes)} h)</span>)}
+              </div>
               <div className="ctimes-sum">{d.byService.map((s) => <span key={s.serviceName} className="ctimes-chip"><b>{s.serviceName}</b> {hm(s.minutes)} Std.</span>)}</div>
               <div className="table-wrap" style={{ maxHeight: 280, overflow: 'auto' }}>
                 <table className="abs-table">

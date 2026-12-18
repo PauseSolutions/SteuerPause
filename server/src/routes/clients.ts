@@ -168,7 +168,7 @@ export function clientRoutes(db: Db) {
         const rows: { kind: string; number: string; name: string; source: string; ownerId: string | null }[] = [];
         for (let i = 0, nr = 10001; rows.length < count; i++, nr++) {
           while (have.has(String(nr))) nr++;
-          rows.push({ kind: 'client', number: String(nr), name: demoName(i), source: 'demo', ownerId: staff.length ? staff[i % staff.length]! : null });
+          rows.push({ kind: 'client', number: String(nr), name: demoName(i), source: 'demo', ownerId: staff.length ? staff[(i * 7 + (i >> 2) + (i % 3)) % staff.length]! : null });
         }
         let created = 0;
         for (let k = 0; k < rows.length; k += 200) {
