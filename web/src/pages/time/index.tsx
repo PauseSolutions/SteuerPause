@@ -266,7 +266,7 @@ export function TimePage({ me }: { me: Me }) {
           initialDate={/^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : undefined}
           headerToolbar={false}
           viewDidMount={(a) => { a.el.querySelectorAll('.fc-scroller').forEach((e) => e.setAttribute('tabindex', '0')); /* Tastatur: scrollbare Fläche erreichbar (WCAG) */ a.el.querySelectorAll('table.fc-scrollgrid').forEach((e) => e.setAttribute('role', 'presentation')); /* reine Layout-Tabelle, sonst fehlen ARIA-Kindelemente */ }}
-          height="max(440px, calc(100vh - 300px))"
+          height="100%"
           allDaySlot={false}
           nowIndicator
           scrollTime="07:30:00"

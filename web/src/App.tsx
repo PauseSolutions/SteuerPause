@@ -147,7 +147,7 @@ export function App() {
       <LegalLinks className="side-legal" />
         </aside>
       {menuOpen && <div className="scrim" onClick={() => setMenuOpen(false)} />}
-      <div className={`content ${fullBleed ? 'bleed' : ''} ${fillScreen ? 'fill' : ''}`}>
+      <div className={`content ${fullBleed ? 'bleed' : ''} ${fillScreen ? 'fill' : ''} ${loc.pathname === '/zeit' ? 'fill-time' : ''}`}>
         <header className="topbar">
           <NavLink to="/start" className="top-mark" aria-label="Zur Übersicht" title="Zur Übersicht"><Logo variant="mark" /></NavLink>
           <h1>{title}</h1>

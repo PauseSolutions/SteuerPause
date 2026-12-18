@@ -222,3 +222,16 @@ dialog.tt-wide { width: min(720px, 96vw); max-height: 94vh; overflow-y: auto; }
 .dayrow-lab { font-weight: 650; }
 .dayrow-own { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.8rem; }
 @media (max-width: 640px) { .dayrow { grid-template-columns: 1fr; } }
+
+/* Zeiterfassung: Kalender füllt die Fensterhöhe, die Seite selbst scrollt nicht (nur der Kalender, wenn nötig) */
+@media (min-height: 640px) and (min-width: 900px) {
+  .content.fill-time { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0.6rem; }
+  .content.fill-time .topbar { flex: none; }
+  .content.fill-time .main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .content.fill-time .tt { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0.7rem; }
+  .content.fill-time .tt > * { flex: none; }
+  .content.fill-time .tt > .tt-card { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .content.fill-time .tt-card > .fc { flex: 1; min-height: 0; }
+  .content.fill-time .tt-card > .tt-toolbar, .content.fill-time .tt-card > .tt-sum { flex: none; }
+}
+@media not all and (min-height: 640px) and (min-width: 900px) { .tt-card > .fc { height: max(440px, calc(100vh - 300px)); } }
