@@ -42,6 +42,8 @@ import { registerCustomers } from './invoicingCustomers.js';
 
 import { registerCatalog } from './invoicingCatalog.js';
 
+import { registerDms } from './dms.js';
+
 import { registerReminders, MAX_REMINDERS } from './invoicingReminders.js';
 
 import { localDate } from '../lib/dates.js';
@@ -136,11 +138,11 @@ export function invoicingRoutes(db: Db) {
     await exec.update(invoices).set({ pdfSha256: sha, pdfChainHash: chain, pdfArchivedAt: new Date(), pdfSignedBy: signedBy }).where(eq(invoices.id, id));
     return pdf;
   }
-  /** Archiviertes PDF; ältere Rechnungen ohne Archiv werden beim ersten Abruf nachträglich archiviert */
+  /** Festgeschriebenes PDF: wird nie neu erzeugt, nur aus dem Archiv geliefert (neu gerendert werden nur Entwürfe als Vorschau) */
   async function storedPdf(inv: typeof invoices.$inferSelect): Promise<Buffer> {
     const [row] = await db.select().from(invoicePdfs).where(eq(invoicePdfs.invoiceId, inv.id));
-    if (row) return row.data;
-    return archivePdf(db, inv.id, await getInvoiceSettings(db));
+    if (!row) throw new HttpError(409, 'Zu dieser Rechnung gibt es kein festgeschriebenes PDF im Archiv. Festgeschriebene PDFs werden aus Prinzip nicht neu erzeugt.', 'conflict');
+    return row.data;
   }
 
   /* ------------------------------------------------ Freigabe-Ablauf: Rechte, Verlauf, Benachrichtigungen */
@@ -233,6 +235,7 @@ export function invoicingRoutes(db: Db) {
     registerCustomers(app, db);
     registerCatalog(app, db, chefOnly);
     registerReminders(app, db);
+    registerDms(app, db);
 
     /* ------------------------------------------------ Einstellungen und Design */
     app.get('/invoicing/settings', async () => getInvoiceSettings(db));

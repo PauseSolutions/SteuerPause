@@ -589,3 +589,11 @@ export const invoiceReminders = pgTable('invoice_reminders', {
   sentTo: text('sent_to').notNull().default(''),
   createdAt: createdAt(),
 }, (t) => [uniqueIndex('invoice_reminders_level_uq').on(t.invoiceId, t.level)]);
+
+/** Festgeschriebenes PDF einer Mahnung (unveränderlich, Prüfsumme SHA-256) */
+export const invoiceReminderPdfs = pgTable('invoice_reminder_pdfs', {
+  reminderId: uuid('reminder_id').primaryKey().references(() => invoiceReminders.id, { onDelete: 'cascade' }),
+  data: bytea('data').notNull(),
+  sha256: text('sha256').notNull(),
+  createdAt: createdAt(),
+});

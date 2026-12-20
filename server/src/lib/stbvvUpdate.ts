@@ -118,7 +118,15 @@ let defaultFetcher: Fetcher = fetchLawXml;
 export const setLawFetcher = (f: Fetcher | null) => { defaultFetcher = f ?? fetchLawXml; };
 /** Verordnung aus dem Internet laden (jedes Mal frisch) und auslesen */
 /** Rohes XML der Verordnung (für das Auslesen der Gebührenrahmen) */
-export const loadLawXml = () => defaultFetcher();
+export const loadLawXml: Fetcher = async () => {
+  if (defaultFetcher !== fetchLawXml) return defaultFetcher();
+  // Import der Standardleistungen: ein schneller Versuch, damit der Import nie lange hängt (sonst gelten die eingebauten Werte)
+  if (process.env.STBVV_XML_IMPORT === 'off') throw new Error('XML-Abruf abgeschaltet');
+  const res = await fetch(ZIP_URL, { signal: AbortSignal.timeout(5_000), headers: { 'user-agent': 'Steuer-Pause-Portal' } });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const buf = Buffer.from(await res.arrayBuffer());
+  return buf.subarray(0, 5).toString('utf8') === '<?xml' ? buf.toString('utf8') : unzipFirstXml(buf);
+};
 export async function fetchLaw(fetchXml: Fetcher = defaultFetcher): Promise<Fetched> { return parseLaw(await fetchXml()); }
 
 const cache = new WeakMap<Db, Active>();

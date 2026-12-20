@@ -22,7 +22,7 @@ export default defineConfig({
     launchOptions: process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH, args: ['--no-sandbox'] } : {},
   },
   webServer: {
-    command: `sh -c "rm -rf .e2e-data && PGLITE_DIR=.e2e-data PORT=${PORT} node server/dist/seed.js && LOGIN_RATE_MAX=100000 PGLITE_DIR=.e2e-data PORT=${PORT} node server/dist/index.js"`,
+    command: `sh -c "rm -rf .e2e-data && PGLITE_DIR=.e2e-data PORT=${PORT} node server/dist/seed.js && STBVV_XML_IMPORT=off LOGIN_RATE_MAX=100000 PGLITE_DIR=.e2e-data PORT=${PORT} node server/dist/index.js"`,
     url: `http://localhost:${PORT}/api/health`,
     reuseExistingServer: !process.env.CI,
     timeout: 60_000,

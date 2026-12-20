@@ -1,0 +1,14 @@
+.dms-tree { margin-top: 1rem; display: grid; gap: 0.35rem; }
+.dms-tree summary { cursor: pointer; display: flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.2rem; list-style: none; }
+.dms-tree summary::-webkit-details-marker { display: none; }
+.dms-tree .chev { transition: transform 0.15s; }
+.dms-tree details[open] > summary .chev { transform: rotate(90deg); }
+.dms-tree details > summary .opened, .dms-tree details[open] > summary .closed { display: none; }
+.dms-tree details[open] > summary .opened { display: inline; }
+.dms-year { margin-left: 1.4rem; }
+.dms-group { margin-left: 1.4rem; }
+.dms-group-title { text-transform: uppercase; letter-spacing: 0.04em; padding: 0.25rem 0 0.1rem; }
+.dms-doc { display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap; padding: 0.3rem 0.5rem; border-bottom: 1px solid var(--line, #e5dfdd); }
+.dms-title { font-weight: 600; min-width: 14rem; }
+.dms-sha { font-family: ui-monospace, monospace; }
+.dms-doc .btn { margin-left: auto; }

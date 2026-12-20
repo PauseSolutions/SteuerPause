@@ -1,11 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarOff, CircleCheckBig, Clock, KanbanSquare, KeyRound, Receipt, LayoutDashboard, LogOut, Menu, Monitor, Moon, Settings, ShieldCheck, Sun, UsersRound, X } from 'lucide-react';
+import { CalendarOff, CircleCheckBig, Clock, FolderLock, KanbanSquare, KeyRound, Receipt, LayoutDashboard, LogOut, Menu, Monitor, Moon, Settings, ShieldCheck, Sun, UsersRound, X } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router';
 import { api, ApiError, isPriv, roleLabel, type Absence, type Me, type Settings as AppSettings, type SickTodo, type Theme } from './api';
 import { Logo } from './Logo';
 import { AbsencesPage } from './pages/Absences';
 import { ApprovalsPage } from './pages/Approvals';
+import { DocumentsPage } from './pages/Documents';
 import { DashboardPage } from './pages/Dashboard';
 import { LoginPage } from './pages/Login';
 import { ForgotPage, ResetPage } from './pages/PasswordReset';
@@ -27,6 +28,7 @@ const titles: Record<string, [string, string]> = {
   '/abwesenheiten': ['Abwesenheiten', 'Urlaub, Krankmeldung und sonstige Abwesenheit – Konto und Meldungen'],
   '/genehmigungen': ['Anträge', 'Teamleitung: offene Anträge und ausstehende AUs'],
   '/team': ['Team', 'Teamleitung: alle Mitarbeiter auf einen Blick, neue Mitarbeiter anlegen – Klick öffnet die persönliche Seite'],
+  '/dokumente': ['Dokumente', 'Festgeschriebene Rechnungen und Mahnungen, nach Mandant geordnet'],
   '/kontrolle': ['Kontrolle', 'Teamleitung: Überstunden, Resturlaub, ausstehende AUs und Zeitverstöße'],
   '/kontrolle/auffaelligkeiten': ['Kontrolle', 'Alle Zeitverstöße nach Arbeitszeitgesetz, nach Monaten gegliedert'],
   '/team/archiv': ['Archivierte Mitarbeiter', 'Teamleitung: nicht mehr aktive Mitarbeiter, jederzeit wiederherstellbar'],
@@ -109,6 +111,7 @@ export function App() {
         { to: '/genehmigungen', label: 'Anträge', icon: CircleCheckBig, badge: (pending.data?.length ?? 0) + (sickTodo.data?.length ?? 0) },
         { to: '/team', label: 'Team', icon: UsersRound },
         { to: '/kontrolle', label: 'Kontrolle', icon: ShieldCheck },
+        { to: '/dokumente', label: 'Dokumente', icon: FolderLock },
       ]
     : [];
   // Administration: genau ein Einstieg, alles Weitere sind Unterseiten
@@ -170,6 +173,7 @@ export function App() {
             <Route path="/team/verwaltung" element={<Navigate to="/team" replace />} />
             {isPriv(user) && <Route path="/team/archiv" element={<ArchivePage />} />}
             {isPriv(user) && <Route path="/team/:id" element={<EmployeePage me={user} />} />}
+            {isPriv(user) && <Route path="/dokumente" element={<DocumentsPage />} />}
             {isPriv(user) && <Route path="/kontrolle/*" element={<ControlRoutes />} />}
             {isPriv(user) && <Route path="/einstellungen/*" element={<AdminPage />} />}
             <Route path="/einstellungen/mitarbeiter" element={<Navigate to="/team" replace />} />

@@ -6,7 +6,7 @@ import { z } from 'zod';
 
 import type { Db } from '../db/index.js';
 
-import { invoiceEvents, invoiceReminders, invoices } from '../db/schema.js';
+import { invoiceEvents, invoiceReminderPdfs, invoiceReminders, invoices } from '../db/schema.js';
 
 import { HttpError } from '../lib/http.js';
 
@@ -17,6 +17,8 @@ import { getInvoiceSettings, type InvoiceSettings } from '../lib/invoiceSettings
 import { customerInvoiceMail, mailHint, mailReady, sendMailNow } from '../lib/mail.js';
 
 import { GraphError } from '../lib/m365.js';
+
+import { sha256 } from '../lib/pdfSign.js';
 
 import { localDate } from '../lib/dates.js';
 
@@ -61,6 +63,13 @@ export function registerReminders(app: FastifyInstance, db: Db) {
     return renderInvoicePdf(s, doc);
   };
 
+  /** Festgeschriebenes PDF der Mahnung: wird nie neu erzeugt */
+  const storedPdf = async (_inv: typeof invoices.$inferSelect, r: typeof invoiceReminders.$inferSelect) => {
+    const [p] = await db.select().from(invoiceReminderPdfs).where(eq(invoiceReminderPdfs.reminderId, r.id));
+    if (!p) throw new HttpError(409, 'Zu dieser Mahnung gibt es kein festgeschriebenes PDF im Archiv. Festgeschriebene PDFs werden aus Prinzip nicht neu erzeugt.', 'conflict');
+    return p.data;
+  };
+
   app.get('/invoicing/invoices/:id/reminders', async (req) => {
     const { id } = z.object({ id: uuid }).parse(req.params);
     const inv = await loadInv(id);
@@ -85,6 +94,11 @@ export function registerReminders(app: FastifyInstance, db: Db) {
     const issueDate = body.issueDate ?? today;
     const dueDate = body.dueDate ?? addDays(issueDate, 7);
     if (dueDate <= issueDate) throw new HttpError(422, 'Die neue Zahlungsfrist muss nach dem Mahnungsdatum liegen.', 'unprocessable');
+    // PDF vorab erzeugen (PGlite hat nur eine Verbindung: kein Lesen innerhalb der Transaktion)
+    const pre = await loadInv(id);
+    const preCount = (await list(id)).length;
+    const draftRow = { id: '', invoiceId: id, level: preCount + 1, issueDate, dueDate, feeCents: body.feeCents, interestCents: body.interestCents, note: body.note, createdBy: null, createdByName: '', sentAt: null, sentTo: '', createdAt: new Date() } as typeof invoiceReminders.$inferSelect;
+    const pdf = preCount < MAX_REMINDERS && pre.kind === 'invoice' && pre.status === 'open' ? await pdfFor(pre, draftRow) : null;
     await db.transaction(async (tx) => {
       const [inv] = await tx.select().from(invoices).where(eq(invoices.id, id)).for('update');
       if (!inv) throw new HttpError(404, 'Rechnung nicht gefunden');
@@ -92,8 +106,10 @@ export function registerReminders(app: FastifyInstance, db: Db) {
       const have = await tx.select().from(invoiceReminders).where(eq(invoiceReminders.invoiceId, id));
       if (have.length >= MAX_REMINDERS) throw new HttpError(409, 'Es gibt schon eine 1. und eine 2. Mahnung zu dieser Rechnung.', 'conflict');
       const level = have.length + 1;
-      await tx.insert(invoiceReminders).values({ invoiceId: id, level, issueDate, dueDate, feeCents: body.feeCents, interestCents: body.interestCents, note: body.note, createdBy: req.user!.id, createdByName: req.user!.name });
-      await tx.insert(invoiceEvents).values({ invoiceId: id, userId: req.user!.id, userName: req.user!.name, kind: 'reminder', note: `${reminderName(level)} erstellt (neue Frist ${dateDE(dueDate)})` });
+      if (!pdf || level !== draftRow.level) throw new HttpError(409, 'Die Mahnung wurde gerade von jemand anderem erstellt. Bitte neu laden.', 'conflict');
+      const [row] = await tx.insert(invoiceReminders).values({ invoiceId: id, level, issueDate, dueDate, feeCents: body.feeCents, interestCents: body.interestCents, note: body.note, createdBy: req.user!.id, createdByName: req.user!.name }).returning();
+      await tx.insert(invoiceReminderPdfs).values({ reminderId: row!.id, data: pdf, sha256: sha256(pdf) });
+      await tx.insert(invoiceEvents).values({ invoiceId: id, userId: req.user!.id, userName: req.user!.name, kind: 'reminder', note: `${reminderName(level)} erstellt und festgeschrieben (neue Frist ${dateDE(dueDate)})` });
     });
     const rs = await list(id);
     return reply.code(201).send(row(rs[rs.length - 1]!));
@@ -105,7 +121,7 @@ export function registerReminders(app: FastifyInstance, db: Db) {
     const r = (await list(id)).find((x) => x.level === level);
     if (!r) throw new HttpError(404, 'Mahnung nicht gefunden');
     const nm = (inv.number ?? 'Rechnung').replace(/[^\w.-]+/g, '_');
-    return reply.header('content-type', 'application/pdf').header('content-disposition', `inline; filename="${level}-Mahnung_${nm}.pdf"`).send(await pdfFor(inv, r));
+    return reply.header('content-type', 'application/pdf').header('content-disposition', `inline; filename="${level}-Mahnung_${nm}.pdf"`).send(await storedPdf(inv, r));
   });
 
   app.post('/invoicing/invoices/:id/reminders/:level/send', async (req) => {
@@ -119,7 +135,7 @@ export function registerReminders(app: FastifyInstance, db: Db) {
     const to = body.to ?? cu.email ?? '';
     if (!to) throw new HttpError(400, 'Beim Kunden ist keine E-Mail-Adresse hinterlegt. Bitte eine Adresse angeben oder das PDF laden.', 'validation');
     if (!(await mailReady(db))) throw new HttpError(400, 'Der E-Mail-Versand ist nicht eingerichtet (Office 365 unter Einstellungen). Du kannst die Mahnung als PDF laden.', 'validation');
-    const pdf = await pdfFor(inv, r);
+    const pdf = await storedPdf(inv, r);
     const company = (inv.seller as { company: InvoiceSettings['company'] } | null)?.company;
     const name = reminderName(level);
     const subject = body.subject || `${name} zu Rechnung ${inv.number}`;

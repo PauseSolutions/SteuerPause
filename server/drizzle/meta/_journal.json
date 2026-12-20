@@ -295,6 +295,20 @@
       "when": 1797795562746,
       "tag": "0041_invoice_reminders",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797796286536,
+      "tag": "0042_reminder_pdfs",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797796287353,
+      "tag": "0043_dms_immutable",
+      "breakpoints": true
     }
   ]
 }

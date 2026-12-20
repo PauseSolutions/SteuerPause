@@ -1629,6 +1629,23 @@ describe('Rechte und Aufgaben-Boards', () => {
     const shown = (await app.inject({ url: `/api/invoicing/invoices/${draft.id}`, headers: chef })).json();
     expect(shown.reminders).toHaveLength(2); expect(shown.can.remind).toBe(true);
     expect(shown.events.map((e: { kind: string }) => e.kind)).toContain('reminder');
+    // Dokumentenablage: nur Chef, nach Mandant, festgeschrieben, nicht löschbar
+    expect((await app.inject({ url: '/api/dms/documents', headers: ma })).statusCode).toBe(403);
+    const dms = (await app.inject({ url: '/api/dms/documents', headers: chef })).json().documents;
+    expect(dms.filter((x: { kind: string }) => x.kind === 'reminder')).toHaveLength(2);
+    expect(dms.find((x: { kind: string; invoiceNumber: string }) => x.kind === 'invoice' && x.invoiceNumber === 'RE-2026-0001')).toMatchObject({ customerName: 'Müller GmbH', year: '2026' });
+    const dl = await app.inject({ url: `/api/dms/documents/reminder/${r1.json().id}/download`, headers: chef });
+    expect(dl.statusCode).toBe(200); expect(dl.headers['content-disposition']).toContain('attachment'); expect(dl.rawPayload.subarray(0, 5).toString()).toBe('%PDF-');
+    expect((await app.inject({ url: `/api/dms/documents/invoice/${draft.id}/download`, headers: chef })).statusCode).toBe(200);
+    // einmal erzeugt = nie neu erzeugt: zweiter Abruf byte-identisch (Rechnung, Mahnung)
+    const again = await app.inject({ url: `/api/dms/documents/reminder/${r1.json().id}/download`, headers: chef });
+    expect(again.rawPayload.equals(dl.rawPayload)).toBe(true);
+    const p1 = await app.inject({ url: `/api/invoicing/invoices/${draft.id}/pdf`, headers: chef }); const p2 = await app.inject({ url: `/api/invoicing/invoices/${draft.id}/pdf`, headers: ma });
+    expect(p1.rawPayload.equals(p2.rawPayload)).toBe(true);
+    const rp1 = await app.inject({ url: `/api/invoicing/invoices/${draft.id}/reminders/1/pdf`, headers: chef }); const rp2 = await app.inject({ url: `/api/invoicing/invoices/${draft.id}/reminders/1/pdf`, headers: chef });
+    expect(rp1.rawPayload.equals(rp2.rawPayload)).toBe(true); expect(rp1.rawPayload.equals(dl.rawPayload)).toBe(true);
+    expect((await app.inject({ url: '/api/dms/verify', headers: chef })).json()).toMatchObject({ ok: true });
+    for (const m of ['DELETE', 'PUT', 'PATCH', 'POST'] as const) expect([404, 405]).toContain((await app.inject({ method: m, url: `/api/dms/documents/reminder/${r1.json().id}`, headers: chef })).statusCode);
     // bezahlt, Zusammenfassung, ohne Kunde nicht abschließbar, Entwurf löschen
     expect((await app.inject({ method: 'POST', url: `/api/invoicing/invoices/${draft.id}/paid`, headers: chef, payload: { paid: true } })).json().status).toBe('paid');
     expect((await app.inject({ method: 'POST', url: `/api/invoicing/invoices/${draft.id}/paid`, headers: ma, payload: { paid: false } })).statusCode).toBe(403); // Zahlungen nur mit „versenden“
@@ -1961,7 +1978,7 @@ describe('Rechte und Aufgaben-Boards', () => {
     const cust = (await app.inject({ method: 'POST', url: '/api/invoicing/customers', headers: chef, payload: { name: 'Archiv GmbH', street: 'Weg 1', zip: '50667', city: 'Köln', email: 'a@archiv.example' } })).json();
     const mk = async (cents: number) => {
       const d = (await app.inject({ method: 'POST', url: '/api/invoicing/invoices', headers: chef, payload: { customerId: cust.id, issueDate: '2026-12-17', discountPct: 10, items: [{ title: 'Beratung', quantity: 2, unit: 'Std.', unitPriceCents: cents, taxRate: 19 }] } })).json();
-      return (await app.inject({ method: 'POST', url: `/api/invoicing/invoices/${d.id}/finalize`, headers: chef })).json();
+      const fz = await app.inject({ method: 'POST', url: `/api/invoicing/invoices/${d.id}/finalize`, headers: chef }); if (fz.statusCode !== 200) console.log('FIN', fz.body); return fz.json();
     };
     // ohne Zertifikat: archiviert und mit Prüfsumme versehen, unverändert abrufbar
     const a = await mk(10000);
@@ -2002,11 +2019,17 @@ describe('Rechte und Aufgaben-Boards', () => {
     const { eq } = await import('drizzle-orm');
     const [row] = await handle.db.select().from(invoicePdfs).where(eq(invoicePdfs.invoiceId, b.id));
     const bad = Buffer.from(row!.data); bad[bad.length - 5000] = bad[bad.length - 5000]! ^ 1;
+    await expect(handle.db.update(invoicePdfs).set({ data: bad }).where(eq(invoicePdfs.invoiceId, b.id))).rejects.toThrow(); // Datenbank-Sperre: festgeschriebene PDFs sind unveränderlich
+    const { sql: rawSql } = await import('drizzle-orm');
+    await handle.db.execute(rawSql`ALTER TABLE invoice_pdfs DISABLE TRIGGER invoice_pdfs_immutable`); // nur im Test: Manipulation mit Administratorrechten simulieren
     await handle.db.update(invoicePdfs).set({ data: bad }).where(eq(invoicePdfs.invoiceId, b.id));
+    await handle.db.execute(rawSql`ALTER TABLE invoice_pdfs ENABLE TRIGGER invoice_pdfs_immutable`);
     const after = (await app.inject({ url: '/api/invoicing/verify-all', headers: chef })).json();
     expect(after.problems.map((p: { number: string }) => p.number)).toContain(b.number);
     expect((await app.inject({ url: `/api/invoicing/invoices/${b.id}/verify`, headers: chef })).json().ok).toBe(false);
+    await handle.db.execute(rawSql`ALTER TABLE invoice_pdfs DISABLE TRIGGER invoice_pdfs_immutable`);
     await handle.db.update(invoicePdfs).set({ data: row!.data }).where(eq(invoicePdfs.invoiceId, b.id));
+    await handle.db.execute(rawSql`ALTER TABLE invoice_pdfs ENABLE TRIGGER invoice_pdfs_immutable`);
     // Zertifikat entfernen
     expect((await app.inject({ method: 'DELETE', url: '/api/invoicing/signing', headers: chef })).json().configured).toBe(false);
   }, 60_000);

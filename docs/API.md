@@ -2518,3 +2518,10 @@ Zu offenen Rechnungen (Status „offen“, keine Storno-/bezahlte Rechnung) gibt
 - `POST /invoicing/invoices/:id/reminders` `{ issueDate?, dueDate?, feeCents?, interestCents?, note? }` → 201; 409 wenn schon 1. und 2. Mahnung existieren oder die Rechnung nicht offen ist; 422 wenn die Frist nicht nach dem Mahndatum liegt
 - `GET /invoicing/invoices/:id/reminders/:level/pdf` (level 1|2), `POST …/:level/send` `{ to?, subject?, body? }` (Mail mit PDF)
 Die Rechnungsansicht enthält `reminders[]` und `can.remind`; der Verlauf bekommt die Ereignisse `reminder` und `reminder_sent`.
+
+### Dokumentenablage (DMS, nur Chef)
+Festgeschriebene Dokumente (freigegebene Rechnungen, Stornorechnungen, Mahnungen) werden automatisch abgelegt, nach Mandant (Kunde der Rechnung) und Jahr geordnet. Es gibt bewusst kein Hochladen, Ändern oder Löschen; Datenbank-Trigger (`dms_immutable`) sperren jede Änderung der PDF-Tabellen. Einmal erzeugte PDFs werden nie neu gerendert, nur Entwürfe als Vorschau.
+- `GET /dms/documents` → Liste mit Kunde, Jahr, Prüfsumme (SHA-256), Größe
+- `GET /dms/documents/:type/:id/download` (`type` = `invoice` | `reminder`) → PDF als Anhang, vorher Prüfsummen-Kontrolle
+- `GET /dms/verify` → prüft alle Dokumente gegen ihre Prüfsumme
+Speicherort: PostgreSQL (Volume der Datenbank), nicht der Container – ein Neuaufbau des Servers verliert nichts. Für Ausfallsicherheit des Datenbank-Volumes in Coolify regelmäßige Datenbank-Backups (S3) einrichten.
