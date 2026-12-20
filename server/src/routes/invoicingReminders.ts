@@ -55,7 +55,7 @@ export function registerReminders(app: FastifyInstance, db: Db) {
     const prev = r.level > 1 ? ` Auf unsere vorherige Mahnung haben wir keine Zahlung erhalten.` : '';
     const doc: PdfInvoice = {
       number: null, status: 'open', title: reminderName(r.level), reference: inv.reference, issueDate: r.issueDate, serviceFrom: null, serviceTo: null, dueDate: r.dueDate, smallBusiness: true,
-      reminder: { number: inv.number ?? '', date: inv.issueDate }, customer: inv.customer as PdfInvoice['customer'], items,
+      reminder: { number: inv.number ?? '', date: inv.issueDate, sha: inv.pdfSha256 }, customer: inv.customer as PdfInvoice['customer'], items,
       intro: `Sehr geehrte Damen und Herren,\n\nleider konnten wir zu unserer Rechnung ${inv.number} vom ${dateDE(inv.issueDate)} über ${eur(inv.grossCents)} (fällig am ${dateDE(inv.dueDate)}) keinen Zahlungseingang feststellen.${prev}${r.note ? `\n\n${r.note}` : ''}`,
       outro: `Wir bitten Sie, den Gesamtbetrag von ${eur(total)} bis zum ${dateDE(r.dueDate)} auf das unten genannte Konto zu überweisen. Sollten Sie bereits gezahlt haben, betrachten Sie dieses Schreiben bitte als gegenstandslos.`,
       totals: { netCents: total, taxCents: 0, grossCents: total, breakdown: [] },

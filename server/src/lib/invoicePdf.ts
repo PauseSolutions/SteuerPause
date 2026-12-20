@@ -12,9 +12,9 @@ export interface PdfInvoice {
   number: string | null; status: string; title: string; reference: string; intro: string; outro: string;
   issueDate: string; serviceFrom: string | null; serviceTo: string | null; dueDate: string | null; smallBusiness: boolean;
   /** Stornorechnung: bezieht sich auf diese Rechnung */
-  storno?: { number: string; date: string } | null;
+  storno?: { number: string; date: string; sha?: string | null } | null;
   /** Mahnung zu einer Rechnung (keine Rechnung: ohne Rechnungsnummer und ohne Umsatzsteuer-Ausweis) */
-  reminder?: { number: string; date: string } | null;
+  reminder?: { number: string; date: string; sha?: string | null } | null;
   customer: PdfCustomer; items: PdfItem[];
   totals: { subtotalCents?: number; discountAmountCents?: number; discountPct?: number; netCents: number; taxCents: number; grossCents: number; breakdown: { rate: number; netCents: number; taxCents: number }[] };
 }
@@ -225,6 +225,14 @@ export function renderInvoicePdf(settings: InvoiceSettings, inv: PdfInvoice, des
     doc.font(F).fontSize(fs);
     if (doc.y + doc.heightOfString(t, { width: W }) > bottomLimit()) { doc.addPage(); doc.y = m.top * MM; }
     doc.fillColor(dark).text(t, L, doc.y, { width: W });
+  }
+  /* Prüfsumme des Bezugsdokuments (die eigene Prüfsumme kann ein PDF nicht enthalten; sie steht in der Dokumentenablage) */
+  const refSha = inv.storno?.sha ?? inv.reminder?.sha;
+  if (refSha) {
+    doc.moveDown(1.2);
+    if (doc.y + 30 > bottomLimit()) { doc.addPage(); doc.y = m.top * MM; }
+    doc.font(F).fontSize(7).fillColor(gray).text(`Prüfsumme (SHA-256) der Rechnung ${(inv.storno ?? inv.reminder)!.number}:`, L, doc.y, { width: W });
+    doc.font('Courier').fontSize(7).text(refSha, L, doc.y, { width: W });
   }
 
   /* ---- Fußzeile, Seitenzahlen, Entwurfs-Wasserzeichen auf jeder Seite ---- */

@@ -2525,3 +2525,4 @@ Festgeschriebene Dokumente (freigegebene Rechnungen, Stornorechnungen, Mahnungen
 - `GET /dms/documents/:type/:id/download` (`type` = `invoice` | `reminder`) → PDF als Anhang, vorher Prüfsummen-Kontrolle
 - `GET /dms/verify` → prüft alle Dokumente gegen ihre Prüfsumme
 Speicherort: PostgreSQL (Volume der Datenbank), nicht der Container – ein Neuaufbau des Servers verliert nichts. Für Ausfallsicherheit des Datenbank-Volumes in Coolify regelmäßige Datenbank-Backups (S3) einrichten.
+`GET /dms/documents/:type/:id/download?inline=1` liefert das PDF zur Ansicht im Browser (statt als Download). Storno- und Mahnungs-PDFs tragen unten die SHA-256-Prüfsumme der Originalrechnung; die eigene Prüfsumme eines PDFs steht in der Dokumentenablage (ein PDF kann seine eigene Prüfsumme nicht enthalten).

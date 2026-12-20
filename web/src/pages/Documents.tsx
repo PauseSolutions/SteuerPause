@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight, FileDown, Folder, FolderOpen, Lock, ShieldCheck } from 'lucide-react';
+import { ChevronRight, Copy, Eye, FileDown, FileSearch, Folder, FolderOpen, Lock, ShieldCheck, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { api, dateDE } from '../api';
 import { ErrorMsg, useToast } from '../ui';
@@ -16,6 +16,15 @@ export function DocumentsPage() {
   const q = useQuery({ queryKey: ['dms'], queryFn: () => api<{ documents: Doc[] }>('/dms/documents') });
   const [search, setSearch] = useState('');
   const [checking, setChecking] = useState(false);
+  const [view, setView] = useState<Doc | null>(null);
+  const copy = (h: string) => { void navigator.clipboard?.writeText(h).then(() => toast('Prüfsumme kopiert.', 'info'), () => toast('Kopieren nicht möglich.', 'error')); };
+  /** Lokale Datei prüfen: SHA-256 im Browser berechnen und mit der Ablage vergleichen (die Datei verlässt den Rechner nicht) */
+  const checkFile = async (f: File | undefined) => {
+    if (!f) return;
+    const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await f.arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    const hit = docs?.find((d) => d.sha256 === h);
+    toast(hit ? `Echt: Die Datei stimmt exakt mit „${hit.title}“ (${hit.customerName}) aus der Ablage überein.` : 'Keine Übereinstimmung: Diese Datei ist nicht in der Ablage oder wurde verändert.', hit ? 'info' : 'error');
+  };
   const docs = q.data?.documents;
   const tree = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -38,7 +47,7 @@ export function DocumentsPage() {
     <div className="card">
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.6rem' }}>
         <div><h2 style={{ margin: 0 }}>Dokumente</h2><p className="muted small" style={{ margin: 0 }}><Lock size={13} style={{ verticalAlign: '-2px' }} /> Festgeschrieben und automatisch abgelegt: Rechnungen, Stornorechnungen und Mahnungen. Nur Ansehen und Herunterladen – kein Löschen, kein Ändern. Gespeichert in der Datenbank.</p></div>
-        <div className="row"><input type="search" placeholder="Mandant, Rechnungsnummer …" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Dokumente suchen" /><button type="button" className="btn" disabled={checking} onClick={() => void verify()}><ShieldCheck size={16} /> Archiv prüfen</button></div>
+        <div className="row"><input type="search" placeholder="Mandant, Rechnungsnummer …" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Dokumente suchen" /><label className="btn" style={{ cursor: 'pointer' }}><FileSearch size={16} /> Datei prüfen<input type="file" accept="application/pdf" hidden onChange={(e) => { void checkFile(e.target.files?.[0]); e.target.value = ''; }} /></label><button type="button" className="btn" disabled={checking} onClick={() => void verify()}><ShieldCheck size={16} /> Archiv prüfen</button></div>
       </div>
       <ErrorMsg error={q.error} />
       {q.isLoading && <p className="center">Lädt …</p>}
@@ -57,8 +66,11 @@ export function DocumentsPage() {
                       <div key={d.id} className="dms-doc">
                         <span className="dms-title">{d.title}</span>
                         <span className="muted small">{dateDE(d.date)}{d.grossCents != null ? ` · ${eur(d.grossCents)}` : ''} · {kb(d.size)}{d.signed ? ' · signiert' : ''}</span>
-                        <span className="muted small dms-sha" title={`SHA-256 ${d.sha256 ?? ''}`}>{d.sha256?.slice(0, 10)}…</span>
-                        <a className="btn small" href={`/api/dms/documents/${d.type}/${d.id}/download`} download><FileDown size={14} /> Herunterladen</a>
+                        <span className="dms-actions">
+                          <button type="button" className="btn small" onClick={() => setView(d)}><Eye size={14} /> Ansehen</button>
+                          <a className="btn small" href={`/api/dms/documents/${d.type}/${d.id}/download`} download><FileDown size={14} /> Herunterladen</a>
+                        </span>
+                        {d.sha256 && <span className="dms-hash"><span className="muted small">SHA-256</span> <code>{d.sha256}</code> <button type="button" className="btn small" onClick={() => copy(d.sha256!)} aria-label="Prüfsumme kopieren"><Copy size={13} /></button></span>}
                       </div>
                     ))}
                   </div>
@@ -68,6 +80,13 @@ export function DocumentsPage() {
           </details>
         ))}
       </div>
+      {view && (
+        <dialog ref={(el) => { if (el && !el.open) el.showModal(); }} className="modal dms-view" aria-label={view.title} onClose={() => setView(null)}>
+          <div className="row" style={{ justifyContent: 'space-between' }}><strong>{view.title}</strong><button type="button" className="btn small" onClick={() => setView(null)} aria-label="Schließen"><X size={14} /></button></div>
+          {view.sha256 && <div className="dms-hash"><span className="muted small">SHA-256</span> <code>{view.sha256}</code> <button type="button" className="btn small" onClick={() => copy(view.sha256!)} aria-label="Prüfsumme kopieren"><Copy size={13} /></button></div>}
+          <iframe title={view.title} src={`/api/dms/documents/${view.type}/${view.id}/download?inline=1`} />
+        </dialog>
+      )}
     </div>
   );
 }

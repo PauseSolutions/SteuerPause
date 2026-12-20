@@ -10,5 +10,8 @@
 .dms-group-title { text-transform: uppercase; letter-spacing: 0.04em; padding: 0.25rem 0 0.1rem; }
 .dms-doc { display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap; padding: 0.3rem 0.5rem; border-bottom: 1px solid var(--line, #e5dfdd); }
 .dms-title { font-weight: 600; min-width: 14rem; }
-.dms-sha { font-family: ui-monospace, monospace; }
-.dms-doc .btn { margin-left: auto; }
+.dms-actions { margin-left: auto; display: flex; gap: 0.4rem; }
+.dms-hash { flex-basis: 100%; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.dms-hash code { font-size: 0.72rem; word-break: break-all; }
+.dms-view { width: min(60rem, 95vw); height: 90vh; display: flex; flex-direction: column; gap: 0.5rem; }
+.dms-view iframe { flex: 1; width: 100%; border: 1px solid var(--line, #e5dfdd); border-radius: 8px; }

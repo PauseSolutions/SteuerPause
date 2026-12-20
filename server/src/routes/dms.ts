@@ -61,9 +61,10 @@ export function registerDms(app: FastifyInstance, db: Db) {
 
   app.get('/dms/documents/:type/:id/download', chef, async (req, reply) => {
     const { type, id } = z.object({ type: z.enum(['invoice', 'reminder']), id: uuid }).parse(req.params);
+    const inline = (req.query as { inline?: string }).inline === '1';
     const d = await load(type, id);
     if (d.sha && sha256(d.data) !== d.sha) throw new HttpError(500, 'Integritätsfehler: Die Prüfsumme des gespeicherten Dokuments stimmt nicht mehr. Bitte sofort die Administration informieren und ein Datenbank-Backup einspielen.', 'internal');
-    return reply.header('content-type', 'application/pdf').header('content-disposition', `attachment; filename="${d.name}"`).header('x-content-sha256', d.sha ?? sha256(d.data)).send(d.data);
+    return reply.header('content-type', 'application/pdf').header('content-disposition', `${inline ? 'inline' : 'attachment'}; filename="${d.name}"`).header('x-content-sha256', d.sha ?? sha256(d.data)).send(d.data);
   });
 
   /** Alle Dokumente gegen ihre Prüfsumme prüfen */

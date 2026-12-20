@@ -1637,6 +1637,8 @@ describe('Rechte und Aufgaben-Boards', () => {
     const dl = await app.inject({ url: `/api/dms/documents/reminder/${r1.json().id}/download`, headers: chef });
     expect(dl.statusCode).toBe(200); expect(dl.headers['content-disposition']).toContain('attachment'); expect(dl.rawPayload.subarray(0, 5).toString()).toBe('%PDF-');
     expect((await app.inject({ url: `/api/dms/documents/invoice/${draft.id}/download`, headers: chef })).statusCode).toBe(200);
+    expect((await app.inject({ url: `/api/dms/documents/reminder/${r1.json().id}/download?inline=1`, headers: chef })).headers['content-disposition']).toContain('inline');
+    expect(dms.every((x: { sha256: string }) => /^[0-9a-f]{64}$/.test(x.sha256))).toBe(true);
     // einmal erzeugt = nie neu erzeugt: zweiter Abruf byte-identisch (Rechnung, Mahnung)
     const again = await app.inject({ url: `/api/dms/documents/reminder/${r1.json().id}/download`, headers: chef });
     expect(again.rawPayload.equals(dl.rawPayload)).toBe(true);

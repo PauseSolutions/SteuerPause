@@ -98,7 +98,7 @@ export function invoicingRoutes(db: Db) {
     items: items.map((i) => ({ id: i.id, serviceId: i.serviceId, title: i.title, description: i.description, quantity: i.quantity, unit: i.unit, unitPriceCents: i.unitPriceCents, discountPct: i.discountPct, taxRate: i.taxRate, netCents: i.netCents, stbvv: i.stbvv })),
   });
 
-  async function docFor(inv: typeof invoices.$inferSelect, items: (typeof invoiceItems.$inferSelect)[], opts: { settings?: InvoiceSettings; storno?: { number: string; date: string } | null } = {}) {
+  async function docFor(inv: typeof invoices.$inferSelect, items: (typeof invoiceItems.$inferSelect)[], opts: { settings?: InvoiceSettings; storno?: { number: string; date: string; sha?: string | null } | null } = {}) {
     const settings = opts.settings ?? await getInvoiceSettings(db);
     const seller = inv.seller as { company: InvoiceSettings['company']; bank: InvoiceSettings['bank'] } | null;
     const s: InvoiceSettings = seller ? { ...settings, company: seller.company, bank: seller.bank } : settings;
@@ -110,7 +110,7 @@ export function invoicingRoutes(db: Db) {
     };
     return { s, doc };
   }
-  async function pdfFor(inv: typeof invoices.$inferSelect, items: (typeof invoiceItems.$inferSelect)[], opts: { settings?: InvoiceSettings; storno?: { number: string; date: string } | null } = {}) {
+  async function pdfFor(inv: typeof invoices.$inferSelect, items: (typeof invoiceItems.$inferSelect)[], opts: { settings?: InvoiceSettings; storno?: { number: string; date: string; sha?: string | null } | null } = {}) {
     const { s, doc } = await docFor(inv, items, opts);
     return renderInvoicePdf(s, doc, undefined, inv.status !== 'draft' ? inv.xmlZugferd ?? undefined : undefined);
   }
@@ -121,8 +121,8 @@ export function invoicingRoutes(db: Db) {
     const [inv] = await exec.select().from(invoices).where(eq(invoices.id, id));
     if (!inv) throw new HttpError(404, 'Rechnung nicht gefunden');
     const items = await exec.select().from(invoiceItems).where(eq(invoiceItems.invoiceId, id)).orderBy(asc(invoiceItems.position));
-    let ref: { number: string; date: string } | null = null;
-    if (inv.cancelsId) { const [o] = await exec.select({ number: invoices.number, date: invoices.issueDate }).from(invoices).where(eq(invoices.id, inv.cancelsId)); if (o?.number) ref = { number: o.number, date: o.date }; }
+    let ref: { number: string; date: string; sha?: string | null } | null = null;
+    if (inv.cancelsId) { const [o] = await exec.select({ number: invoices.number, date: invoices.issueDate, sha: invoices.pdfSha256 }).from(invoices).where(eq(invoices.id, inv.cancelsId)); if (o?.number) ref = { number: o.number, date: o.date, sha: o.sha }; }
     let pdf = await pdfFor(inv, items, { settings, storno: ref });
     const [cert] = await exec.select().from(signingCert).where(eq(signingCert.id, 1));
     let signedBy: string | null = null;
@@ -542,7 +542,7 @@ export function invoicingRoutes(db: Db) {
         }).returning();
         await tx.insert(invoiceItems).values(items.map(({ id: _i, invoiceId: _v, ...r }) => ({ ...r, invoiceId: st!.id, quantity: -r.quantity, netCents: -r.netCents })));
         // E-Rechnung als Gutschrift (TypeCode 381) mit Verweis auf die Originalrechnung
-        const { doc } = await docFor(st!, items.map((r) => ({ ...r, quantity: -r.quantity, netCents: -r.netCents })), { settings, storno: { number: cur.number!, date: cur.issueDate } });
+        const { doc } = await docFor(st!, items.map((r) => ({ ...r, quantity: -r.quantity, netCents: -r.netCents })), { settings, storno: { number: cur.number!, date: cur.issueDate, sha: cur.pdfSha256 } });
         const cust = cur.customer as { email?: string; leitwegId?: string; vatId?: string };
         const input = { settings: { company: settings.company, bank: settings.bank }, invoice: { ...doc, number } as PdfInvoice & { number: string }, customerExtra: { email: cust.email, leitwegId: cust.leitwegId, vatId: cust.vatId } };
         const xmlZugferd = einvoiceProblems(input, 'zugferd').length ? null : buildEInvoiceXml(input, 'zugferd');
