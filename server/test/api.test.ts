@@ -1556,7 +1556,18 @@ describe('Rechte und Aufgaben-Boards', () => {
     expect((await app.inject({ method: 'POST', url: '/api/invoicing/services/import-standard', headers: ma, payload: {} })).statusCode).toBe(403);
     const std = (await app.inject({ url: '/api/invoicing/standard-services', headers: chef })).json();
     expect(std.length).toBeGreaterThan(60);
-    expect((await app.inject({ method: 'POST', url: '/api/invoicing/services/import-standard', headers: chef, payload: { keys: ['24-1', '33-1'] } })).json().imported).toBe(2);
+    const { setLawFetcher: setLaw } = await import('../src/lib/stbvvUpdate.js');
+    const { readFileSync: rf } = await import('node:fs');
+    setLaw(async () => rf(new URL('./fixtures/stbgebv.xml', import.meta.url), 'utf8'));
+    const imp = (await app.inject({ method: 'POST', url: '/api/invoicing/services/import-standard', headers: chef, payload: { keys: ['24-1', '33-1', '27-1'] } })).json();
+    expect(imp).toMatchObject({ imported: 3, fromXml: 3, stbvv: 3, xmlReachable: true });
+    const svc27 = (await app.inject({ url: '/api/invoicing/services', headers: chef })).json().find((x: { standardKey?: string }) => x.standardKey === '27-1');
+    expect(svc27).toMatchObject({ tenthFrom: 0.5, tenthTo: 6, rateBase: 20 }); // 1/20 bis 12/20 aus dem XML
+    // XML nicht erreichbar → eingebaute Werte
+    setLaw(async () => { throw new Error('offline'); });
+    const imp2 = (await app.inject({ method: 'POST', url: '/api/invoicing/services/import-standard', headers: chef, payload: { keys: ['25-1'] } })).json();
+    expect(imp2).toMatchObject({ imported: 1, fromXml: 0, xmlReachable: false });
+    setLaw(null);
     expect((await app.inject({ method: 'POST', url: '/api/invoicing/services/import-standard', headers: chef, payload: { keys: ['24-1'] } })).json().imported).toBe(0); // nicht doppelt
     // Rechnung als Entwurf: StBVV-Position wird serverseitig berechnet
     const draft = (await app.inject({ method: 'POST', url: '/api/invoicing/invoices', headers: ma, payload: {

@@ -117,6 +117,8 @@ let defaultFetcher: Fetcher = fetchLawXml;
 /** Nur für Tests: andere Quelle einsetzen */
 export const setLawFetcher = (f: Fetcher | null) => { defaultFetcher = f ?? fetchLawXml; };
 /** Verordnung aus dem Internet laden (jedes Mal frisch) und auslesen */
+/** Rohes XML der Verordnung (für das Auslesen der Gebührenrahmen) */
+export const loadLawXml = () => defaultFetcher();
 export async function fetchLaw(fetchXml: Fetcher = defaultFetcher): Promise<Fetched> { return parseLaw(await fetchXml()); }
 
 const cache = new WeakMap<Db, Active>();

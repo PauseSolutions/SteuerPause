@@ -10,6 +10,8 @@ import { invoiceServices } from '../db/schema.js';
 
 import { HttpError } from '../lib/http.js';
 
+import { ratesFromXml, type LawRate } from '../lib/stbvvRates.js';
+import { loadLawXml } from '../lib/stbvvUpdate.js';
 import { STANDARD_SERVICES } from '../data/standard-services.js';
 
 import { compare, expectKey, fetchLaw, getActive, resetActive, saveActive } from '../lib/stbvvUpdate.js';
@@ -59,8 +61,21 @@ export function registerCatalog(app: FastifyInstance, db: Db, chefOnly: RouteSho
       const { keys } = z.object({ keys: z.array(z.string()).max(500).optional() }).parse(req.body ?? {});
       const have = new Set((await db.select({ k: invoiceServices.standardKey }).from(invoiceServices)).map((r) => r.k));
       const pick = STANDARD_SERVICES.filter((s) => !have.has(s.key) && (!keys || keys.includes(s.key)));
-      if (pick.length) await db.insert(invoiceServices).values(pick.map((s) => ({ name: s.name, description: s.description, area: s.area, kind: s.kind, unit: s.unit, unitPriceCents: s.unitPriceCents ?? 0, taxRate: 19, stbvvTable: s.stbvvTable ?? null, tenthFrom: s.tenthFrom ?? null, tenthTo: s.tenthTo ?? null, tenthDefault: s.tenthDefault ?? null, rateBase: s.rateBase ?? 10, valueLabel: s.valueLabel ?? '', valueMin: s.valueMin ?? null, paragraph: s.paragraph, source: 'standard', standardKey: s.key })));
-      return { imported: pick.length };
+      /* Gebührenrahmen kommen beim Import aus dem offiziellen XML (gesetze-im-internet.de): Bruch, Nenner (/10 oder /20) und Grenzen.
+         Nur wenn das XML nicht erreichbar ist oder eine Stelle nicht eindeutig zu finden ist, gelten die eingebauten Werte. */
+      let law = new Map<string, LawRate>(); let xmlOk = false;
+      if (pick.some((s) => s.kind === 'stbvv')) {
+        try { law = ratesFromXml(await loadLawXml(), pick.filter((s) => s.kind === 'stbvv').map((s) => s.paragraph)); xmlOk = true; } catch { /* eingebaute Werte */ }
+      }
+      const rateOf = (s: (typeof pick)[number]) => {
+        const r = law.get(s.paragraph);
+        if (!r) return { tenthFrom: s.tenthFrom ?? null, tenthTo: s.tenthTo ?? null, tenthDefault: s.tenthDefault ?? null, rateBase: s.rateBase ?? 10 };
+        const d = s.tenthDefault;
+        return { tenthFrom: r.from, tenthTo: r.to, tenthDefault: d != null && d >= r.from && d <= r.to ? d : (r.from + r.to) / 2, rateBase: r.base };
+      };
+      if (pick.length) await db.insert(invoiceServices).values(pick.map((s) => ({ name: s.name, description: s.description, area: s.area, kind: s.kind, unit: s.unit, unitPriceCents: s.unitPriceCents ?? 0, taxRate: 19, stbvvTable: s.stbvvTable ?? null, ...rateOf(s), valueLabel: s.valueLabel ?? '', valueMin: s.valueMin ?? null, paragraph: s.paragraph, source: 'standard', standardKey: s.key })));
+      const stb = pick.filter((s) => s.kind === 'stbvv');
+      return { imported: pick.length, fromXml: stb.filter((s) => law.has(s.paragraph)).length, stbvv: stb.length, xmlReachable: xmlOk };
     });
     app.get('/invoicing/stbvv/fee', async (req) => {
       const q = z.object({ table: tableEnum, value: z.coerce.number().min(0).max(1e12), tenth: z.coerce.number().min(0).max(100).default(10) }).parse(req.query);

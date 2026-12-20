@@ -81,7 +81,7 @@ function CatalogCard({ onImported }: { onImported: () => void }) {
   }, [all, q, show]);
   const toggle = (k: string) => setSel((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const run = async (keys?: string[]) => {
-    try { const r = await api<{ imported: number }>('/invoicing/services/import-standard', { method: 'POST', body: keys ? { keys } : {} }); toast(`${r.imported} Leistungen übernommen.`); setSel(new Set()); onImported(); } catch (e) { toast((e as Error).message, 'error'); }
+    try { const r = await api<{ imported: number; fromXml: number; stbvv: number; xmlReachable: boolean }>('/invoicing/services/import-standard', { method: 'POST', body: keys ? { keys } : {} }); toast(`${r.imported} Leistungen übernommen.${r.stbvv ? (r.xmlReachable ? ` Gebührenrahmen: ${r.fromXml}/${r.stbvv} aus dem Gesetzes-XML gelesen.` : ' Gesetzes-XML nicht erreichbar – eingebaute Gebührenrahmen verwendet.') : ''}`); setSel(new Set()); onImported(); } catch (e) { toast((e as Error).message, 'error'); }
   };
   return (
     <Card title="Gebührenordnung (StBVV) – Übernahme in den Katalog">

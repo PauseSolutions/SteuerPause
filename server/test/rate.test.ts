@@ -41,3 +41,16 @@ describe('Gebührenrahmen als Bruch laut Verordnung', () => {
     }
   });
 });
+
+describe('Gebührenrahmen aus dem Gesetzes-XML', () => {
+  it('stimmt für alle StBVV-Standardleistungen mit den eingebauten Daten überein', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { ratesFromXml } = await import('../src/lib/stbvvRates.js');
+    const { STANDARD_SERVICES } = await import('../src/data/standard-services.js');
+    const xml = readFileSync(new URL('./fixtures/stbgebv.xml', import.meta.url), 'utf8');
+    const stb = STANDARD_SERVICES.filter((s) => s.kind === 'stbvv');
+    const m = ratesFromXml(xml, stb.map((s) => s.paragraph));
+    for (const s of stb) { const r = m.get(s.paragraph); expect(r, s.key).toBeTruthy(); expect([r!.from, r!.to, r!.base], s.key).toEqual([s.tenthFrom, s.tenthTo, s.rateBase ?? 10]); }
+    expect(m.get('§ 27 Abs. 1 StBVV')).toMatchObject({ from: 0.5, to: 6, base: 20 });
+  });
+});
