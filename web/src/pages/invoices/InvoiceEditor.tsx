@@ -9,6 +9,7 @@ import { CustomerTimes, FromClientDialog } from './CustomerTimes';
 import { IntegrityPanel } from './Integrity';
 import { EventsPanel, NoteDialog, SendDialog } from './Workflow';
 import { PayBadge, StageBadge } from './StatusBadges';
+import { ReminderCard } from './Reminders';
 import { useTables } from './Services';
 import {
   centsFromInput, eur, feeCents, fmtNum, inputFromCents, numFromInput, payOf, rateTxt, tenthOptions, totals, itemNet, fullFeeCents,
@@ -163,7 +164,7 @@ export function InvoiceEditor({ me }: { me: Me }) {
   if (inv.isError) return <div className="card"><p><strong>Rechnung nicht gefunden.</strong></p><Link className="btn" to="/rechnungen"><ArrowLeft size={16} /> Zur Übersicht</Link></div>;
   if (!inv.data || !f) return <p className="center">Lädt …</p>;
   const d = inv.data;
-  const can = d.can ?? { edit: false, delete: false, submit: false, withdraw: false, returnBack: false, approve: false, approveBlockedByFourEyes: false, send: false, markPaid: false, cancel: false };
+  const can = d.can ?? { edit: false, delete: false, submit: false, withdraw: false, returnBack: false, approve: false, approveBlockedByFourEyes: false, send: false, markPaid: false, cancel: false, remind: false };
   const lastReturn = d.returned ? [...(d.events ?? [])].reverse().find((e) => e.kind === 'returned') : undefined;
   const pay = payOf(d);
   const todayIso = new Date().toISOString().slice(0, 10);
@@ -211,6 +212,7 @@ export function InvoiceEditor({ me }: { me: Me }) {
           )}
         </section>
       )}
+      {!draft && d.kind !== 'storno' && d.status === 'open' && <ReminderCard id={id} canRemind={!!can.remind} customerEmail={(d.customer as { email?: string }).email} onChanged={refresh} />}
       {payDlg && (
         <dialog ref={(el) => { if (el && !el.open) el.showModal(); }} className="modal" aria-label="Zahlungseingang" onClose={() => setPayDlg(false)}>
           <h2>{d.status === 'paid' ? 'Zahlungsdatum ändern' : 'Zahlungseingang buchen'}</h2>

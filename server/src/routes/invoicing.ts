@@ -8,7 +8,7 @@ import { z } from 'zod';
 
 import type { Db } from '../db/index.js';
 
-import { invoiceCustomers, invoiceEvents, invoiceItems, invoiceTemplates, invoicePdfs, invoices, invoiceSettings, signingCert, users } from '../db/schema.js';
+import { invoiceCustomers, invoiceEvents, invoiceReminders, invoiceItems, invoiceTemplates, invoicePdfs, invoices, invoiceSettings, signingCert, users } from '../db/schema.js';
 
 import { decryptSecret, encryptSecret } from '../lib/crypto.js';
 
@@ -41,6 +41,8 @@ import { config } from '../config.js';
 import { registerCustomers } from './invoicingCustomers.js';
 
 import { registerCatalog } from './invoicingCatalog.js';
+
+import { registerReminders, MAX_REMINDERS } from './invoicingReminders.js';
 
 import { localDate } from '../lib/dates.js';
 
@@ -163,6 +165,7 @@ export function invoicingRoutes(db: Db) {
       approve: (inv.status === 'draft' || inv.status === 'review') && approver && !fourEyesBlocked,
       approveBlockedByFourEyes: (inv.status === 'draft' || inv.status === 'review') && approver && fourEyesBlocked,
       send: sender && (inv.status === 'open' || inv.status === 'paid' || inv.kind === 'storno'),
+      remind: sender && inv.kind === 'invoice' && inv.status === 'open',
       markPaid: sender && inv.kind !== 'storno' && (inv.status === 'open' || inv.status === 'paid'),
       cancel: approver && inv.status === 'open' && inv.kind !== 'storno',
     };
@@ -180,6 +183,8 @@ export function invoicingRoutes(db: Db) {
       pdfSha256: inv.pdfSha256, pdfChainHash: inv.pdfChainHash, pdfArchivedAt: inv.pdfArchivedAt, pdfSignedBy: inv.pdfSignedBy,
       createdBy: inv.createdBy, createdByName: creator?.name ?? '', submittedAt: inv.submittedAt, approvedAt: inv.approvedAt, sentAt: inv.sentAt, sentTo: inv.sentTo,
       returned: inv.status === 'draft' && lastFlow?.kind === 'returned',
+      reminders: (await db.select().from(invoiceReminders).where(eq(invoiceReminders.invoiceId, inv.id)).orderBy(asc(invoiceReminders.level))).map((r) => ({ id: r.id, level: r.level, issueDate: r.issueDate, dueDate: r.dueDate, feeCents: r.feeCents, interestCents: r.interestCents, sentAt: r.sentAt, sentTo: r.sentTo })),
+      maxReminders: MAX_REMINDERS,
       events: events.map((e) => ({ id: e.id, kind: e.kind, userName: e.userName, note: e.note, createdAt: e.createdAt })),
       can: capsFor(req, inv, settings.workflow.fourEyes),
     };
@@ -227,6 +232,7 @@ export function invoicingRoutes(db: Db) {
     const chefOnly = { preHandler: requireRole('chef') };
     registerCustomers(app, db);
     registerCatalog(app, db, chefOnly);
+    registerReminders(app, db);
 
     /* ------------------------------------------------ Einstellungen und Design */
     app.get('/invoicing/settings', async () => getInvoiceSettings(db));

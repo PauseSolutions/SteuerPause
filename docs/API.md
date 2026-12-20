@@ -2511,3 +2511,10 @@ Beim Freigeben (und bei Stornorechnungen) wird das fertige PDF (ZUGFeRD, PDF/A-3
 
 ### Import der Standardleistungen: Gebührenrahmen aus dem Gesetzes-XML
 `POST /invoicing/services/import-standard` liest bei StBVV-Leistungen den Gebührenrahmen (von/bis, Nenner /10 oder /20, z. B. „1/20 bis 12/20“) beim Import aus dem offiziellen XML (gesetze-im-internet.de). Antwort: `{ imported, fromXml, stbvv, xmlReachable }`. Ist das XML nicht erreichbar oder eine Stelle nicht eindeutig, gelten die eingebauten Werte (`xmlReachable: false` bzw. `fromXml < stbvv`).
+
+### Mahnwesen
+Zu offenen Rechnungen (Status „offen“, keine Storno-/bezahlte Rechnung) gibt es bis zu zwei Mahnungen. Recht „Rechnungen: versenden“.
+- `GET /invoicing/invoices/:id/reminders` → `{ reminders[], overdueDays, next }` (`next` = vorgeschlagene nächste Mahnung, `null` wenn keine mehr möglich)
+- `POST /invoicing/invoices/:id/reminders` `{ issueDate?, dueDate?, feeCents?, interestCents?, note? }` → 201; 409 wenn schon 1. und 2. Mahnung existieren oder die Rechnung nicht offen ist; 422 wenn die Frist nicht nach dem Mahndatum liegt
+- `GET /invoicing/invoices/:id/reminders/:level/pdf` (level 1|2), `POST …/:level/send` `{ to?, subject?, body? }` (Mail mit PDF)
+Die Rechnungsansicht enthält `reminders[]` und `can.remind`; der Verlauf bekommt die Ereignisse `reminder` und `reminder_sent`.

@@ -23,7 +23,7 @@ export interface InvoiceTemplate {
 export type InvoiceStatus = 'draft' | 'review' | 'open' | 'paid' | 'cancelled';
 export interface InvoiceEvent { id: string; kind: string; userName: string; note: string; createdAt: string }
 /** Was die angemeldete Person mit dieser Rechnung tun darf (vom Server berechnet) */
-export interface InvoiceCan { edit: boolean; delete: boolean; submit: boolean; withdraw: boolean; returnBack: boolean; approve: boolean; approveBlockedByFourEyes: boolean; send: boolean; markPaid: boolean; cancel: boolean }
+export interface InvoiceCan { edit: boolean; delete: boolean; submit: boolean; withdraw: boolean; returnBack: boolean; approve: boolean; approveBlockedByFourEyes: boolean; send: boolean; markPaid: boolean; cancel: boolean; remind?: boolean }
 export interface InvoiceDto {
   kind?: 'invoice' | 'storno'; cancelsId?: string | null; cancelsNumber?: string | null; cancelsDate?: string | null; stornoId?: string | null; stornoNumber?: string | null;
   pdfSha256?: string | null; pdfChainHash?: string | null; pdfArchivedAt?: string | null; pdfSignedBy?: string | null;

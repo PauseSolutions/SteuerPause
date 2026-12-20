@@ -7,7 +7,7 @@ import type { InvoiceEvent } from './shared';
 
 const KIND: Record<string, string> = {
   created: 'Entwurf angelegt', submitted: 'Zur Freigabe abgegeben', withdrawn: 'Zurückgezogen', returned: 'Zurückgegeben', approved: 'Freigegeben', sent: 'Per E-Mail versendet',
-  marked_sent: 'Als versendet markiert', paid: 'Als bezahlt gebucht', reopened: 'Wieder auf offen gesetzt', cancelled: 'Storniert', comment: 'Kommentar',
+  marked_sent: 'Als versendet markiert', paid: 'Als bezahlt gebucht', reopened: 'Wieder auf offen gesetzt', cancelled: 'Storniert', reminder: 'Mahnung erstellt', reminder_sent: 'Mahnung versendet', comment: 'Kommentar',
 };
 const when = (iso: string) => new Date(iso).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 

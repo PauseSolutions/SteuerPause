@@ -572,3 +572,20 @@ export const invoiceEvents = pgTable('invoice_events', {
   note: text('note').notNull().default(''),
   createdAt: createdAt(),
 }, (t) => [index('invoice_events_invoice_idx').on(t.invoiceId)]);
+
+/** Mahnungen zu einer offenen Rechnung (1. und 2. Mahnung); das PDF wird bei Bedarf aus diesen Daten erzeugt */
+export const invoiceReminders = pgTable('invoice_reminders', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  invoiceId: uuid('invoice_id').notNull().references(() => invoices.id, { onDelete: 'cascade' }),
+  level: integer('level').notNull(),
+  issueDate: date('issue_date', { mode: 'string' }).notNull(),
+  dueDate: date('due_date', { mode: 'string' }).notNull(),
+  feeCents: integer('fee_cents').notNull().default(0),
+  interestCents: integer('interest_cents').notNull().default(0),
+  note: text('note').notNull().default(''),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdByName: text('created_by_name').notNull().default(''),
+  sentAt: timestamp('sent_at', { withTimezone: true }),
+  sentTo: text('sent_to').notNull().default(''),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex('invoice_reminders_level_uq').on(t.invoiceId, t.level)]);

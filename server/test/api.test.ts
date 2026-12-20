@@ -1614,6 +1614,21 @@ describe('Rechte und Aufgaben-Boards', () => {
     expect((await app.inject({ method: 'POST', url: `/api/invoicing/invoices/${d2.id}/finalize`, headers: chef })).json().number).toBe('RE-2026-0002');
     const pdf = await app.inject({ url: `/api/invoicing/invoices/${draft.id}/pdf`, headers: ma });
     expect(pdf.statusCode).toBe(200); expect(pdf.rawPayload.subarray(0, 5).toString()).toBe('%PDF-');
+    // Mahnungen: 1. und 2. Mahnung, danach Schluss
+    const rem = (payload: object, h = chef) => app.inject({ method: 'POST', url: `/api/invoicing/invoices/${draft.id}/reminders`, headers: h, payload });
+    expect((await rem({}, ma)).statusCode).toBe(403);
+    expect((await app.inject({ method: 'POST', url: `/api/invoicing/invoices/${draft.id}/reminders`, headers: chef, payload: { issueDate: '2026-12-20', dueDate: '2026-12-19' } })).statusCode).toBe(422);
+    const r1 = await rem({ feeCents: 500, note: 'Bitte um Zahlung.' });
+    expect(r1.statusCode).toBe(201); expect(r1.json()).toMatchObject({ level: 1, feeCents: 500 });
+    expect((await app.inject({ url: `/api/invoicing/invoices/${draft.id}/reminders`, headers: chef })).json().next).toMatchObject({ level: 2 });
+    const r2 = await rem({ interestCents: 120 });
+    expect(r2.json().level).toBe(2);
+    expect((await rem({})).statusCode).toBe(409); // maximal zwei Mahnungen
+    expect((await app.inject({ url: `/api/invoicing/invoices/${draft.id}/reminders`, headers: chef })).json().next).toBeNull();
+    for (const l of [1, 2]) { const pr = await app.inject({ url: `/api/invoicing/invoices/${draft.id}/reminders/${l}/pdf`, headers: chef }); expect(pr.statusCode).toBe(200); expect(pr.rawPayload.subarray(0, 5).toString()).toBe('%PDF-'); }
+    const shown = (await app.inject({ url: `/api/invoicing/invoices/${draft.id}`, headers: chef })).json();
+    expect(shown.reminders).toHaveLength(2); expect(shown.can.remind).toBe(true);
+    expect(shown.events.map((e: { kind: string }) => e.kind)).toContain('reminder');
     // bezahlt, Zusammenfassung, ohne Kunde nicht abschließbar, Entwurf löschen
     expect((await app.inject({ method: 'POST', url: `/api/invoicing/invoices/${draft.id}/paid`, headers: chef, payload: { paid: true } })).json().status).toBe('paid');
     expect((await app.inject({ method: 'POST', url: `/api/invoicing/invoices/${draft.id}/paid`, headers: ma, payload: { paid: false } })).statusCode).toBe(403); // Zahlungen nur mit „versenden“
