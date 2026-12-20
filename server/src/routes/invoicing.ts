@@ -50,7 +50,7 @@ const tableEnum = z.enum(['A', 'B', 'C']);
 const txt = (max = 300) => z.string().max(max).default('');
 const addDays = (iso: string, n: number) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
-const stbvvItem = z.object({ table: tableEnum, value: z.number().min(0).max(1e12), tenth: z.number().min(0).max(100), paragraph: txt(100), valueLabel: txt(200) });
+const stbvvItem = z.object({ table: tableEnum, value: z.number().min(0).max(1e12), tenth: z.number().min(0).max(100), base: z.union([z.literal(10), z.literal(20)]).default(10), paragraph: txt(100), valueLabel: txt(200) });
 const itemBody = z.object({
   serviceId: uuid.nullish(), title: z.string().trim().min(1, 'Jede Position braucht eine Bezeichnung').max(300), description: txt(3000),
   quantity: z.number().min(0).max(1e9).default(1), unit: txt(30).default('Stk.'), unitPriceCents: z.number().int().min(-1_000_000_000).max(1_000_000_000).default(0),

@@ -4,14 +4,14 @@ export interface Customer {
 export type ServiceKind = 'fixed' | 'hourly' | 'stbvv';
 export interface Service {
   id: string; name: string; description: string; area: string; kind: ServiceKind; unit: string; unitPriceCents: number; taxRate: number;
-  stbvvTable: 'A' | 'B' | 'C' | null; tenthFrom: number | null; tenthTo: number | null; tenthDefault: number | null; valueLabel: string; valueMin: number | null; paragraph: string;
+  stbvvTable: 'A' | 'B' | 'C' | null; tenthFrom: number | null; tenthTo: number | null; tenthDefault: number | null; rateBase?: 10 | 20; valueLabel: string; valueMin: number | null; paragraph: string;
   source: 'custom' | 'standard'; standardKey: string | null; active: boolean;
 }
 export interface StandardService {
   key: string; name: string; description: string; area: string; kind: ServiceKind; unit: string; unitPriceCents?: number; stbvvTable?: 'A' | 'B' | 'C';
-  tenthFrom?: number; tenthTo?: number; tenthDefault?: number; valueLabel?: string; valueMin?: number; paragraph: string; imported: boolean;
+  tenthFrom?: number; tenthTo?: number; tenthDefault?: number; rateBase?: 10 | 20; valueLabel?: string; valueMin?: number; paragraph: string; imported: boolean;
 }
-export interface StbvvInfo { table: 'A' | 'B' | 'C'; value: number; tenth: number; paragraph: string; valueLabel: string }
+export interface StbvvInfo { table: 'A' | 'B' | 'C'; value: number; tenth: number; base?: 10 | 20; paragraph: string; valueLabel: string }
 export interface ItemDto {
   id?: string; serviceId: string | null; title: string; description: string; quantity: number; unit: string; unitPriceCents: number; discountPct: number; taxRate: number; netCents?: number;
   stbvv: StbvvInfo | null;
@@ -112,3 +112,6 @@ export function tenthOptions(from: number | null, to: number | null, current: nu
   if (!out.includes(current)) out.push(current);
   return out.sort((x, y) => x - y);
 }
+
+/** Gebührensatz als Bruch wie in der Verordnung: gespeichert in Zehnteln, angezeigt als /10 oder /20 (z. B. 3,25 Zehntel = 6,5/20) */
+export const rateTxt = (tenth: number, base: 10 | 20 = 10) => `${fmtNum(Math.round(tenth * base / 10 * 100) / 100)}/${base}`;

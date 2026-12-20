@@ -461,6 +461,8 @@ export const invoiceServices = pgTable('invoice_services', {
   tenthFrom: doublePrecision('tenth_from'),
   tenthTo: doublePrecision('tenth_to'),
   tenthDefault: doublePrecision('tenth_default'),
+  /** Nenner des Gebührenrahmens laut Verordnung: 10 (Zehntel) oder 20 (Zwanzigstel, z. B. § 27, § 24 Abs. 1 Nr. 10–15) – gespeichert wird immer in Zehnteln */
+  rateBase: integer('rate_base').notNull().default(10),
   /** Bezeichnung des Gegenstandswerts (z. B. „Summe der positiven Einkünfte“) und Mindestgegenstandswert in Euro */
   valueLabel: text('value_label').notNull().default(''),
   valueMin: doublePrecision('value_min'),

@@ -3,7 +3,7 @@ import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api';
 import { Card, ConfirmDialog, ErrorMsg, Field, useToast } from '../../ui';
-import { centsFromInput, eur, inputFromCents, numFromInput, type InvoiceTemplate, type Service } from '../invoices/shared';
+import { centsFromInput, eur, inputFromCents, numFromInput, rateTxt, type InvoiceTemplate, type Service } from '../invoices/shared';
 
 type Item = InvoiceTemplate['items'][number];
 const blank = (): Item => ({ title: '', description: '', quantity: 1, unit: 'Stk.', unitPriceCents: 0, discountPct: 0, taxRate: 19, stbvv: null, serviceId: null });
@@ -42,7 +42,7 @@ function TemplateDialog({ tpl, services, onClose, onSaved }: { tpl?: InvoiceTemp
           {items.map((it, i) => (
             <div key={i} className="tpl-item">
               <input value={it.title} onChange={(e) => upd(i, { title: e.target.value })} placeholder="Bezeichnung" aria-label={`Bezeichnung Position ${i + 1}`} required maxLength={300} style={{ flex: 3, minWidth: '10rem' }} />
-              {it.stbvv ? <span className="muted small" style={{ flex: 2 }}>Gebühr nach StBVV (Tabelle {it.stbvv.table}, {it.stbvv.tenth}/10) – Gegenstandswert in der Rechnung</span> : <>
+              {it.stbvv ? <span className="muted small" style={{ flex: 2 }}>Gebühr nach StBVV (Tabelle {it.stbvv.table}, {rateTxt(it.stbvv.tenth, it.stbvv.base)}) – Gegenstandswert in der Rechnung</span> : <>
                 <input value={String(it.quantity ?? 1).replace('.', ',')} onChange={(e) => upd(i, { quantity: numFromInput(e.target.value, 1) })} aria-label={`Menge Position ${i + 1}`} inputMode="decimal" style={{ width: '4.5rem' }} />
                 <input value={it.unit ?? 'Stk.'} onChange={(e) => upd(i, { unit: e.target.value })} aria-label={`Einheit Position ${i + 1}`} style={{ width: '4.5rem' }} maxLength={30} />
                 <input value={inputFromCents(it.unitPriceCents ?? 0)} onChange={(e) => upd(i, { unitPriceCents: centsFromInput(e.target.value) })} aria-label={`Einzelpreis Position ${i + 1}`} inputMode="decimal" style={{ width: '6.5rem' }} />

@@ -11,13 +11,13 @@ import { EventsPanel, NoteDialog, SendDialog } from './Workflow';
 import { PayBadge, StageBadge } from './StatusBadges';
 import { useTables } from './Services';
 import {
-  centsFromInput, eur, feeCents, fmtNum, inputFromCents, numFromInput, payOf, tenthOptions, totals, itemNet, fullFeeCents,
+  centsFromInput, eur, feeCents, fmtNum, inputFromCents, numFromInput, payOf, rateTxt, tenthOptions, totals, itemNet, fullFeeCents,
   type Customer, type InvoiceDto, type ItemDto, type Service, type StbvvInfo, type Tables,
 } from './shared';
 
 interface EditItem {
   key: string; serviceId: string | null; title: string; description: string; qty: string; unit: string; price: string; discount: string; tax: string;
-  stbvv: (StbvvInfo & { valueStr: string; from: number | null; to: number | null; valueMin: number | null; override: boolean }) | null;
+  stbvv: (StbvvInfo & { valueStr: string; base?: 10 | 20; from: number | null; to: number | null; valueMin: number | null; override: boolean }) | null;
 }
 interface Settings { defaults: { taxRate: number; smallBusiness: boolean }; company: { name: string } }
 
@@ -58,7 +58,7 @@ function CatalogDialog({ onClose, onPick }: { onClose: () => void; onPick: (s: S
             <h3 className="sub">{area}</h3>
             {items.map((s) => (
               <button key={s.id} type="button" className="std-row pick" onClick={() => { onPick(s); ref.current?.close(); }}>
-                <span><strong>{s.name}</strong><span className="muted small"> {s.paragraph}{s.kind === 'stbvv' ? ` · Tabelle ${s.stbvvTable} · ${fmtNum(s.tenthFrom ?? 0)}/10–${fmtNum(s.tenthTo ?? 0)}/10` : ` · ${eur(s.unitPriceCents)}${s.kind === 'hourly' ? ` / ${s.unit}` : ''}`}</span></span>
+                <span><strong>{s.name}</strong><span className="muted small"> {s.paragraph}{s.kind === 'stbvv' ? ` · Tabelle ${s.stbvvTable} · ${rateTxt(s.tenthFrom ?? 0, s.rateBase)}–${rateTxt(s.tenthTo ?? 0, s.rateBase)}` : ` · ${eur(s.unitPriceCents)}${s.kind === 'hourly' ? ` / ${s.unit}` : ''}`}</span></span>
               </button>
             ))}
           </section>
@@ -147,7 +147,7 @@ export function InvoiceEditor({ me }: { me: Me }) {
     const common = { key: newKey(), serviceId: s.id, title: s.name, description: s.description, discount: '', tax: fmtNum(s.taxRate) };
     if (s.kind === 'stbvv' && s.stbvvTable) {
       const v = s.valueMin ?? 0;
-      setItems((l) => [...l, { ...common, qty: '1', unit: s.unit, price: '0,00', stbvv: { table: s.stbvvTable!, value: v, tenth: s.tenthDefault ?? s.tenthFrom ?? 1, paragraph: s.paragraph, valueLabel: s.valueLabel, valueStr: v ? String(v) : '', from: s.tenthFrom, to: s.tenthTo, valueMin: s.valueMin, override: false } }]);
+      setItems((l) => [...l, { ...common, qty: '1', unit: s.unit, price: '0,00', stbvv: { table: s.stbvvTable!, value: v, tenth: s.tenthDefault ?? s.tenthFrom ?? 1, base: s.rateBase ?? 10, paragraph: s.paragraph, valueLabel: s.valueLabel, valueStr: v ? String(v) : '', from: s.tenthFrom, to: s.tenthTo, valueMin: s.valueMin, override: false } }]);
     } else setItems((l) => [...l, { ...common, qty: '1', unit: s.unit, price: inputFromCents(s.unitPriceCents), stbvv: null }]);
     setDirty(true);
   };
@@ -236,7 +236,7 @@ export function InvoiceEditor({ me }: { me: Me }) {
               <div><dt>Fällig</dt><dd>{d.dueDate ? dateDE(d.dueDate) : '–'}</dd></div><div><dt>Zeichen</dt><dd>{d.reference || '–'}</dd></div>
             </dl>
             <table className="abs-table"><thead><tr><th>Position</th><th className="num">Menge</th><th className="num">Einzelpreis</th><th className="num">Betrag</th></tr></thead><tbody>
-              {d.items.map((i) => <tr key={i.id}><td><strong>{i.title}</strong>{i.stbvv && <div className="muted small">{i.stbvv.paragraph} · Tabelle {i.stbvv.table} · {fmtNum(i.stbvv.tenth)}/10 · {i.stbvv.valueLabel || 'Gegenstandswert'} {eur(i.stbvv.value * 100)}</div>}</td><td className="num">{fmtNum(i.quantity)} {i.unit}</td><td className="num">{eur(i.unitPriceCents)}</td><td className="num"><strong>{eur(i.netCents ?? 0)}</strong></td></tr>)}
+              {d.items.map((i) => <tr key={i.id}><td><strong>{i.title}</strong>{i.stbvv && <div className="muted small">{i.stbvv.paragraph} · Tabelle {i.stbvv.table} · {rateTxt(i.stbvv.tenth, i.stbvv.base)} · {i.stbvv.valueLabel || 'Gegenstandswert'} {eur(i.stbvv.value * 100)}</div>}</td><td className="num">{fmtNum(i.quantity)} {i.unit}</td><td className="num">{eur(i.unitPriceCents)}</td><td className="num"><strong>{eur(i.netCents ?? 0)}</strong></td></tr>)}
             </tbody></table>
             <div className="inv-totals">
               {(d.discountAmountCents ?? 0) > 0 && <><div><span>Zwischensumme</span><span>{eur(d.subtotalCents ?? d.netCents)}</span></div><div><span>Gesamtrabatt{d.discountPct ? ` ${fmtNum(d.discountPct)} %` : ''}</span><span>−{eur(d.discountAmountCents ?? 0)}</span></div></>}
@@ -293,13 +293,13 @@ export function InvoiceEditor({ me }: { me: Me }) {
                   </div>
                   {s ? (
                     <div className="inv-stbvv">
-                      <div className="muted small">{s.paragraph} · Tabelle {s.table}{s.from != null && s.to != null && s.to > s.from ? ` · Rahmen ${fmtNum(s.from)}/10 bis ${fmtNum(s.to)}/10, Mittelsatz ${fmtNum((s.from + s.to) / 2)}/10` : ''}</div>
+                      <div className="muted small">{s.paragraph} · Tabelle {s.table}{s.from != null && s.to != null && s.to > s.from ? ` · Rahmen ${rateTxt(s.from, s.base)} bis ${rateTxt(s.to, s.base)}, Mittelsatz ${rateTxt((s.from + s.to) / 2, s.base)}` : ''}</div>
                       <div className="inv-grid">
                         <label className="field"><span>{s.valueLabel || 'Gegenstandswert'} (€){s.valueMin ? ` – mind. ${eur(s.valueMin * 100)}` : ''}</span>
                           <input value={s.valueStr} inputMode="decimal" onChange={(e) => { const v = numFromInput(e.target.value.replace(/\./g, '')); setStbvv(it.key, { valueStr: e.target.value, value: s.valueMin && v < s.valueMin ? s.valueMin : v }); }} aria-label={`Gegenstandswert Position ${k + 1}`} />
                         </label>
                         <label className="field"><span>Zehntelsatz</span>
-                          <select value={s.tenth} onChange={(e) => setStbvv(it.key, { tenth: Number(e.target.value) })} aria-label={`Zehntelsatz Position ${k + 1}`}>{tenthOptions(s.from, s.to, s.tenth).map((x) => <option key={x} value={x}>{fmtNum(x)}/10{s.from != null && s.to != null && s.to > s.from && x === (s.from + s.to) / 2 ? ' (Mittelsatz)' : ''}</option>)}</select>
+                          <select value={s.tenth} onChange={(e) => setStbvv(it.key, { tenth: Number(e.target.value) })} aria-label={`Zehntelsatz Position ${k + 1}`}>{tenthOptions(s.from, s.to, s.tenth).map((x) => <option key={x} value={x}>{rateTxt(x, s.base)}{s.from != null && s.to != null && s.to > s.from && x === (s.from + s.to) / 2 ? ' (Mittelsatz)' : ''}</option>)}</select>
                         </label>
                         <div className="calc-out"><div className="muted small">volle Gebühr (10/10): {eur(full)}</div><strong>{s.override ? '' : eur(dto.unitPriceCents)}</strong><label className="small"><input type="checkbox" checked={s.override} onChange={(e) => { setStbvv(it.key, { override: e.target.checked }); if (e.target.checked) setItem(it.key, { price: inputFromCents(dto.unitPriceCents) }); }} /> Betrag selbst festlegen</label></div>
                         {s.override && <label className="field"><span>Betrag (netto, €)</span><input value={it.price} inputMode="decimal" onChange={(e) => setItem(it.key, { price: e.target.value })} /></label>}

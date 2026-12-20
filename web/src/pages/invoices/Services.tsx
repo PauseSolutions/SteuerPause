@@ -3,11 +3,12 @@ import { Calculator, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../api';
 import { Card, ConfirmDialog, ErrorMsg, Field, useToast } from '../../ui';
-import { centsFromInput, eur, fmtNum, feeCents, fullFeeCents, inputFromCents, numFromInput, tenthOptions, type Service, type ServiceKind, type StandardService, type Tables } from './shared';
+import { centsFromInput, eur, fmtNum, feeCents, fullFeeCents, inputFromCents, numFromInput, rateTxt, tenthOptions, type Service, type ServiceKind, type StandardService, type Tables } from './shared';
 
 const KIND_LABEL: Record<ServiceKind, string> = { fixed: 'Festbetrag', hourly: 'Zeitgebühr / Stunden', stbvv: 'Gebühr nach Gegenstandswert (StBVV)' };
 export const useTables = () => useQuery({ queryKey: ['stbvv-tables'], queryFn: () => api<Tables>('/invoicing/stbvv/tables'), staleTime: Infinity });
-const rate = (s: { tenthFrom: number | null; tenthTo: number | null }) => (s.tenthFrom != null && s.tenthTo != null ? `${fmtNum(s.tenthFrom)}/10 – ${fmtNum(s.tenthTo)}/10` : '');
+const rate = (s: { tenthFrom: number | null; tenthTo: number | null; rateBase?: 10 | 20 }) => (s.tenthFrom != null && s.tenthTo != null ? `${rateTxt(s.tenthFrom, s.rateBase)} – ${rateTxt(s.tenthTo, s.rateBase)}` : '');
+const inBase = (tenth: number, base: number) => String(Math.round(tenth * base / 10 * 100) / 100).replace('.', ',');
 
 function ServiceDialog({ service, onClose, onSaved }: { service?: Service; onClose: () => void; onSaved: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -15,14 +16,14 @@ function ServiceDialog({ service, onClose, onSaved }: { service?: Service; onClo
   const [f, setF] = useState({
     name: service?.name ?? '', description: service?.description ?? '', area: service?.area ?? '', kind: (service?.kind ?? 'fixed') as ServiceKind, unit: service?.unit ?? 'Stk.',
     price: inputFromCents(service?.unitPriceCents ?? 0), taxRate: String(service?.taxRate ?? 19), table: (service?.stbvvTable ?? 'A') as 'A' | 'B' | 'C',
-    from: String(service?.tenthFrom ?? 1), to: String(service?.tenthTo ?? 10), def: String(service?.tenthDefault ?? 5), valueLabel: service?.valueLabel ?? '', valueMin: service?.valueMin != null ? String(service.valueMin) : '', paragraph: service?.paragraph ?? '',
+    base: String(service?.rateBase ?? 10), from: inBase(service?.tenthFrom ?? 1, service?.rateBase ?? 10), to: inBase(service?.tenthTo ?? 10, service?.rateBase ?? 10), def: inBase(service?.tenthDefault ?? 5, service?.rateBase ?? 10), valueLabel: service?.valueLabel ?? '', valueMin: service?.valueMin != null ? String(service.valueMin) : '', paragraph: service?.paragraph ?? '',
   });
   const [error, setError] = useState<unknown>(null);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF((s) => ({ ...s, [k]: e.target.value }));
   const save = async (e: React.FormEvent) => {
     e.preventDefault(); setError(null);
     const body = { name: f.name, description: f.description, area: f.area, kind: f.kind, unit: f.kind === 'stbvv' ? 'Stk.' : f.unit, unitPriceCents: f.kind === 'stbvv' ? 0 : centsFromInput(f.price), taxRate: numFromInput(f.taxRate, 19),
-      stbvvTable: f.kind === 'stbvv' ? f.table : null, tenthFrom: f.kind === 'stbvv' ? numFromInput(f.from, 1) : null, tenthTo: f.kind === 'stbvv' ? numFromInput(f.to, 10) : null, tenthDefault: f.kind === 'stbvv' ? numFromInput(f.def, 5) : null,
+      stbvvTable: f.kind === 'stbvv' ? f.table : null, rateBase: Number(f.base), tenthFrom: f.kind === 'stbvv' ? numFromInput(f.from, 1) * 10 / Number(f.base) : null, tenthTo: f.kind === 'stbvv' ? numFromInput(f.to, 10) * 10 / Number(f.base) : null, tenthDefault: f.kind === 'stbvv' ? numFromInput(f.def, 5) * 10 / Number(f.base) : null,
       valueLabel: f.valueLabel, valueMin: f.kind === 'stbvv' && f.valueMin ? numFromInput(f.valueMin) : null, paragraph: f.paragraph };
     try { await api(service ? `/invoicing/services/${service.id}` : '/invoicing/services', { method: service ? 'PATCH' : 'POST', body }); onSaved(); } catch (er) { setError(er); }
   };
@@ -42,9 +43,14 @@ function ServiceDialog({ service, onClose, onSaved }: { service?: Service; onClo
         </> : <>
           <Field label="Gebührentabelle"><select value={f.table} onChange={set('table')}><option value="A">Tabelle A (Beratung)</option><option value="B">Tabelle B (Abschluss)</option><option value="C">Tabelle C (Buchführung)</option></select></Field>
           <Field label="Fundstelle"><input value={f.paragraph} onChange={set('paragraph')} placeholder="§ 24 Abs. 1 Nr. 1 StBVV" maxLength={100} /></Field>
-          <Field label="Rahmen von (Zehntel)"><input value={f.from} onChange={set('from')} inputMode="decimal" /></Field>
-          <Field label="Rahmen bis (Zehntel)"><input value={f.to} onChange={set('to')} inputMode="decimal" /></Field>
-          <Field label="Vorschlag (Zehntel)"><input value={f.def} onChange={set('def')} inputMode="decimal" /></Field>
+          <Field label="Bruchteil laut Verordnung">
+            <select value={f.base} onChange={(e) => { const nb = Number(e.target.value), ob = Number(f.base); const cv = (v: string) => inBase(numFromInput(v, 0) * 10 / ob, nb); setF((x) => ({ ...x, base: String(nb), from: cv(x.from), to: cv(x.to), def: cv(x.def) })); }}>
+              <option value="10">Zehntel (x/10)</option><option value="20">Zwanzigstel (x/20, z. B. § 27, § 24 Abs. 1 Nr. 10–15)</option>
+            </select>
+          </Field>
+          <Field label={`Rahmen von (/${f.base})`}><input value={f.from} onChange={set('from')} inputMode="decimal" /></Field>
+          <Field label={`Rahmen bis (/${f.base})`}><input value={f.to} onChange={set('to')} inputMode="decimal" /></Field>
+          <Field label={`Vorschlag (/${f.base})`}><input value={f.def} onChange={set('def')} inputMode="decimal" /></Field>
           <Field label="Mindest-Gegenstandswert (€)"><input value={f.valueMin} onChange={set('valueMin')} inputMode="decimal" /></Field>
           <label className="field" style={{ gridColumn: '1 / -1' }}><span>Bezeichnung des Gegenstandswerts</span><input value={f.valueLabel} onChange={set('valueLabel')} placeholder="z. B. Summe der positiven Einkünfte" maxLength={200} /></label>
         </>}
@@ -98,7 +104,7 @@ function CatalogCard({ onImported }: { onImported: () => void }) {
             {list.map((s) => (
               <label key={s.key} className={`std-row ${s.imported ? 'done' : ''}`}>
                 <input type="checkbox" disabled={s.imported} checked={s.imported || sel.has(s.key)} onChange={() => toggle(s.key)} />
-                <span style={{ flex: 1 }}><strong>{s.name}</strong><span className="muted small"> {s.paragraph}{s.kind === 'stbvv' && s.stbvvTable ? ` · Tabelle ${s.stbvvTable} · ${rate({ tenthFrom: s.tenthFrom ?? null, tenthTo: s.tenthTo ?? null })}` : s.kind === 'hourly' ? ' · nach Zeitaufwand' : s.unitPriceCents ? ` · ${eur(s.unitPriceCents)}` : ''}</span></span>
+                <span style={{ flex: 1 }}><strong>{s.name}</strong><span className="muted small"> {s.paragraph}{s.kind === 'stbvv' && s.stbvvTable ? ` · Tabelle ${s.stbvvTable} · ${rate({ tenthFrom: s.tenthFrom ?? null, tenthTo: s.tenthTo ?? null, rateBase: s.rateBase })}` : s.kind === 'hourly' ? ' · nach Zeitaufwand' : s.unitPriceCents ? ` · ${eur(s.unitPriceCents)}` : ''}</span></span>
                 {s.imported ? <span className="badge approved">Übernommen</span> : <><span className="badge pending">Offen</span><button type="button" className="btn small" onClick={(e) => { e.preventDefault(); void run([s.key]); }}>Übernehmen</button></>}
               </label>
             ))}

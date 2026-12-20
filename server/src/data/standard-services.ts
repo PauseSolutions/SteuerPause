@@ -6,7 +6,7 @@
  */
 export interface StandardService {
   key: string; name: string; description: string; area: string; kind: 'fixed' | 'hourly' | 'stbvv'; unit: string; unitPriceCents?: number;
-  stbvvTable?: 'A' | 'B' | 'C'; tenthFrom?: number; tenthTo?: number; tenthDefault?: number; valueLabel?: string; valueMin?: number; paragraph: string;
+  stbvvTable?: 'A' | 'B' | 'C'; tenthFrom?: number; tenthTo?: number; tenthDefault?: number; rateBase?: 10 | 20; valueLabel?: string; valueMin?: number; paragraph: string;
 }
 export const STANDARD_SERVICES: StandardService[] = [
  {
@@ -386,6 +386,7 @@ export const STANDARD_SERVICES: StandardService[] = [
   "tenthFrom": 0.5,
   "tenthTo": 9,
   "tenthDefault": 5.0,
+  "rateBase": 20,
   "valueLabel": "Rohvermögen (natürliche Personen mind. 12.500 €, Körperschaften mind. 25.000 €)",
   "paragraph": "§ 24 Abs. 1 Nr. 10 StBVV",
   "valueMin": 12500
@@ -401,6 +402,7 @@ export const STANDARD_SERVICES: StandardService[] = [
   "tenthFrom": 0.5,
   "tenthTo": 9,
   "tenthDefault": 5.0,
+  "rateBase": 20,
   "valueLabel": "Erklärter Wert",
   "paragraph": "§ 24 Abs. 1 Nr. 11 StBVV",
   "valueMin": 25000
@@ -416,6 +418,7 @@ export const STANDARD_SERVICES: StandardService[] = [
   "tenthFrom": 0.5,
   "tenthTo": 4.5,
   "tenthDefault": 2.5,
+  "rateBase": 20,
   "valueLabel": "Grundsteuerwert (bzw. Messbetrag ÷ Messzahl)",
   "paragraph": "§ 24 Abs. 1 Nr. 11a StBVV",
   "valueMin": 25000
@@ -461,6 +464,7 @@ export const STANDARD_SERVICES: StandardService[] = [
   "tenthFrom": 0.5,
   "tenthTo": 3,
   "tenthDefault": 2.0,
+  "rateBase": 20,
   "valueLabel": "Summe der kapitalertragsteuerpflichtigen Kapitalerträge",
   "paragraph": "§ 24 Abs. 1 Nr. 14 StBVV",
   "valueMin": 4000
@@ -476,6 +480,7 @@ export const STANDARD_SERVICES: StandardService[] = [
   "tenthFrom": 0.5,
   "tenthTo": 3,
   "tenthDefault": 2.0,
+  "rateBase": 20,
   "valueLabel": "20 % der Arbeitslöhne einschließlich sonstiger Bezüge",
   "paragraph": "§ 24 Abs. 1 Nr. 15 StBVV",
   "valueMin": 1000
@@ -653,6 +658,7 @@ export const STANDARD_SERVICES: StandardService[] = [
   "tenthFrom": 0.5,
   "tenthTo": 2,
   "tenthDefault": 1.0,
+  "rateBase": 20,
   "valueLabel": "voraussichtlicher Jahresarbeitslohn",
   "paragraph": "§ 24 Abs. 4 StBVV",
   "valueMin": 4500
@@ -712,6 +718,7 @@ export const STANDARD_SERVICES: StandardService[] = [
   "tenthFrom": 0.5,
   "tenthTo": 6,
   "tenthDefault": 3.0,
+  "rateBase": 20,
   "valueLabel": "höherer Betrag aus Einnahmen oder Werbungskosten",
   "paragraph": "§ 27 Abs. 1 StBVV",
   "valueMin": 8000
@@ -769,6 +776,7 @@ export const STANDARD_SERVICES: StandardService[] = [
   "tenthFrom": 0.5,
   "tenthTo": 5,
   "tenthDefault": 3.0,
+  "rateBase": 20,
   "valueLabel": "höherer Betrag aus Aufwand oder Jahresumsatz (bzw. Betriebseinnahmen/-ausgaben) – Tabelle C, Monatsgebühr",
   "paragraph": "§ 33 Abs. 4 StBVV"
  },

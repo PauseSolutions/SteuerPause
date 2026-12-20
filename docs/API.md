@@ -2460,6 +2460,8 @@ Alle Endpunkte unter `/api/invoicing/…` erfordern das Recht **Rechnungen** (Ei
 | GET | `/invoicing/standard-services` | Standardkatalog nach StBVV (Steuererklärungen, Buchführung, Lohn, Jahresabschluss, Auslagen, Vorlagen wie BWA) |
 | POST | `/invoicing/services/import-standard` | `{keys?}` in die eigenen Leistungen übernehmen (idempotent) |
 | GET | `/invoicing/stbvv/fee?table=A&value=50000&tenth=3` | Gebühr in Cent (volle Gebühr 10/10 × Zehntel) |
+
+Gebührenrahmen werden intern immer in **Zehnteln** gespeichert (`tenthFrom`, `tenthTo`, `tenthDefault`, `stbvv.tenth`). Das Feld `rateBase` (10 oder 20; bei Positionen `stbvv.base`) gibt an, wie die Verordnung den Bruch nennt: § 27 Abs. 1 StBVV z. B. „1/20 bis 12/20“ (= 0,5 bis 6 Zehntel, Mittelsatz 6,5/20). Anzeige, PDF und E-Rechnungs-XML verwenden diesen Nenner.
 | GET | `/invoicing/stbvv/tables` | Gültige Gebührentabellen A, B, C (`custom`: aktualisiert, sonst eingebaut) |
 | POST | `/invoicing/stbvv/check` | Chef: lädt bei jedem Aufruf das offizielle XML (`xml.zip` von gesetze-im-internet.de), liest Anlagen 1–3 und Gebührenparagrafen aus und vergleicht; 502, wenn die Quelle nicht erreichbar ist (`tableDiffs`, `paragraphsChanged`, `expect`) |
 | POST | `/invoicing/stbvv/apply` | Chef: `{expect}` – übernimmt die geprüfte Fassung (409, wenn sie sich inzwischen geändert hat) |

@@ -1,3 +1,4 @@
+import { rateText } from './stbvvRate.js';
 import { invoiceTotals } from './invoiceCalc.js';
 import { countryCode } from './invoiceSettings.js';
 import type { InvoiceSettings } from './invoiceSettings.js';
@@ -64,7 +65,7 @@ export function buildEInvoiceXml(input: EInvoiceInput, profile: EInvoiceProfile)
     const allowance = gross - it.netCents;
     const rate = small ? 0 : it.taxRate;
     const name = it.title.trim() || 'Leistung';
-    const desc = [it.description.trim(), it.stbvv ? `${it.stbvv.paragraph ?? 'StBVV'} · Tabelle ${it.stbvv.table} · ${it.stbvv.tenth}/10 · Gegenstandswert ${it.stbvv.value.toLocaleString('de-DE')} €` : ''].filter(Boolean).join('\n');
+    const desc = [it.description.trim(), it.stbvv ? `${it.stbvv.paragraph ?? 'StBVV'} · Tabelle ${it.stbvv.table} · ${rateText(it.stbvv.tenth, it.stbvv.base)} · Gegenstandswert ${it.stbvv.value.toLocaleString('de-DE')} €` : ''].filter(Boolean).join('\n');
     return `<ram:IncludedSupplyChainTradeLineItem>
 <ram:AssociatedDocumentLineDocument><ram:LineID>${k + 1}</ram:LineID></ram:AssociatedDocumentLineDocument>
 <ram:SpecifiedTradeProduct><ram:Name>${esc(name)}</ram:Name>${desc ? `<ram:Description>${esc(desc)}</ram:Description>` : ''}</ram:SpecifiedTradeProduct>
