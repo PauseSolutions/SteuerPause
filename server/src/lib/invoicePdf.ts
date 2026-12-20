@@ -80,23 +80,6 @@ function footerColumns(s: InvoiceSettings): string[] {
 
 /** Rechnung als PDF (A4) mit Briefkopf, Positionstabelle, Summen und Fußzeile gemäß Design */
 /** `einvoiceXml`: ZUGFeRD-/Factur-X-Datei (EN 16931) → PDF/A-3 mit eingebettetem factur-x.xml */
-/** Wasserzeichen der Mahnungen: Faust mit ausgestrecktem Mittelfinger (Vektorzeichnung, sehr hell) */
-function drawFinger(doc: PDFKit.PDFDocument, cx: number, cy: number) {
-  const k = 2.6; // Zeichnung in 100 × 140 Einheiten
-  const X = (x: number) => cx + (x - 50) * k, Y = (y: number) => cy + (y - 70) * k;
-  doc.save();
-  doc.opacity(0.07).fillColor('#000000');
-  const rr = (x: number, y: number, w: number, h: number, r: number) => doc.roundedRect(X(x), Y(y), w * k, h * k, r * k).fill();
-  rr(20, 70, 62, 62, 14);   // Handballen / Faust
-  rr(42, 6, 17, 86, 8.5);   // Mittelfinger
-  rr(24, 52, 17, 36, 8.5);  // Zeigefinger (gekrümmt)
-  rr(60, 50, 17, 38, 8.5);  // Ringfinger (gekrümmt)
-  rr(77, 58, 14, 34, 7);    // kleiner Finger (gekrümmt)
-  rr(6, 78, 30, 17, 8.5);   // Daumen
-  doc.opacity(1);
-  doc.restore();
-}
-
 export function renderInvoicePdf(settings: InvoiceSettings, inv: PdfInvoice, designOverride?: InvoiceDesign, einvoiceXml?: string): Promise<Buffer> {
   const d = designOverride ?? settings.design;
   const m = d.marginsMm;
@@ -262,7 +245,6 @@ export function renderInvoicePdf(settings: InvoiceSettings, inv: PdfInvoice, des
       doc.font(FB).fontSize(90).fillColor('#000000').opacity(0.06).text('ENTWURF', 0, doc.page.height / 2 - 45, { width: doc.page.width, align: 'center', lineBreak: false });
       doc.opacity(1); doc.restore();
     }
-    if (inv.reminder) drawFinger(doc, doc.page.width / 2, doc.page.height / 2);
     margins.bottom = oldBottom;
   }
   if (einvoiceXml) {
