@@ -3,7 +3,7 @@
 #   docker build -t steuer-pause-zeit .
 
 # ---- 1) Bauen ---------------------------------------------------------------
-FROM node:22-bookworm-slim AS build
+FROM public.ecr.aws/docker/library/node:22-bookworm-slim AS build
 # Speicher begrenzen: kleine Server (4 GB) sollen beim Bauen nicht in den Swap-/Cache-Strudel geraten
 ENV NODE_OPTIONS=--max-old-space-size=1536
 WORKDIR /app
@@ -18,7 +18,7 @@ COPY web web
 RUN npm run build
 
 # ---- 2) Nur Laufzeit-Abhängigkeiten des Servers -----------------------------
-FROM node:22-bookworm-slim AS deps
+FROM public.ecr.aws/docker/library/node:22-bookworm-slim AS deps
 WORKDIR /app
 # Absichtlich erst nach dem Build-Schritt (statt parallel dazu): zwei gleichzeitige npm-Installationen und Builds sprengen kleine Server
 COPY --from=build /app/package.json /tmp/after-build.json
@@ -29,7 +29,7 @@ COPY web/package.json web/
 RUN npm ci --no-audit --no-fund --omit=dev --workspace server --include-workspace-root=false && npm cache clean --force
 
 # ---- 3) Laufzeit ------------------------------------------------------------
-FROM node:22-bookworm-slim
+FROM public.ecr.aws/docker/library/node:22-bookworm-slim
 ENV NODE_ENV=production \
     PORT=3000 \
     HOST=0.0.0.0 \

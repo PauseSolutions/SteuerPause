@@ -32,7 +32,8 @@ services:
         condition: service_healthy
 
   db:
-    image: postgres:17-alpine
+    # Spiegel von Docker Hub (gleiches Image, aber ohne Docker-Hub-Login/Pull-Limit)
+    image: public.ecr.aws/docker/library/postgres:17-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: zeit
