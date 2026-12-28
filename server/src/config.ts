@@ -17,6 +17,10 @@ export const config = {
   /** Sitzungen nativer Apps (Bearer-Token); verlängern sich bei Nutzung */
   appSessionDays: 30,
   /** Login-Versuche pro Minute und IP */
+  /** Anzahl vertrauenswürdiger Reverse-Proxys (Coolify/Traefik = 1). Nur deren X-Forwarded-For zählt – sonst ließe sich die IP-Begrenzung durch einen gefälschten Header umgehen. */
+  trustProxyHops: Number(process.env.TRUST_PROXY_HOPS ?? 1),
+  /** Zusätzlicher CSRF-Schutz: Schreibende Anfragen mit fremdem Origin-Header werden abgelehnt (Standard: in Produktion an) */
+  originCheck: (process.env.ORIGIN_CHECK ?? (process.env.NODE_ENV === 'production' ? 'on' : 'off')) === 'on',
   loginRateMax: Number(process.env.LOGIN_RATE_MAX ?? 10),
   webDist: process.env.WEB_DIST ?? new URL('../../web/dist', import.meta.url).pathname,
 };

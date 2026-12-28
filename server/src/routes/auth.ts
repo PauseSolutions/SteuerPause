@@ -174,7 +174,7 @@ export function authRoutes(db: Db) {
       return { theme };
     });
 
-    app.post('/auth/password', { preHandler: requireRole() }, async (req) => {
+    app.post('/auth/password', { preHandler: requireRole(), ...rate }, async (req) => {
       const { current, next } = z.object({ current: z.string(), next: z.string().min(10, 'Mindestens 10 Zeichen').max(500) }).parse(req.body);
       const [u] = await db.select().from(users).where(eq(users.id, req.user!.id));
       if (!u || !(await verifyPassword(u.passwordHash, current))) throw new HttpError(400, 'Aktuelles Passwort falsch', 'wrong_password');

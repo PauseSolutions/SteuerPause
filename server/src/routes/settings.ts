@@ -37,6 +37,7 @@ export function settingsRoutes(db: Db) {
         .partial()
         .parse(req.body);
       await getSettings(db);
+      if (!Object.keys(body).length) return view(await getSettings(db));
       const [s] = await db.update(settings).set(body).where(eq(settings.id, 1)).returning();
       invalidateSettings(db);
       if (body.companyState !== undefined) await recalcAbsenceDays(db);

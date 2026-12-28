@@ -26,11 +26,23 @@ import { timeRoutes } from './routes/time.js';
 import { userRoutes } from './routes/users.js';
 
 export async function buildApp(db: Db, opts: { logger?: boolean | { level: string } } = {}) {
-  const app = Fastify({ logger: opts.logger ?? false, trustProxy: true, bodyLimit: 8 * 1024 * 1024 }); // Platz für große Abgleiche (/time/sync)
+  const app = Fastify({ logger: opts.logger ?? false, trustProxy: (_addr: string, hop: number) => hop < config.trustProxyHops, bodyLimit: 8 * 1024 * 1024 }); // Platz für große Abgleiche (/time/sync)
 
   await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'"], imgSrc: ["'self'", 'data:', 'blob:'], frameSrc: ["'self'", 'blob:'], objectSrc: ["'self'", 'blob:'] } } });
   await app.register(cookie);
   await app.register(rateLimit, { global: false });
+
+  // CSRF, zweite Verteidigungslinie (neben SameSite=Lax): Browser senden bei fremden Seiten einen Origin-Header, der nicht zum Host passt.
+  // Apps mit Bearer-Token senden keinen Origin und sind nicht betroffen.
+  if (config.originCheck)
+    app.addHook('onRequest', async (req, reply) => {
+      if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return;
+      const origin = req.headers.origin;
+      if (!origin) return;
+      let host = '';
+      try { host = new URL(origin).host; } catch { /* ungültig → unten abgelehnt */ }
+      if (host !== req.host) return reply.code(403).send({ error: 'Anfrage von fremder Herkunft abgelehnt', code: 'forbidden' });
+    });
 
   app.decorateRequest('user', null);
   app.addHook('onRequest', async (req) => {
