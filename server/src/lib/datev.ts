@@ -2,7 +2,7 @@ import http from 'node:http';
 import https from 'node:https';
 import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { Db } from '../db/index.js';
-import { clients, clientServices, datevIntegration, datevStaff, users } from '../db/schema.js';
+import { clientAccess, clients, clientServices, datevIntegration, datevStaff, users } from '../db/schema.js';
 import { clientsWithInvoices } from './clientGuard.js';
 import { decryptSecret } from './crypto.js';
 import { HttpError } from './http.js';
@@ -10,8 +10,8 @@ import { HttpError } from './http.js';
 /** Standard-Leistungen, die jeder neue Mandant bekommt (gleiche Liste wie beim manuellen Anlegen) */
 const DEFAULT_SERVICES = ['Buchhaltung', 'Jahresabschluss', 'Lohn & Gehalt', 'Steuererklärungen', 'Beratung'];
 
-export interface DatevConfig { baseUrl: string; username: string | null; password: string | null; verifyTls: boolean; clientsPath: string; employeesPath: string; responsibleField: string | null }
-export interface ClientRec { datevId: string | null; number: string; name: string; responsible: { key: string; name: string } | null; /** false = in DATEV nicht (mehr) aktiv */ active?: boolean }
+export interface DatevConfig { baseUrl: string; username: string | null; password: string | null; verifyTls: boolean; clientsPath: string; employeesPath: string; responsibleField: string | null; responsibilitiesPath: string }
+export interface ClientRec { datevId: string | null; number: string; name: string; responsible: { key: string; name: string } | null; /** alle in DATEV zuständigen Mitarbeiter (der erste ist der Betreuer); undefined = nicht abgerufen */ access?: { key: string; name: string }[]; /** false = in DATEV nicht (mehr) aktiv */ active?: boolean }
 export interface EmployeeRec { key: string; name: string; email: string | null; /** weitere Kennungen (Kennung/Nummer), unter denen Mandanten den Mitarbeiter nennen können */ aliases?: string[] }
 
 export const loadRow = async (db: Db) => (await db.select().from(datevIntegration).where(eq(datevIntegration.id, 1)))[0];
@@ -21,7 +21,7 @@ export async function loadConfig(db: Db): Promise<DatevConfig | null> {
   if (!r?.enabled || !r.baseUrl) return null;
   return {
     baseUrl: r.baseUrl, username: r.username, password: r.passwordEnc ? decryptSecret(r.passwordEnc) : null, verifyTls: r.verifyTls,
-    clientsPath: r.clientsPath, employeesPath: r.employeesPath, responsibleField: r.responsibleField,
+    clientsPath: r.clientsPath, employeesPath: r.employeesPath, responsibleField: r.responsibleField, responsibilitiesPath: r.responsibilitiesPath,
   };
 }
 
@@ -155,12 +155,49 @@ async function fetchPaged(cfg: DatevConfig, path: string, keyOf: (o: Obj) => str
 }
 const recKey = (o: Obj) => pick(o, ['id', 'guid', 'number']) ?? JSON.stringify(o).slice(0, 200);
 
-export async function fetchFromDatev(cfg: DatevConfig): Promise<{ clients: ClientRec[]; employees: EmployeeRec[]; employeesError: string | null; rawClients: number; sample: Obj | null }> {
+export interface ResponsibilityStats { fetched: number; withData: number; failed: number; error: string | null }
+
+/** Zuständige eines Mandanten aus der Antwort von DATEV lesen: Liste von Zuständigkeiten, je Eintrag ein Mitarbeiter (verschachtelt oder direkt) */
+export function readResponsibles(body: unknown): { key: string; name: string }[] {
+  const out = new Map<string, { key: string; name: string }>();
+  for (const o of asList(body)) {
+    const nested = ['employee', 'responsible_employee', 'responsible', 'staff'].map((k) => readPerson(o[k])).find(Boolean);
+    const p = nested ?? readPerson(o);
+    if (p) out.set(p.key, p);
+  }
+  return [...out.values()];
+}
+
+/** Zuständigkeiten je Mandant abrufen (ein Aufruf pro Mandant, mehrere gleichzeitig). Ist der Pfad falsch (404 gleich beim Start), wird abgebrochen. */
+export async function fetchResponsibilities(cfg: DatevConfig, recs: ClientRec[], limit = Infinity): Promise<ResponsibilityStats> {
+  const stats: ResponsibilityStats = { fetched: 0, withData: 0, failed: 0, error: null };
+  if (!cfg.responsibilitiesPath.trim()) return stats;
+  const todo = recs.filter((c) => c.datevId).slice(0, limit);
+  let next = 0; let stop = false;
+  const worker = async () => {
+    while (!stop && next < todo.length) {
+      const rec = todo[next++]!;
+      try {
+        const people = readResponsibles(await getJson(cfg, cfg.responsibilitiesPath.replace('{id}', encodeURIComponent(rec.datevId!))));
+        rec.access = people; stats.fetched++;
+        if (people.length) { stats.withData++; rec.responsible ??= people[0]!; }
+      } catch (e) {
+        stats.failed++;
+        if (stats.fetched === 0 && stats.failed >= 3) { stats.error = (e as Error).message; stop = true; } // von Anfang an nichts: Pfad stimmt nicht
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, worker));
+  return stats;
+}
+
+export async function fetchFromDatev(cfg: DatevConfig, opts: { responsibilitiesLimit?: number } = {}): Promise<{ clients: ClientRec[]; employees: EmployeeRec[]; employeesError: string | null; rawClients: number; sample: Obj | null; responsibilities: ResponsibilityStats }> {
   const raw = await fetchPaged(cfg, cfg.clientsPath, recKey);
   const recs = raw.map((o) => normalizeClient(o, cfg.responsibleField)).filter((c): c is ClientRec => !!c);
   let employees: EmployeeRec[] = []; let employeesError: string | null = null;
   try { employees = (await fetchPaged(cfg, cfg.employeesPath, recKey)).map(normalizeEmployee).filter((e): e is EmployeeRec => !!e); } catch (e) { employeesError = (e as Error).message; }
-  return { clients: recs, employees, employeesError, rawClients: raw.length, sample: raw[0] ?? null };
+  const responsibilities = await fetchResponsibilities(cfg, recs, opts.responsibilitiesLimit);
+  return { clients: recs, employees, employeesError, rawClients: raw.length, sample: raw[0] ?? null, responsibilities };
 }
 
 /* ───────────────────────── Abgleich ins Portal ───────────────────────── */
@@ -240,6 +277,20 @@ export async function ingest(db: Db, input: { clients: ClientRec[]; employees: E
       for (const sp of chunk(ins.flatMap((c) => DEFAULT_SERVICES.map((name, i) => ({ clientId: c.id, name, sort: i }))), 500)) await tx.insert(clientServices).values(sp);
       sum.clientsCreated += ins.length;
     }
+    // 2b. Zugriff: wer in DATEV für einen Mandanten zuständig ist, darf ihn sehen (ersetzt die bisherige Freigabe dieser Mandanten)
+    const withAccess = input.clients.filter((c) => c.access);
+    if (withAccess.length) {
+      const idOf = new Map((await tx.select({ id: clients.id, number: clients.number }).from(clients).where(eq(clients.source, 'datev'))).map((c) => [c.number, c.id]));
+      const rows: { clientId: string; userId: string }[] = []; const touched: string[] = [];
+      for (const rec of withAccess) {
+        const clientId = idOf.get(rec.number); if (!clientId) continue;
+        touched.push(clientId);
+        for (const uid of new Set(rec.access!.map((p) => owner.get(resolveKey(p))).filter((u): u is string => !!u))) rows.push({ clientId, userId: uid });
+      }
+      for (const part of chunk(touched, 500)) await tx.delete(clientAccess).where(inArray(clientAccess.clientId, part));
+      for (const part of chunk(rows, 500)) await tx.insert(clientAccess).values(part).onConflictDoNothing();
+      sum.clientsWithAccess = new Set(rows.map((r) => r.clientId)).size;
+    }
     // 3. Mandanten, die es in DATEV nicht mehr gibt, archivieren (nur bei vollständigem Abruf)
     if (input.archiveMissing && seen.size > 0) {
       const goneAll = existing.filter((c) => c.source === 'datev' && c.active && c.number && !seen.has(c.number));
@@ -267,6 +318,8 @@ export async function syncFromDatev(db: Db): Promise<Summary | null> {
     if (r.rawClients > 0 && r.clients.length === 0) throw new HttpError(502, 'Die Mandanten wurden geliefert, aber ohne erkennbare Nummer/Name – bitte im Verbindungstest die Rohdaten prüfen.', 'datev_error');
     const sum = await ingest(db, { clients: r.clients, employees: r.employees, archiveMissing: true });
     if (r.employeesError) sum.employeesUnavailable = 1;
+    sum.responsibilitiesFetched = r.responsibilities.withData;
+    if (r.responsibilities.error) sum.responsibilitiesUnavailable = 1;
     await recordResult(db, null, sum);
     return sum;
   } catch (e) {

@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, FlaskConical, Home, ListChecks, Loader2, Plus, Search, Trash2, Users } from 'lucide-react';
+import { Building2, FlaskConical, Home, ListChecks, Loader2, Plus, Search, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api, type Client, type Service, type User } from '../../api';
 import { Card, ConfirmDialog, ErrorMsg, formData, post, useApiMutation } from '../../ui';
@@ -15,7 +15,6 @@ export function Clients() {
   const [inactive, setInactive] = useState(false);
   const [svc, setSvc] = useState<Client | null>(null);
   const [del, setDel] = useState<Client | null>(null);
-  const [acc, setAcc] = useState<Client | null>(null);
   useEffect(() => { const t = setTimeout(() => setDq(q.trim()), 200); return () => clearTimeout(t); }, [q]);
 
   const list = useInfiniteQuery({
@@ -25,6 +24,9 @@ export function Clients() {
     getNextPageParam: (last, all) => (last.hasMore ? all.reduce((s, p) => s + p.items.length, 0) : undefined),
   });
   const users = useQuery({ queryKey: ['users'], queryFn: () => api<User[]>('/users') });
+  const datev = useQuery({ queryKey: ['datev'], queryFn: () => api<{ enabled: boolean }>('/integrations/datev') });
+  const managed = !!datev.data?.enabled; // aus DATEV: nur ansehen
+  const ownerName = (id: string | null | undefined) => (users.data ?? []).find((u) => u.id === id)?.name ?? null;
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
   const total = list.data?.pages[0]?.total ?? 0;
   const refresh = [['clients-admin'], ['clients-recent']];
@@ -37,7 +39,8 @@ export function Clients() {
 
   return (
     <>
-      <Card title="Neuer Mandant">
+      {managed && <Card title="Mandanten aus DATEV"><p className="muted" style={{ margin: 0 }}>Nummer, Name, Status, Betreuer und Zugriff kommen aus DATEV und werden stündlich abgeglichen. Hier lässt sich alles ansehen, aber nichts ändern – bitte in DATEV pflegen. Nur die Leistungen je Mandant gehören zur Zeiterfassung.</p></Card>}
+      {!managed && <Card title="Neuer Mandant">
         <p className="muted" style={{ marginTop: 0 }}>Bei jeder Zeit wählt man Mandant und Leistung. Jeder Mandant hat einen Betreuer (Kollegen sehen ihre eigenen Mandanten bei der Zeiterfassung zuerst) und 5 Standard-Leistungen. Später kommen Mandanten und Leistungen aus dem DATEV-Sync.</p>
         <form className="row wrap" style={{ marginBottom: 0 }} onSubmit={(e) => { const f = formData(e); add.mutate({ name: f.name!, ...(f.number ? { number: f.number } : {}) }); e.currentTarget.reset(); }}>
           <input name="number" placeholder="Nr. (DATEV)" maxLength={20} style={{ width: '8rem' }} />
@@ -45,7 +48,7 @@ export function Clients() {
           <button className="btn primary"><Plus size={16} /> Anlegen</button>
         </form>
         <ErrorMsg error={add.error} />
-      </Card>
+      </Card>}
 
       <Card title={`Mandanten (${total})`}>
         <div className="row wrap" style={{ marginBottom: '0.75rem' }}>
@@ -60,24 +63,25 @@ export function Clients() {
                 ? <strong className="grow">Intern <span className="muted small">(Schulung, Verwaltung … – eigene Kategorien)</span></strong>
                 : <>
                   <span className="muted nowrap" style={{ minWidth: '4.5rem' }}>{c.number ?? '–'}</span>
-                  <input className="grow" defaultValue={c.name} maxLength={120} aria-label={`Name ${c.name}`} key={c.name} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== c.name) patch.mutate({ id: c.id, body: { name: v } }); else e.target.value = c.name; }} />
+                  {managed ? <strong className="grow">{c.name}</strong> : <input className="grow" defaultValue={c.name} maxLength={120} aria-label={`Name ${c.name}`} key={c.name} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== c.name) patch.mutate({ id: c.id, body: { name: v } }); else e.target.value = c.name; }} />}
                 </>}
-              {c.kind !== 'internal' && (
+              {c.kind !== 'internal' && managed && <span className="muted small" style={{ minWidth: '8rem' }}>{ownerName(c.ownerId) ?? 'kein Betreuer in DATEV'}</span>}
+              {c.kind !== 'internal' && !managed && (
                 <select aria-label={`Betreuer ${c.name}`} value={c.ownerId ?? ''} onChange={(e) => patch.mutate({ id: c.id, body: { ownerId: e.target.value || null } })} style={{ maxWidth: '10rem' }}>
                   <option value="">ohne Betreuer</option>
                   {(users.data ?? []).filter((u) => !u.archived || u.id === c.ownerId).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
                 </select>
               )}
               {c.source === 'demo' && <span className="badge" title="Testdaten">Test</span>}
-              {c.kind !== 'internal' && <button type="button" className="btn sm" onClick={() => setAcc(c)} title="Wer diesen Mandanten sehen darf"><Users size={14} /> Zugriff</button>}
               <button type="button" className="btn sm" onClick={() => setSvc(c)}><ListChecks size={14} /> {c.kind === 'internal' ? 'Kategorien' : 'Leistungen'} ({c.serviceCount})</button>
-              {c.kind !== 'internal' && (
+              {c.kind !== 'internal' && managed && !c.active && <span className="badge cancelled">in DATEV nicht aktiv</span>}
+              {c.kind !== 'internal' && !managed && (
                 <>
                   <label className="switch"><input type="checkbox" checked={c.active} onChange={(e) => patch.mutate({ id: c.id, body: { active: e.target.checked } })} /><span>{c.active ? 'Aktiv' : 'Archiviert'}</span></label>
                   <button type="button" className="btn sm ghost-danger" aria-label={`${c.name} löschen`} onClick={() => { remove.reset(); setDel(c); }}><Trash2 size={14} /></button>
                 </>
               )}
-              {c.kind !== 'internal' && (
+              {c.kind !== 'internal' && !managed && (
                 <div className="row wrap" style={{ flexBasis: '100%', margin: 0, gap: '0.4rem' }}>
                   {([['street', 'Straße', '12rem'], ['zip', 'PLZ', '5.5rem'], ['city', 'Ort', '9rem'], ['email', 'E-Mail', '14rem']] as const).map(([k, label, w]) => (
                     <input key={`${k}-${c[k] ?? ''}`} defaultValue={c[k] ?? ''} placeholder={label} aria-label={`${label} ${c.name}`} maxLength={120} style={{ width: w }}
@@ -95,7 +99,7 @@ export function Clients() {
         <ErrorMsg error={patch.error} />
       </Card>
 
-      <Card title="Testdaten">
+      {!managed && <Card title="Testdaten">
         <p className="muted" style={{ marginTop: 0 }}>Zum Ausprobieren: 800 Pseudo-Mandanten (Nr. ab 10001) mit je 5 Standard-Leistungen, reihum auf die Kollegen als Betreuer verteilt. Beim Entfernen werden unbenutzte gelöscht, bereits gebuchte archiviert.</p>
         <div className="row wrap" style={{ marginBottom: 0 }}>
           <button className="btn" disabled={demo.isPending} onClick={() => demo.mutate()}><FlaskConical size={16} /> {demo.isPending ? 'Erzeuge …' : '800 Testmandanten erzeugen'}</button>
@@ -103,9 +107,8 @@ export function Clients() {
         </div>
         {demoOff.data && <p className="muted small">{demoOff.data.deleted} gelöscht, {demoOff.data.archived} archiviert (schon bebucht).</p>}
         <ErrorMsg error={demo.error ?? demoOff.error} />
-      </Card>
+      </Card>}
 
-      {acc && <AccessDialog client={acc} users={users.data ?? []} onClose={() => setAcc(null)} />}
       {svc && <ServicesDialog client={svc} onClose={() => { setSvc(null); void qc.invalidateQueries({ queryKey: ['clients-admin'] }); }} />}
       {del && (
         <ConfirmDialog title={`Mandant „${del.name}“ löschen?`} confirmLabel="Endgültig löschen" pending={remove.isPending} error={remove.error} onConfirm={() => remove.mutate(del.id)} onCancel={() => setDel(null)}>
@@ -140,24 +143,6 @@ function ServicesDialog({ client, onClose }: { client: Client; onClose: () => vo
         </form>
         <ErrorMsg error={add.error ?? patch.error ?? del.error} />
       </div>
-    </ConfirmDialog>
-  );
-}
-
-/** Wer den Mandanten außer dem Betreuer sehen darf (wirkt, wenn „Mitarbeiter sehen nur ihre eigenen Mandanten“ an ist) */
-function AccessDialog({ client, users, onClose }: { client: Client; users: User[]; onClose: () => void }) {
-  const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['client-access', client.id], queryFn: () => api<{ ownerId: string | null; userIds: string[] }>(`/clients/${client.id}/access`) });
-  const [sel, setSel] = useState<string[] | null>(null);
-  const ids = sel ?? q.data?.userIds ?? [];
-  const save = useApiMutation((userIds: string[]) => api(`/clients/${client.id}/access`, { method: 'PUT', body: { userIds } }), [['client-access', client.id]], onClose);
-  const toggle = (id: string) => setSel(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
-  return (
-    <ConfirmDialog title={`Zugriff: ${client.name}`} confirmLabel="Speichern" pending={save.isPending} error={save.error} onConfirm={() => { save.mutate(ids); void qc.invalidateQueries({ queryKey: ['clients'] }); }} onCancel={onClose}>
-      <p className="muted small">Der Betreuer sieht den Mandanten immer. Die Teamleitung sieht alle. Diese Freigaben gelten, wenn unter Einstellungen → Allgemein „Mitarbeiter sehen nur ihre eigenen Mandanten“ eingeschaltet ist.</p>
-      {q.isLoading ? <p className="muted">Lädt …</p> : (users.filter((u) => !u.archived && u.role !== 'chef' && u.id !== q.data?.ownerId)).map((u) => (
-        <label key={u.id} className="switch" style={{ display: 'flex' }}><input type="checkbox" checked={ids.includes(u.id)} onChange={() => toggle(u.id)} /><span>{u.name}</span></label>
-      ))}
     </ConfirmDialog>
   );
 }

@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { buildApp } from '../src/app.js';
 import { createDb, type DbHandle } from '../src/db/index.js';
-import { clients, users } from '../src/db/schema.js';
+import { clients, datevStaff, users } from '../src/db/schema.js';
 import { createSession, hashPassword } from '../src/lib/auth.js';
 import { nameKey, normalizeClient, readPerson } from '../src/lib/datev.js';
 
@@ -27,6 +27,8 @@ beforeAll(async () => {
     const send = (a: unknown[]) => { res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(a.slice(skip, skip + top))); };
     if (u.pathname.endsWith('/master-data/v1/clients')) return send(CLIENTS);
     if (u.pathname.endsWith('/master-data/v1/employees')) return send(EMPLOYEES);
+    const resp = u.pathname.match(/\/master-data\/v1\/clients\/([^/]+)\/responsibilities$/);
+    if (resp) { const i = CLIENTS.findIndex((c) => c.id === resp[1]); return send(i % 3 === 0 ? [{ employee: { number: 7, name: 'Müller, Anna' } }, { employee_id: 8 }] : i % 3 === 1 ? [{ employee_id: 8 }] : []); }
     res.writeHead(404).end();
   });
   await new Promise<void>((r) => datev.listen(0, '127.0.0.1', r));
@@ -76,7 +78,7 @@ describe('Anbindung', () => {
   it('Test: zählt Mandanten (mehrere Seiten), erkennt das Feld, zeigt Rohdaten', async () => {
     const t = (await call('POST', '/api/integrations/datev/test')).json();
     expect(t.ok).toBe(true); expect(t.clients).toBe(620); expect(t.employees).toBe(3);
-    expect(t.responsibleField).toBe('responsible_employee'); expect(t.sample.number).toBe(10000);
+    expect(t.responsibilities.withData).toBeGreaterThan(0); expect(t.message).toContain('Zuständigkeiten'); expect(t.sample.number).toBe(10000);
   });
   it('Abgleich: Mandanten, Betreuer über E-Mail/Name zugeordnet, Standard-Leistungen', async () => {
     const r = (await call('POST', '/api/integrations/datev/sync')).json();
@@ -134,15 +136,18 @@ describe('Anbindung', () => {
     const o = (await call('GET', '/api/integrations/datev/overview')).json();
     expect(o.staff.find((s: { name: string }) => s.name === 'Becker, Bert')).toBeTruthy();
   });
-  it('Betreuer per Liste zuordnen (Nummer; Name/E-Mail), Probelauf ändert nichts', async () => {
-    const text = 'Nummer;Betreuer\n10005;Dora Fehlt\n10006;dora@s.de\n10009;Fehlt, Dora\n10007;Dora Fehlt\n99999;Dora Fehlt\n10008;Niemand Bekannt\n';
-    const dry = (await call('POST', '/api/integrations/datev/owners', { text, dryRun: true })).json();
-    expect(dry).toMatchObject({ updated: 3, unchanged: 1, unknownClientCount: 1, unknownUsers: ['Niemand Bekannt'] });
-    const dora = (await h.db.select().from(users).where(eq(users.email, 'dora@s.de')))[0]!;
-    expect((await h.db.select().from(clients).where(eq(clients.number, '10005')))[0]?.ownerId).not.toBe(dora.id);
-    await call('POST', '/api/integrations/datev/owners', { text });
-    expect((await h.db.select().from(clients).where(eq(clients.number, '10005')))[0]?.ownerId).toBe(dora.id);
-    expect((await h.db.select().from(clients).where(eq(clients.number, '10009')))[0]?.ownerId).toBe(dora.id);
+  it('Zuständigkeiten aus DATEV bestimmen, wer welche Mandanten sieht', async () => {
+    await save();
+    expect((await call('POST', '/api/integrations/datev/sync', {})).statusCode).toBe(200);
+    const anna = (await h.db.select().from(users).where(eq(users.email, 'anna@s.de')))[0]!; const bert = { id: (await h.db.select().from(datevStaff).where(eq(datevStaff.datevKey, '8')))[0]!.userId! }; // Mitarbeiter 8 (Zuordnung aus früheren Tests)
+    const hd = (u: { id: string }) => createSession(h.db, u.id).then((t) => ({ authorization: `Bearer ${t.token}` }));
+    expect((await call('PUT', '/api/settings', { clientAccessRestricted: true })).statusCode).toBe(200);
+    const seen = async (u: { id: string }) => (await call('GET', '/api/clients?limit=100&q=Mandant 1', undefined, await hd(u))).json();
+    const a = await seen(anna); const b = await seen(bert);
+    expect(a.items.every((c: { number: string }) => (Number(c.number) - 10000) % 3 === 0)).toBe(true); // Anna: nur i % 3 = 0
+    expect(b.items.every((c: { number: string }) => (Number(c.number) - 10000) % 3 !== 2)).toBe(true); // Bert: i % 3 = 0 oder 1, nie 2
+    expect(a.total).toBeGreaterThan(0); expect(b.total).toBeGreaterThan(a.total);
+    await call('PUT', '/api/settings', { clientAccessRestricted: false });
   });
   it('Push per Skript: rohe DATEV-Antworten, ohne Archivieren', async () => {
     const r = await call('POST', '/api/integrations/datev/push', { clients: [{ number: 99001, name: 'Neu GmbH', responsible: 'Anna Müller' }], employees: [] });

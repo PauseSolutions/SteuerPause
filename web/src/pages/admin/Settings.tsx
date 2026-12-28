@@ -60,7 +60,7 @@ function SettingsForm({ st }: { st: Settings }) {
 
       <Card title="Mandanten-Zugriff">
         <div className="settings-block">
-          <label className="switch"><input type="checkbox" checked={d.restricted} onChange={(e) => upd({ restricted: e.target.checked })} /><span>Mitarbeiter sehen nur ihre eigenen Mandanten<small>Sichtbar sind die Mandanten, die jemand betreut oder die für ihn freigegeben sind (Einstellungen → Mandanten). Die Teamleitung sieht alle. Ist DATEV angebunden, sehen nur Mitarbeiter Mandanten, die mit einem DATEV-Mitarbeiter verknüpft sind. Vor dem Einschalten Betreuer und Freigaben setzen, sonst sehen die Mitarbeiter keine Mandanten.</small></span></label>
+          <label className="switch"><input type="checkbox" checked={d.restricted} onChange={(e) => upd({ restricted: e.target.checked })} /><span>Mitarbeiter sehen nur Mandanten, für die sie in DATEV zuständig sind<small>Die Rechte kommen aus DATEV (Zuständigkeiten je Mandant, stündlicher Abgleich) und lassen sich hier nicht ändern. Mitarbeiter müssen mit einem DATEV-Mitarbeiter verknüpft sein (Reiter DATEV). Die Teamleitung sieht alle Mandanten. Aus = alle sehen alle.</small></span></label>
         </div>
       </Card>
 

@@ -624,6 +624,8 @@ export const datevIntegration = pgTable('datev_integration', {
   employeesPath: text('employees_path').notNull().default('/master-data/v1/employees'),
   /** Feld im Mandantendatensatz, das den Zuständigen nennt (Punktschreibweise, z. B. responsible.name); leer = automatisch suchen */
   responsibleField: text('responsible_field'),
+  /** Zuständigkeiten je Mandant ({id} = DATEV-Mandanten-ID); leer = nicht abrufen */
+  responsibilitiesPath: text('responsibilities_path').notNull().default('/master-data/v1/clients/{id}/responsibilities'),
   lastSyncAt: timestamp('last_sync_at', { withTimezone: true }),
   lastError: text('last_error'),
   lastSummary: jsonb('last_summary').$type<Record<string, number>>(),

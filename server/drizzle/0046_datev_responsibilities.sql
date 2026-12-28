@@ -1,0 +1,1 @@
+ALTER TABLE "datev_integration" ADD COLUMN "responsibilities_path" text DEFAULT '/master-data/v1/clients/{id}/responsibilities' NOT NULL;

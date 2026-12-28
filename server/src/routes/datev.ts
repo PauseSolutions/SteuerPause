@@ -2,11 +2,10 @@ import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Db } from '../db/index.js';
-import { clients, datevIntegration, datevStaff, users } from '../db/schema.js';
+import { datevIntegration, datevStaff, users } from '../db/schema.js';
 import { requireRole } from '../lib/auth.js';
-import { userResolver } from '../lib/clientAccess.js';
 import { encryptSecret } from '../lib/crypto.js';
-import { applyOwners, detectResponsibleField, fetchFromDatev, ingest, loadConfig, loadRow, normalizeClient, normalizeEmployee, overview, recordResult, syncFromDatev } from '../lib/datev.js';
+import { applyOwners, fetchFromDatev, ingest, loadConfig, loadRow, normalizeClient, normalizeEmployee, overview, recordResult, syncFromDatev } from '../lib/datev.js';
 import { HttpError, uuid } from '../lib/http.js';
 
 const str = z.string().trim();
@@ -17,7 +16,7 @@ export function datevRoutes(db: Db) {
     const r = await loadRow(db);
     return {
       enabled: r?.enabled ?? false, baseUrl: r?.baseUrl ?? '', username: r?.username ?? '', hasPassword: !!r?.passwordEnc, verifyTls: r?.verifyTls ?? true,
-      clientsPath: r?.clientsPath ?? '/master-data/v1/clients', employeesPath: r?.employeesPath ?? '/master-data/v1/employees', responsibleField: r?.responsibleField ?? '',
+      clientsPath: r?.clientsPath ?? '/master-data/v1/clients', employeesPath: r?.employeesPath ?? '/master-data/v1/employees', responsibleField: r?.responsibleField ?? '', responsibilitiesPath: r?.responsibilitiesPath ?? '/master-data/v1/clients/{id}/responsibilities',
       lastSyncAt: r?.lastSyncAt ?? null, lastError: r?.lastError ?? null, lastSummary: r?.lastSummary ?? null,
     };
   };
@@ -30,7 +29,7 @@ export function datevRoutes(db: Db) {
     app.put('/integrations/datev', async (req) => {
       const b = z.object({
         enabled: z.boolean(), baseUrl: str.max(300), username: str.max(200), password: z.string().max(500).optional(), verifyTls: z.boolean(),
-        clientsPath: str.max(200).default('/master-data/v1/clients'), employeesPath: str.max(200).default('/master-data/v1/employees'), responsibleField: str.max(100),
+        clientsPath: str.max(200).default('/master-data/v1/clients'), employeesPath: str.max(200).default('/master-data/v1/employees'), responsibleField: str.max(100), responsibilitiesPath: str.max(200).default('/master-data/v1/clients/{id}/responsibilities'),
       }).parse(req.body);
       const cur = await loadRow(db);
       if (b.baseUrl && !/^https?:\/\/[^\s/]+/i.test(b.baseUrl)) throw new HttpError(400, 'Die Adresse muss mit http:// oder https:// beginnen, z. B. http://datev-server:58454/datev/api', 'datev_incomplete');
@@ -38,7 +37,7 @@ export function datevRoutes(db: Db) {
       const pw = b.password?.trim() ? encryptSecret(b.password.trim()) : b.username ? cur?.passwordEnc ?? null : null; // ohne Benutzer kein Passwort
       const values = {
         enabled: b.enabled, baseUrl: b.baseUrl || null, username: b.username || null, passwordEnc: pw, verifyTls: b.verifyTls,
-        clientsPath: b.clientsPath || '/master-data/v1/clients', employeesPath: b.employeesPath || '/master-data/v1/employees', responsibleField: b.responsibleField || null,
+        clientsPath: b.clientsPath || '/master-data/v1/clients', employeesPath: b.employeesPath || '/master-data/v1/employees', responsibleField: b.responsibleField || null, responsibilitiesPath: b.responsibilitiesPath,
       };
       await db.insert(datevIntegration).values({ id: 1, ...values }).onConflictDoUpdate({ target: datevIntegration.id, set: values });
       return view();
@@ -49,14 +48,15 @@ export function datevRoutes(db: Db) {
       const cfg = await loadConfig(db).catch(() => null);
       if (!cfg) return { ok: false, message: 'Bitte zuerst Adresse eintragen, die Anbindung aktivieren und speichern.' };
       try {
-        const r = await fetchFromDatev(cfg);
-        const withResp = r.clients.filter((c) => c.responsible).length;
-        const field = r.sample ? detectResponsibleField(r.sample, cfg.responsibleField) : null;
+        const r = await fetchFromDatev(cfg, { responsibilitiesLimit: 40 }); // Stichprobe: die ersten 40 Mandanten
+        const rs = r.responsibilities;
         const hints: string[] = [];
         if (r.rawClients && !r.clients.length) hints.push('Die Mandanten haben keine erkennbare Nummer/Name – Feldnamen siehe Rohdaten.');
-        if (r.clients.length && !withResp) hints.push('DATEV liefert den zuständigen Mitarbeiter nicht mit. Das ist normal: Den Betreuer pflegst du in der Zeiterfassung (Einstellungen → Mandanten) oder per Liste unten.');
-        if (r.employeesError) hints.push(`Mitarbeiterliste nicht abrufbar (${r.employeesError}) – die Zuständigen an den Mandanten werden trotzdem übernommen.`);
-        return { ok: true, message: `Verbindung steht: ${r.clients.length} Mandanten, ${r.employees.length} Mitarbeiter, ${withResp} mit Zuständigem in DATEV.`, clients: r.clients.length, employees: r.employees.length, withResponsible: withResp, responsibleField: field, hints, sample: r.sample };
+        if (rs.error) hints.push(`Zuständigkeiten sind nicht abrufbar (${rs.error}). Ohne sie kennt die App keine Zugriffsrechte aus DATEV; der Pfad steht unter „Erweitert“.`);
+        else if (rs.fetched && !rs.withData) hints.push(`Bei den ersten ${rs.fetched} Mandanten ist in DATEV niemand als zuständig eingetragen. Solange das so ist, sehen Mitarbeiter bei eingeschaltetem „Mandanten-Zugriff“ keine Mandanten.`);
+        if (r.employeesError) hints.push(`Mitarbeiterliste nicht abrufbar (${r.employeesError}).`);
+        const message = `Verbindung steht: ${r.clients.length} Mandanten, ${r.employees.length} Mitarbeiter. Zuständigkeiten: ${rs.withData} von ${rs.fetched} geprüften Mandanten haben Zuständige.`;
+        return { ok: true, message, clients: r.clients.length, employees: r.employees.length, responsibilities: rs, hints, sample: r.sample, responsibilitySample: r.clients.filter((c) => c.access?.length).slice(0, 3).map((c) => ({ number: c.number, name: c.name, zustaendig: c.access!.map((p) => p.name) })) };
       } catch (e) {
         return { ok: false, message: (e as Error).message };
       }
@@ -87,32 +87,6 @@ export function datevRoutes(db: Db) {
 
     app.get('/integrations/datev/overview', async () => overview(db));
 
-    /**
-     * Mandanten-Betreuer per Liste zuordnen (DATEV liefert die Zuständigkeit nicht): je Zeile „Mandantennummer; Name oder E-Mail“
-     * (Trenner Semikolon, Tab oder Komma). Mit `dryRun` wird nur geprüft.
-     */
-    app.post('/integrations/datev/owners', async (req) => {
-      const b = z.object({ text: z.string().max(2_000_000), dryRun: z.boolean().default(false) }).parse(req.body);
-      const resolve = await userResolver(db);
-      const cl = new Map((await db.select({ id: clients.id, number: clients.number, ownerId: clients.ownerId }).from(clients)).filter((c) => c.number).map((c) => [c.number!, c]));
-      const unknownClients: string[] = []; const unknownUsers = new Set<string>(); let updated = 0; let unchanged = 0;
-      const todo: { id: string; owner: string }[] = [];
-      for (const raw of b.text.split(/\r?\n/)) {
-        const line = raw.trim(); if (!line) continue;
-        // Nummer bis zum ersten Trenner (; Tab ,), der Rest bis zum nächsten ; oder Tab ist der Betreuer – „Nachname, Vorname“ bleibt heil
-        const m = line.match(/^([^;\t,]+)[;\t,]\s*(.+)$/);
-        const numRaw = m?.[1]?.trim().replace(/^"|"$/g, ''); const whoRaw = m?.[2]?.split(/[;\t]/)[0]?.trim().replace(/^"|"$/g, '');
-        if (!numRaw || !whoRaw || /^(mandant|nummer|nr)/i.test(numRaw)) continue; // Kopfzeile / leere Zeilen
-        const c = cl.get(numRaw); if (!c) { unknownClients.push(numRaw); continue; }
-        const uid = resolve(whoRaw);
-        if (!uid) { unknownUsers.add(whoRaw); continue; }
-        if (c.ownerId === uid) unchanged++; else { todo.push({ id: c.id, owner: uid }); updated++; }
-      }
-      if (!b.dryRun) await db.transaction(async (tx) => { for (const t of todo) await tx.update(clients).set({ ownerId: t.owner }).where(eq(clients.id, t.id)); });
-      return { dryRun: b.dryRun, updated, unchanged, unknownClients: unknownClients.slice(0, 50), unknownClientCount: unknownClients.length, unknownUsers: [...unknownUsers].slice(0, 50) };
-    });
-
-    /** Mitarbeiter von DATEV einem Benutzer zuordnen (oder die Zuordnung lösen = wieder automatisch) */
     app.put('/integrations/datev/staff/:id', async (req) => {
       const { id } = z.object({ id: uuid }).parse(req.params);
       const { userId } = z.object({ userId: uuid.nullable() }).parse(req.body);

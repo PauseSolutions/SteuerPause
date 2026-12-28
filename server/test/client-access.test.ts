@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { createDb, type DbHandle } from '../src/db/index.js';
-import { datevStaff, users } from '../src/db/schema.js';
+import { clientAccess, datevStaff, users } from '../src/db/schema.js';
 import { createSession, hashPassword } from '../src/lib/auth.js';
 
 /* Mandanten-Zugriff: Mitarbeiter sehen nur Betreute und Freigegebene; mit DATEV nur, wenn mit einem DATEV-Mitarbeiter verknüpft */
@@ -20,7 +20,7 @@ beforeAll(async () => {
   }
 });
 afterAll(async () => { await app.close(); await h.close(); });
-const call = (method: 'GET' | 'POST' | 'PUT' | 'PATCH', url: string, payload?: unknown, headers = ma) => app.inject({ method, url, headers, payload: payload as never });
+const call = (method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, payload?: unknown, headers = ma) => app.inject({ method, url, headers, payload: payload as never });
 const names = async (headers = ma) => (await call('GET', '/api/clients?limit=100', undefined, headers)).json().items.map((c: { name: string }) => c.name).sort();
 
 describe('Mandanten-Zugriff', () => {
@@ -29,7 +29,7 @@ describe('Mandanten-Zugriff', () => {
   });
   it('An: Mitarbeiter sehen nur Betreute und Freigegebene (und „Intern“), die Teamleitung alle', async () => {
     await call('PATCH', `/api/clients/${ids['80001']}`, { ownerId: maId }, chef);
-    expect((await call('PUT', `/api/clients/${ids['80002']}/access`, { userIds: [maId] }, chef)).statusCode).toBe(200);
+    await h.db.insert(clientAccess).values({ clientId: ids['80002']!, userId: maId }); // wie vom DATEV-Abgleich gesetzt
     expect((await call('PUT', '/api/settings', { clientAccessRestricted: true }, chef)).statusCode).toBe(200);
     const mine = await names();
     expect(mine).toEqual(expect.arrayContaining(['Eigener AG', 'Freigegeben AG'])); expect(mine).not.toContain('Fremd AG');
@@ -49,16 +49,14 @@ describe('Mandanten-Zugriff', () => {
     await h.db.insert(datevStaff).values({ datevKey: '7', name: 'Mitarbeiter, Max', userId: maId });
     expect(await names()).toEqual(expect.arrayContaining(['Eigener AG', 'Freigegeben AG']));
   });
-  it('Zugriffe per Liste setzen (API): Probelauf, ergänzen, ersetzen', async () => {
-    const text = 'Nummer;Mitarbeiter\n80003;ma@s.de|Chef Boss\n80002;Mitarbeiter, Max\n99999;ma@s.de\n80001;Unbekannt Person\n';
-    const dry = (await call('POST', '/api/clients/access/bulk', { text, dryRun: true }, chef)).json();
-    expect(dry).toMatchObject({ clients: 2, grants: 3, unknownClientCount: 1, unknownUsers: ['Unbekannt Person'] });
-    expect(await names()).not.toContain('Fremd AG');
-    await call('POST', '/api/clients/access/bulk', { text }, chef);
-    expect(await names()).toContain('Fremd AG');
-    await call('POST', '/api/clients/access/bulk', { text: '80003;Chef Boss', mode: 'replace' }, chef);
-    expect(await names()).not.toContain('Fremd AG');
-    expect((await call('GET', `/api/clients/${ids['80003']}/access`, undefined, chef)).json().userIds).toHaveLength(1);
-    expect((await call('POST', '/api/clients/access/bulk', { text }, ma)).statusCode).toBe(403);
+  it('mit angebundenem DATEV sind Mandanten nur lesbar (kein Anlegen, Ändern, Löschen, keine Freigaben von Hand)', async () => {
+    const id = ids['80003']!;
+    expect((await call('PATCH', `/api/clients/${id}`, { name: 'Anders' }, chef)).statusCode).toBe(409);
+    expect((await call('PATCH', `/api/clients/${id}`, { ownerId: maId }, chef)).statusCode).toBe(409);
+    expect((await call('POST', '/api/clients', { name: 'Neu' }, chef)).statusCode).toBe(409);
+    expect((await call('DELETE', `/api/clients/${id}`, undefined, chef)).statusCode).toBe(409);
+    expect((await call('POST', '/api/clients/demo', {}, chef)).statusCode).toBe(409);
+    expect((await call('PUT', `/api/clients/${id}/access`, { userIds: [maId] }, chef)).statusCode).toBe(404); // Endpunkt gibt es nicht mehr
+    expect((await call('GET', '/api/clients?q=Fremd', undefined, chef)).json().items[0].name).toBe('Fremd AG');
   });
 });

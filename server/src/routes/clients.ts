@@ -2,10 +2,10 @@ import { and, asc, desc, eq, ilike, inArray, ne, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Db } from '../db/index.js';
-import { clientAccess, clients, clientServices, timeEntries, users } from '../db/schema.js';
+import { clients, clientServices, timeEntries, users } from '../db/schema.js';
 import { requireRole } from '../lib/auth.js';
-import { assertClientAccess, clientScope, userResolver, visibleClients } from '../lib/clientAccess.js';
-import { clientsWithInvoices } from '../lib/clientGuard.js';
+import { assertClientAccess, clientScope, visibleClients } from '../lib/clientAccess.js';
+import { assertNotDatevManaged, clientsWithInvoices } from '../lib/clientGuard.js';
 import { HttpError, uuid } from '../lib/http.js';
 
 /** Standard-Leistungen, die jeder neue Mandant bekommt (später aus dem DATEV-Sync) */
@@ -30,8 +30,6 @@ export const demoName = (i: number) => `${BRANCHES[Math.floor(i / SURNAMES.lengt
 
 const nameSchema = z.string().trim().min(1, 'Bitte einen Namen angeben').max(200);
 const numberSchema = z.string().trim().max(20).nullish().transform((v) => v || null);
-
-const chunked = <T>(a: T[], n = 200): T[][] => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, (i + 1) * n));
 
 export function clientRoutes(db: Db) {
   const dupeNumber = () => new HttpError(409, 'Diese Mandantennummer ist schon vergeben', 'name_taken');
@@ -112,6 +110,7 @@ export function clientRoutes(db: Db) {
     });
 
     app.post('/clients', chef, async (req, reply) => {
+      await assertNotDatevManaged(db);
       const body = z.object({ name: nameSchema, number: numberSchema, ownerId: uuid.nullish().transform((v) => v ?? null), ...contactShape }).partial({ street: true, zip: true, city: true, country: true, email: true, phone: true }).parse(req.body);
       if (body.number && (await db.select({ id: clients.id }).from(clients).where(eq(clients.number, body.number))).length) throw dupeNumber();
       const created = await db.transaction(async (tx) => {
@@ -127,6 +126,7 @@ export function clientRoutes(db: Db) {
       const body = z.object({ name: nameSchema, number: numberSchema, active: z.boolean(), ownerId: uuid.nullable(), ...contactShape }).partial().parse(req.body);
       const [cur] = await db.select().from(clients).where(eq(clients.id, id));
       if (!cur) throw new HttpError(404, 'Mandant nicht gefunden');
+      if (cur.kind !== 'internal') await assertNotDatevManaged(db);
       if (cur.kind === 'internal' && body.active === false) throw new HttpError(409, '„Intern“ kann nicht archiviert werden', 'conflict');
       if (body.number && (await db.select({ id: clients.id }).from(clients).where(and(eq(clients.number, body.number), ne(clients.id, id)))).length) throw dupeNumber();
       if (body.number !== undefined && body.number !== cur.number && (await clientsWithInvoices(db)).has(id)) throw new HttpError(409, 'Zu diesem Mandanten gibt es Rechnungen – die Mandantennummer kann nicht mehr geändert werden.', 'conflict');
@@ -141,6 +141,7 @@ export function clientRoutes(db: Db) {
       const [cur] = await db.select().from(clients).where(eq(clients.id, id));
       if (!cur) throw new HttpError(404, 'Mandant nicht gefunden');
       if (cur.kind === 'internal') throw new HttpError(409, '„Intern“ kann nicht gelöscht werden', 'conflict');
+      await assertNotDatevManaged(db);
       const [{ n }] = (await db.select({ n: sql<number>`count(*)::int` }).from(timeEntries).where(eq(timeEntries.clientId, id))) as [{ n: number }];
       if (n > 0) throw new HttpError(409, `Zu diesem Mandanten gibt es ${n} gebuchte Zeiten – er kann nur archiviert werden.`, 'conflict');
       if ((await clientsWithInvoices(db)).has(id)) throw new HttpError(409, 'Zu diesem Mandanten gibt es Rechnungen – er kann nur archiviert werden.', 'conflict');
@@ -178,58 +179,9 @@ export function clientRoutes(db: Db) {
       return { ok: true };
     });
 
-    /** Wer außer dem Betreuer auf den Mandanten zugreifen darf */
-    app.get('/clients/:id/access', chef, async (req) => {
-      const { id } = z.object({ id: uuid }).parse(req.params);
-      const [c] = await db.select({ ownerId: clients.ownerId }).from(clients).where(eq(clients.id, id));
-      if (!c) throw new HttpError(404, 'Mandant nicht gefunden');
-      return { ownerId: c.ownerId, userIds: (await db.select({ u: clientAccess.userId }).from(clientAccess).where(eq(clientAccess.clientId, id))).map((r) => r.u) };
-    });
-
-    app.put('/clients/:id/access', chef, async (req) => {
-      const { id } = z.object({ id: uuid }).parse(req.params);
-      const { userIds } = z.object({ userIds: z.array(uuid).max(500) }).parse(req.body);
-      const [c] = await db.select({ id: clients.id }).from(clients).where(eq(clients.id, id));
-      if (!c) throw new HttpError(404, 'Mandant nicht gefunden');
-      const ids = [...new Set(userIds)];
-      if (ids.length && (await db.select({ id: users.id }).from(users).where(inArray(users.id, ids))).length !== ids.length) throw new HttpError(400, 'Unbekannter Benutzer in der Liste', 'validation');
-      await db.transaction(async (tx) => {
-        await tx.delete(clientAccess).where(eq(clientAccess.clientId, id));
-        if (ids.length) await tx.insert(clientAccess).values(ids.map((userId) => ({ clientId: id, userId })));
-      });
-      return { userIds: ids };
-    });
-
-    /**
-     * Zugriffe in einem Rutsch setzen (auch per API-Schlüssel): je Zeile `Mandantennummer;Name oder E-Mail` – mehrere Personen mit `|` trennen.
-     * `mode` „add“ ergänzt, „replace“ ersetzt die Freigaben der genannten Mandanten. Mit `dryRun` wird nur geprüft.
-     */
-    app.post('/clients/access/bulk', chef, async (req) => {
-      const b = z.object({ text: z.string().max(2_000_000), mode: z.enum(['add', 'replace']).default('add'), dryRun: z.boolean().default(false) }).parse(req.body);
-      const resolve = await userResolver(db);
-      const byNumber = new Map((await db.select({ id: clients.id, number: clients.number }).from(clients)).filter((c) => c.number).map((c) => [c.number!, c.id]));
-      const want = new Map<string, Set<string>>(); const unknownClients = new Set<string>(); const unknownUsers = new Set<string>();
-      for (const raw of b.text.split(/\r?\n/)) {
-        const m = raw.trim().match(/^([^;\t,]+)[;\t,]\s*(.+)$/);
-        const number = m?.[1]?.trim().replace(/^"|"$/g, ''); if (!number || /^(mandant|nummer|nr)/i.test(number)) continue;
-        const clientId = byNumber.get(number); if (!clientId) { unknownClients.add(number); continue; }
-        for (const who of m![2]!.split(/[|;\t]/).map((x) => x.trim().replace(/^"|"$/g, '')).filter(Boolean)) {
-          const uid = resolve(who); if (!uid) { unknownUsers.add(who); continue; }
-          (want.get(clientId) ?? want.set(clientId, new Set()).get(clientId)!).add(uid);
-        }
-      }
-      let grants = 0;
-      for (const set of want.values()) grants += set.size;
-      if (!b.dryRun) await db.transaction(async (tx) => {
-        if (b.mode === 'replace') for (const part of chunked([...want.keys()])) await tx.delete(clientAccess).where(inArray(clientAccess.clientId, part));
-        const rows = [...want].flatMap(([clientId, set]) => [...set].map((userId) => ({ clientId, userId })));
-        for (const part of chunked(rows, 500)) await tx.insert(clientAccess).values(part).onConflictDoNothing();
-      });
-      return { dryRun: b.dryRun, clients: want.size, grants, unknownClients: [...unknownClients].slice(0, 50), unknownClientCount: unknownClients.size, unknownUsers: [...unknownUsers].slice(0, 50) };
-    });
-
     /** Testdaten: erfundene Mandanten mit je 5 Standard-Leistungen (zum Ausprobieren der Zeiterfassung) */
     app.post('/clients/demo', chef, async (req) => {
+      await assertNotDatevManaged(db);
       const { count } = z.object({ count: z.number().int().min(1).max(2000).default(800) }).parse(req.body ?? {});
       return db.transaction(async (tx) => {
         const have = new Set((await tx.select({ number: clients.number }).from(clients)).map((c) => c.number));
