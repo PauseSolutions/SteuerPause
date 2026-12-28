@@ -1,4 +1,4 @@
-import { Bell, CalendarDays, Cloud, FolderKanban, KeyRound, KeySquare, LayoutTemplate, Receipt, Wrench, Settings as SettingsIcon } from 'lucide-react';
+import { Archive, Bell, CalendarDays, Cloud, FolderKanban, KeyRound, KeySquare, LayoutTemplate, Receipt, Wrench, Settings as SettingsIcon } from 'lucide-react';
 import { Navigate, Route, Routes } from 'react-router';
 import { SubNav } from '../../ui';
 import { Holidays } from './Holidays';
@@ -6,6 +6,7 @@ import { NotificationsTab } from './Notifications';
 import { M365Tab } from './M365';
 import { Clients } from './Clients';
 import { ApiKeysTab } from './ApiKeys';
+import { BackupTab } from './Backup';
 import { InvoiceSettingsTab } from './InvoiceSettings';
 import { RightsTab } from './Rights';
 import { ServicesTab } from '../invoices/Services';
@@ -23,6 +24,7 @@ const tabs = [
   { to: '/einstellungen/benachrichtigungen', label: 'Benachrichtigungen', icon: Bell },
   { to: '/einstellungen/feiertage', label: 'Feiertage', icon: CalendarDays },
   { to: '/einstellungen/mandanten', label: 'Mandanten', icon: FolderKanban },
+  { to: '/einstellungen/export', label: 'Export / Import', icon: Archive },
 ];
 
 /** Der einzige Einstieg in die Administration: Einstellungen mit Unterseiten */
@@ -41,6 +43,7 @@ export function AdminPage() {
         <Route path="benachrichtigungen" element={<NotificationsTab />} />
         <Route path="feiertage" element={<Holidays />} />
         <Route path="mandanten" element={<Clients />} />
+        <Route path="export" element={<BackupTab />} />
         <Route path="projekte" element={<Navigate to="/einstellungen/mandanten" replace />} />
         <Route path="*" element={<Navigate to="/einstellungen/allgemein" replace />} />
       </Routes>

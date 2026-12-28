@@ -82,3 +82,17 @@ gunzip -c zeit-YYYYMMDD-HHMMSS.sql.gz | su postgres -c "psql -d zeit"
 # SECRETS_KEY in /etc/steuerpause/env auf den alten Wert setzen
 systemctl start steuerpause
 ```
+
+## Daten von einer anderen Installation übernehmen (z. B. beta.steuer-pause.de)
+
+In der **alten** Installation unter *Einstellungen → Export / Import* die Bereiche wählen und „Export herunterladen“ klicken
+(Personen, Zugänge, Stammdaten, Office 365). Enthält die Datei Zugänge oder Office 365, wird sie mit einem selbst gewählten Passwort verschlüsselt –
+**dieses Passwort gut aufbewahren**, es wird nirgends gespeichert.
+
+In der **neuen** Installation (als Administrator) unter *Einstellungen → Export / Import* die Datei wählen, Passwort eingeben, Bereiche auswählen,
+„Vorschau“ ansehen und dann „Jetzt importieren“. Der Import ist alles-oder-nichts (bei einem Fehler bleibt die Datenbank unverändert).
+
+- *Vorhandenes behalten* ergänzt nur Fehlendes; *ersetzen* überschreibt Einträge mit gleicher E-Mail / Mandantennummer / gleichem Namen.
+- **Personen** ohne den Bereich *Zugänge* bekommen kein Passwort und müssen über „Passwort vergessen“ / Aktivierungs-Mail freigeschaltet werden.
+- **Office 365**: Zugangsdaten werden übernommen, der Kalenderabgleich bleibt **aus** (sonst gäbe es doppelte Termine, solange die alte Installation noch läuft) – unter *Office 365* testen und einschalten.
+- Nicht enthalten: Zeiteinträge, Abwesenheiten, Rechnungen, Aufgaben-Boards. Für ein vollständiges Abbild die Datenbank sichern und zurückspielen (siehe Backup oben).
