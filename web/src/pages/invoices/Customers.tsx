@@ -78,7 +78,7 @@ export function CustomersPage() {
                     <td className="nowrap">{c.number}</td>
                     <td><strong>{c.name}</strong>{c.archived && <span className="badge cancelled" style={{ marginLeft: '0.4rem' }}>archiviert</span>}{c.clientId && <span className="badge" style={{ marginLeft: '0.4rem' }} title="Mit einem Mandanten der Zeiterfassung verknüpft – bei der Rechnung werden gebuchte Zeiten angezeigt">Mandant</span>}{c.contact && <div className="muted small">{c.contact}</div>}</td>
                     <td>{[c.street, [c.zip, c.city].filter(Boolean).join(' ')].filter(Boolean).join(', ') || '–'}</td>
-                    <td>{c.email || '–'}{c.phone && <div className="muted small">{c.phone}</div>}</td>
+                    <td>{c.email || <span className="badge" title="Ohne E-Mail-Adresse: Rechnungen gehen auf Papier (keine E-Rechnung)">Papierrechnung</span>}{c.phone && <div className="muted small">{c.phone}</div>}</td>
                     <td className="num nowrap">
                       <button type="button" className="icon-btn" aria-label={`${c.name} bearbeiten`} onClick={() => setEdit(c)}><Pencil size={16} /></button>
                       <button type="button" className="link" onClick={() => void archive(c)}>{c.archived ? 'Wiederherstellen' : 'Archivieren'}</button>

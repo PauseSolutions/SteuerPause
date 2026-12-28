@@ -55,7 +55,7 @@ export function NoteDialog({ title, label, required, confirmLabel, hint, onConfi
   );
 }
 
-interface MailDraft { to: string; subject: string; body: string; hasXrechnung: boolean; attachXmlDefault: boolean; mailReady: boolean; sentAt: string | null; sentTo: string }
+interface MailDraft { delivery?: 'email' | 'print'; printMailMissing?: boolean; to: string; subject: string; body: string; hasXrechnung: boolean; attachXmlDefault: boolean; mailReady: boolean; sentAt: string | null; sentTo: string }
 
 /** E-Mail an den Kunden: Vorlage aus den Einstellungen, PDF (ZUGFeRD) hängt an, XRechnung optional */
 export function SendDialog({ id, onSent, onCancel }: { id: string; onSent: () => void; onCancel: () => void }) {
@@ -73,16 +73,19 @@ export function SendDialog({ id, onSent, onCancel }: { id: string; onSent: () =>
     } catch (e) { setError(e); } finally { setBusy(false); }
   };
   if (!d) return <ConfirmDialog title="Rechnung per E-Mail senden" confirmLabel="Senden" onCancel={onCancel} onConfirm={() => undefined}><p className="muted">Lädt …</p>{draft.isError && <ErrorMsg error={draft.error} />}</ConfirmDialog>;
+  const print = d.delivery === 'print';
   return (
-    <ConfirmDialog title="Rechnung per E-Mail senden" confirmLabel={d.sentAt ? 'Erneut senden' : 'Senden'} pending={busy} error={error} onCancel={onCancel} onConfirm={() => { if (d.mailReady) void send(); }}>
+    <ConfirmDialog title={print ? 'Zum Ausdrucken senden' : 'Rechnung per E-Mail senden'} confirmLabel={d.sentAt ? 'Erneut senden' : 'Senden'} pending={busy} error={error} onCancel={onCancel} onConfirm={() => { if (d.mailReady && !(print && d.printMailMissing)) void send(); }}>
+      {print && <p className="notice" role="status">Dieser Kunde hat keine E-Mail-Adresse. Die Rechnung geht als Papierrechnung (ohne E-Rechnung) an die Druck-Adresse mit dem Hinweis „Bitte ausdrucken und verschicken“.</p>}
+      {print && d.printMailMissing && <p className="notice" role="alert">Es ist noch keine Adresse zum Ausdrucken eingetragen. Bitte unter Einstellungen → Rechnungen „E-Mail-Adresse zum Ausdrucken“ ergänzen.</p>}
       {!d.mailReady && <p className="notice" role="alert">Der E-Mail-Versand ist nicht eingerichtet (Office 365 in den Einstellungen). Lade die Rechnung als PDF und markiere sie danach als versendet.</p>}
       {d.sentAt && <p className="notice">Diese Rechnung wurde schon versendet{d.sentTo ? ` an ${d.sentTo}` : ''} ({new Date(d.sentAt).toLocaleDateString('de-DE')}).</p>}
       <div className="form">
-        <label className="field"><span>An</span><input type="email" value={to ?? d.to} onChange={(e) => setTo(e.target.value)} aria-label="Empfänger" /></label>
-        <label className="field"><span>Kopie (optional, mehrere mit Komma)</span><input value={cc} onChange={(e) => setCc(e.target.value)} aria-label="Kopie" /></label>
+        <label className="field"><span>{print ? 'An (Druck-Adresse aus den Einstellungen)' : 'An'}</span><input type="email" value={to ?? d.to} readOnly={print} onChange={(e) => setTo(e.target.value)} aria-label="Empfänger" /></label>
+        {!print && <label className="field"><span>Kopie (optional, mehrere mit Komma)</span><input value={cc} onChange={(e) => setCc(e.target.value)} aria-label="Kopie" /></label>}
         <label className="field"><span>Betreff</span><input value={subject ?? d.subject} onChange={(e) => setSubject(e.target.value)} aria-label="Betreff" maxLength={200} /></label>
         <label className="field"><span>Text</span><textarea rows={8} value={body ?? d.body} onChange={(e) => setBody(e.target.value)} aria-label="Nachricht" maxLength={5000} /></label>
-        <p className="muted small">Anhang: Rechnung als PDF (ZUGFeRD, enthält die E-Rechnung).</p>
+        <p className="muted small">{print ? 'Anhang: Rechnung als PDF (normale Papierrechnung).' : 'Anhang: Rechnung als PDF (ZUGFeRD, enthält die E-Rechnung).'}</p>
         {d.hasXrechnung && <label className="switch"><input type="checkbox" checked={xml ?? d.attachXmlDefault} onChange={(e) => setXml(e.target.checked)} /><span>Zusätzlich XRechnung (XML) anhängen<small>für Behörden und Auftraggeber, die eine reine XML-Datei verlangen</small></span></label>}
       </div>
     </ConfirmDialog>

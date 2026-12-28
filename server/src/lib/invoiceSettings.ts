@@ -56,12 +56,16 @@ export const settingsSchema = z.object({
   }).default({ paymentDays: 14, taxRate: 19, smallBusiness: false, title: 'Rechnung', intro: 'Sehr geehrte Damen und Herren,\n\nfür unsere Leistungen erlauben wir uns, Ihnen Folgendes in Rechnung zu stellen:', outro: 'Bitte überweisen Sie den Rechnungsbetrag bis zum {Fälligkeit} unter Angabe der Rechnungsnummer {Rechnungsnummer} auf das unten genannte Konto.\n\nMit freundlichen Grüßen' }),
   /** Freigabe und Versand */
   workflow: z.object({
+    /** E-Rechnung (ZUGFeRD/XRechnung) erzeugen – nur für Kunden mit E-Mail-Adresse; Kunden ohne E-Mail bekommen immer eine Papierrechnung (normales PDF) */
+    eInvoice: z.boolean().default(true),
+    /** Postfach (z. B. Sekretariat/Drucker), an das Rechnungen von Kunden OHNE E-Mail-Adresse zum Ausdrucken und Verschicken gehen */
+    printMail: z.string().max(320).default(''),
     /** Vier-Augen-Prinzip: Auch wer freigeben darf, kann die eigene Rechnung nicht selbst freigeben */
     fourEyes: z.boolean().default(false),
     /** Vorlage für den Versand an Kunden; Platzhalter: {Rechnungsnummer}, {Datum}, {Fälligkeit}, {Kunde}, {Betrag}, {Firma}, {Ansprechperson} */
     mailSubject: str(200).default('Rechnung {Rechnungsnummer} – {Firma}'),
     mailBody: z.string().max(5000).default('Sehr geehrte Damen und Herren,\n\nanbei erhalten Sie unsere Rechnung {Rechnungsnummer} über {Betrag}. Bitte überweisen Sie den Betrag bis zum {Fälligkeit}.\n\nMit freundlichen Grüßen\n{Ansprechperson}\n{Firma}'),
-  }).default({ fourEyes: false, mailSubject: 'Rechnung {Rechnungsnummer} – {Firma}', mailBody: 'Sehr geehrte Damen und Herren,\n\nanbei erhalten Sie unsere Rechnung {Rechnungsnummer} über {Betrag}. Bitte überweisen Sie den Betrag bis zum {Fälligkeit}.\n\nMit freundlichen Grüßen\n{Ansprechperson}\n{Firma}' }),
+  }).default({ eInvoice: true, printMail: '', fourEyes: false, mailSubject: 'Rechnung {Rechnungsnummer} – {Firma}', mailBody: 'Sehr geehrte Damen und Herren,\n\nanbei erhalten Sie unsere Rechnung {Rechnungsnummer} über {Betrag}. Bitte überweisen Sie den Betrag bis zum {Fälligkeit}.\n\nMit freundlichen Grüßen\n{Ansprechperson}\n{Firma}' }),
   design: designSchema.default(designSchema.parse({})),
 });
 export type InvoiceSettings = z.infer<typeof settingsSchema>;
@@ -125,7 +129,11 @@ export function missingSettings(s: InvoiceSettings): string[] {
   return out;
 }
 
-/** Angaben, die der Kunde für eine Rechnung braucht */
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** Hat der Kunde eine (gültige) E-Mail-Adresse? Sonst geht die Rechnung auf Papier raus (Druck-Postfach, keine E-Rechnung) */
+export const hasMail = (c: { email?: string | null }) => EMAIL_RE.test(c.email?.trim() ?? '');
+
+/** Angaben, die der Kunde für eine Rechnung braucht (die E-Mail ist freiwillig – ohne sie gibt es eine Papierrechnung) */
 export function missingCustomer(c: { name?: string; street?: string; zip?: string; city?: string; country?: string; email?: string }): string[] {
   const out: string[] = [];
   if (!c.name?.trim()) out.push('Name');
@@ -133,6 +141,6 @@ export function missingCustomer(c: { name?: string; street?: string; zip?: strin
   if (!c.zip?.trim()) out.push('PLZ');
   if (!c.city?.trim()) out.push('Ort');
   if (!countryCode(c.country ?? 'Deutschland')) out.push('Land');
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email?.trim() ?? '')) out.push(c.email?.trim() ? 'E-Mail (ungültig)' : 'E-Mail');
+  if (c.email?.trim() && !hasMail(c)) out.push('E-Mail (ungültig)');
   return out;
 }

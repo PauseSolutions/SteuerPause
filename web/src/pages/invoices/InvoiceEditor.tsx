@@ -20,7 +20,7 @@ interface EditItem {
   key: string; serviceId: string | null; title: string; description: string; qty: string; unit: string; price: string; discount: string; tax: string;
   stbvv: (StbvvInfo & { valueStr: string; base?: 10 | 20; from: number | null; to: number | null; valueMin: number | null; override: boolean }) | null;
 }
-interface Settings { defaults: { taxRate: number; smallBusiness: boolean }; company: { name: string } }
+interface Settings { defaults: { taxRate: number; smallBusiness: boolean }; company: { name: string }; workflow: { printMail: string; eInvoice: boolean } }
 
 let seq = 0;
 const newKey = () => `k${++seq}`;
@@ -173,7 +173,7 @@ export function InvoiceEditor({ me }: { me: Me }) {
     <div className="inv-editor">
       <Link to="/rechnungen" className="link emp-back"><ArrowLeft size={15} /> Alle Rechnungen</Link>
       <div className="abs-toolbar">
-        <div className="abs-title"><h2>{d.number ? `${d.kind === 'storno' ? 'Stornorechnung' : 'Rechnung'} ${d.number}` : 'Rechnungsentwurf'} {d.kind === 'storno' && <span className="badge pay-cancelled">Storno</span>}</h2><span className="muted small">{d.customer.name ? `für ${d.customer.name} · ` : ''}{eur(draft ? tot.grossCents : d.grossCents)} brutto</span>
+        <div className="abs-title"><h2>{d.number ? `${d.kind === 'storno' ? 'Stornorechnung' : 'Rechnung'} ${d.number}` : 'Rechnungsentwurf'} {d.kind === 'storno' && <span className="badge pay-cancelled">Storno</span>} {d.delivery === 'print' && <span className="badge" title="Kunde ohne E-Mail-Adresse: Papierrechnung, keine E-Rechnung">Papier</span>}</h2><span className="muted small">{d.customer.name ? `für ${d.customer.name} · ` : ''}{eur(draft ? tot.grossCents : d.grossCents)} brutto</span>
           <div className="inv-status-line" aria-label="Status">
             <div><span className="lbl">Bearbeitung</span><StageBadge r={d} showSent={false} />{d.sentAt && <span className="muted small">versendet am {dateDE(d.sentAt.slice(0, 10))}{d.sentTo ? ` an ${d.sentTo}` : ''}</span>}</div>
             {pay.key !== 'none' && <div><span className="lbl">Zahlung</span><PayBadge r={d} /></div>}
@@ -256,7 +256,7 @@ export function InvoiceEditor({ me }: { me: Me }) {
               <span className="row" style={{ gap: '0.4rem', flexWrap: 'wrap' }}>
                 <select value={f.customerId} onChange={(e) => set('customerId', e.target.value)} style={{ flex: '1 1 12rem', minWidth: 0 }}>
                   <option value="">– Kunde wählen –</option>
-                  {(customers.data ?? []).filter((c) => !c.archived || c.id === f.customerId).map((c) => <option key={c.id} value={c.id}>{c.missing?.length ? '⚠ ' : ''}{c.name}{c.city ? ` (${c.city})` : ''}</option>)}
+                  {(customers.data ?? []).filter((c) => !c.archived || c.id === f.customerId).map((c) => <option key={c.id} value={c.id}>{c.missing?.length ? '⚠ ' : ''}{c.name}{c.city ? ` (${c.city})` : ''}{c.email?.trim() ? '' : ' · Papier'}</option>)}
                 </select>
                 <button type="button" className="btn" onClick={() => setNewCustomer(true)}><UserPlus size={15} /> Neu</button>
                 <button type="button" className="btn" onClick={() => setFromClient(true)} title="Alle Mandanten der Zeiterfassung durchsuchen und als Kunden wählen">Mandant wählen</button>
@@ -272,6 +272,9 @@ export function InvoiceEditor({ me }: { me: Me }) {
           </div>
 
           {selCust?.missing?.length ? <p className="notice" role="alert">Rechnung an „{selCust.name}“ ist noch nicht möglich – für die E-Rechnung fehlen beim Kunden: <strong>{selCust.missing.join(', ')}</strong>. <Link to="/rechnungen/kunden" className="link">Kunden ergänzen</Link></p> : null}
+          {selCust && !selCust.missing?.length && !selCust.email?.trim() && (
+            <p className="notice tip" role="status"><span><strong>Papierrechnung:</strong> „{selCust.name}“ hat keine E-Mail-Adresse. Die Rechnung wird deshalb <strong>keine E-Rechnung</strong> (normales PDF). Beim Versenden geht sie {settings.data?.workflow.printMail ? <>an <strong>{settings.data.workflow.printMail}</strong> zum Ausdrucken („Bitte ausdrucken und verschicken“)</> : <>zum Ausdrucken an eine Adresse, die noch fehlt – bitte unter <Link to="/einstellungen/rechnungen" className="link">Einstellungen → Rechnungen</Link> eintragen</>}.</span></p>
+          )}
           {selCust && <CustomerTimes customer={selCust} serviceFrom={f.serviceFrom} serviceTo={f.serviceTo} />}
 
           <h3 className="sub" style={{ marginTop: '1.2rem' }}>Positionen</h3>

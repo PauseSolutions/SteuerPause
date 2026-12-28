@@ -1,0 +1,68 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { buildApp } from '../src/app.js';
+import { createDb, type DbHandle } from '../src/db/index.js';
+import { users } from '../src/db/schema.js';
+import { createSession, hashPassword } from '../src/lib/auth.js';
+
+/* Kunden ohne E-Mail: Papierrechnung (keine E-Rechnung), Versand an das Druck-Postfach */
+let h: DbHandle, app: Awaited<ReturnType<typeof buildApp>>, chef: Record<string, string>;
+beforeAll(async () => {
+  h = await createDb({ memory: true });
+  const [c] = await h.db.insert(users).values({ email: 'chef@s.de', name: 'Chef', role: 'chef', employmentStart: '2026-01-01', passwordHash: await hashPassword('passwort-12345') }).returning();
+  chef = { authorization: `Bearer ${(await createSession(h.db, c!.id)).token}` };
+  app = await buildApp(h.db); await app.ready();
+  const r = await app.inject({ method: 'PUT', url: '/api/invoicing/settings', headers: chef, payload: { company: { name: 'Steuer-Pause GmbH', street: 'Weg 1', zip: '10115', city: 'Berlin', vatId: 'DE123456789', contactName: 'Anna Beispiel', email: 'rechnung@steuer-pause.de', phone: '030 123456' }, bank: { iban: 'DE02120300000000202051', bic: 'BYLADEM1001' } } });
+  expect(r.statusCode).toBe(200);
+});
+afterAll(async () => { await app.close(); await h.close(); });
+const call = (method: 'GET' | 'POST' | 'PUT', url: string, payload?: unknown) => app.inject({ method, url, headers: chef, payload: payload as never });
+const customer = async (extra: Record<string, unknown>) => (await call('POST', '/api/invoicing/customers', { name: 'Kunde', street: 'Weg 2', zip: '50667', city: 'Köln', ...extra })).json();
+const invoice = async (customerId: string) => {
+  const d = (await call('POST', '/api/invoicing/invoices', { customerId, issueDate: '2026-12-15', items: [{ title: 'Beratung', unitPriceCents: 10000, taxRate: 19 }] })).json();
+  return (await call('POST', `/api/invoicing/invoices/${d.id}/finalize`)).json();
+};
+
+describe('Papierrechnung (Kunde ohne E-Mail)', () => {
+  it('Rechnung ohne E-Mail beim Kunden ist möglich: keine E-Rechnung, Zustellung „print“', async () => {
+    const c = await customer({ name: 'Papier GmbH' });
+    expect(c.email).toBe('');
+    const inv = await invoice(c.id);
+    expect(inv.status).toBe('open'); expect(inv.delivery).toBe('print');
+    expect(inv.xmlAvailable).toBe(false); expect(inv.xrechnungAvailable).toBe(false);
+    const pdf = await app.inject({ url: `/api/invoicing/invoices/${inv.id}/pdf`, headers: chef });
+    expect(pdf.statusCode).toBe(200); expect(pdf.rawPayload.subarray(0, 5).toString()).toBe('%PDF-');
+  });
+  it('Kunde mit E-Mail: weiterhin E-Rechnung', async () => {
+    const inv = await invoice((await customer({ name: 'Digital GmbH', email: 'a@digital.example' })).id);
+    expect(inv.delivery).toBe('email'); expect(inv.xmlAvailable).toBe(true);
+  });
+  it('Schalter „E-Rechnung“ aus: auch mit E-Mail nur normales PDF', async () => {
+    const s = (await call('GET', '/api/invoicing/settings')).json();
+    s.workflow.eInvoice = false;
+    expect((await call('PUT', '/api/invoicing/settings', s)).statusCode).toBe(200);
+    const inv = await invoice((await customer({ name: 'Aus GmbH', email: 'a@aus.example' })).id);
+    expect(inv.delivery).toBe('email'); expect(inv.xmlAvailable).toBe(false);
+    s.workflow.eInvoice = true; await call('PUT', '/api/invoicing/settings', s);
+  });
+  it('Versand: Entwurf geht an das Druck-Postfach (Bitte ausdrucken und verschicken); ohne Postfach klare Meldung', async () => {
+    const inv = await invoice((await customer({ name: 'Post GmbH', contact: 'Frau Post' })).id);
+    const d1 = (await call('GET', `/api/invoicing/invoices/${inv.id}/mail-draft`)).json();
+    expect(d1).toMatchObject({ delivery: 'print', to: '', printMailMissing: true });
+    expect(d1.subject).toContain('Bitte ausdrucken und verschicken'); expect(d1.body).toContain('Post GmbH'); expect(d1.body).toContain('50667 Köln');
+    const s = (await call('GET', '/api/invoicing/settings')).json();
+    const no = await call('POST', `/api/invoicing/invoices/${inv.id}/send`, { subject: d1.subject, body: d1.body });
+    expect(no.statusCode).toBe(400); expect(no.json().error).toContain('Ausdrucken');
+    s.workflow.printMail = 'sekretariat@steuer-pause.example';
+    await call('PUT', '/api/invoicing/settings', s);
+    const d2 = (await call('GET', `/api/invoicing/invoices/${inv.id}/mail-draft`)).json();
+    expect(d2).toMatchObject({ delivery: 'print', to: 'sekretariat@steuer-pause.example', printMailMissing: false });
+    // eine fremde Adresse im Aufruf wird ignoriert; ohne Office-365-Zugang gibt es die bekannte Meldung
+    const send = await call('POST', `/api/invoicing/invoices/${inv.id}/send`, { to: 'fremd@evil.example', subject: d2.subject, body: d2.body });
+    expect(send.statusCode).toBe(400); expect(send.json().error).toContain('nicht eingerichtet');
+  });
+  it('ungültige E-Mail beim Kunden bleibt ein Fehler', async () => {
+    const c = await customer({ name: 'Kaputt GmbH', email: 'keine-mail' });
+    const r = await call('POST', '/api/invoicing/invoices', { customerId: c.id, issueDate: '2026-12-15', items: [] });
+    expect(r.statusCode).toBe(400);
+  });
+});

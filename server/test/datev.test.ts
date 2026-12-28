@@ -123,6 +123,27 @@ describe('Anbindung', () => {
     const anna = (await h.db.select().from(users).where(eq(users.email, 'anna@s.de')))[0]!;
     expect((await h.db.select().from(clients).where(eq(clients.number, '99002')))[0]?.ownerId).toBe(anna.id);
   });
+  it('DATEV-Mitarbeiter: Anzeigename („Nachname, Vorname“) wird zugeordnet; Status inaktiv → Mandant archiviert', async () => {
+    const r = await call('POST', '/api/integrations/datev/push', {
+      clients: [{ number: 99003, name: 'Ruhend GmbH', status: 'inactive' }, { number: 99004, name: 'Aktiv GmbH', status: 'active' }],
+      employees: [{ number: 1, display_name: 'Becker, Bert', name: 'Becker', status: 'active', id: 'e1' }],
+    });
+    expect(r.statusCode).toBe(200);
+    expect((await h.db.select().from(clients).where(eq(clients.number, '99003')))[0]?.active).toBe(false);
+    expect((await h.db.select().from(clients).where(eq(clients.number, '99004')))[0]?.active).toBe(true);
+    const o = (await call('GET', '/api/integrations/datev/overview')).json();
+    expect(o.staff.find((s: { name: string }) => s.name === 'Becker, Bert')).toBeTruthy();
+  });
+  it('Betreuer per Liste zuordnen (Nummer; Name/E-Mail), Probelauf ändert nichts', async () => {
+    const text = 'Nummer;Betreuer\n10005;Dora Fehlt\n10006;dora@s.de\n10009;Fehlt, Dora\n10007;Dora Fehlt\n99999;Dora Fehlt\n10008;Niemand Bekannt\n';
+    const dry = (await call('POST', '/api/integrations/datev/owners', { text, dryRun: true })).json();
+    expect(dry).toMatchObject({ updated: 3, unchanged: 1, unknownClientCount: 1, unknownUsers: ['Niemand Bekannt'] });
+    const dora = (await h.db.select().from(users).where(eq(users.email, 'dora@s.de')))[0]!;
+    expect((await h.db.select().from(clients).where(eq(clients.number, '10005')))[0]?.ownerId).not.toBe(dora.id);
+    await call('POST', '/api/integrations/datev/owners', { text });
+    expect((await h.db.select().from(clients).where(eq(clients.number, '10005')))[0]?.ownerId).toBe(dora.id);
+    expect((await h.db.select().from(clients).where(eq(clients.number, '10009')))[0]?.ownerId).toBe(dora.id);
+  });
   it('Push per Skript: rohe DATEV-Antworten, ohne Archivieren', async () => {
     const r = await call('POST', '/api/integrations/datev/push', { clients: [{ number: 99001, name: 'Neu GmbH', responsible: 'Anna Müller' }], employees: [] });
     expect(r.statusCode).toBe(200); expect(r.json().received).toMatchObject({ clients: 1, recognized: 1 });

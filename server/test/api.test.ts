@@ -223,7 +223,8 @@ describe('Mandanten, Leistungen & Zeiterfassung', () => {
     expect(again.id).toBe(cust.id); // kein Duplikat
     // ohne Anschrift/E-Mail ist keine E-Rechnung möglich → Kundenliste meldet, was fehlt
     const listed = (await app.inject({ url: '/api/invoicing/customers', headers: admin })).json().find((c: { id: string }) => c.id === cust.id);
-    expect(listed.missing).toEqual(expect.arrayContaining(['Straße', 'PLZ', 'Ort', 'E-Mail']));
+    expect(listed.missing).toEqual(expect.arrayContaining(['Straße', 'PLZ', 'Ort']));
+    expect(listed.missing).not.toContain('E-Mail'); // ohne E-Mail gibt es eine Papierrechnung
     // Anschrift am Mandanten ergänzen und als neuer Kunde übernehmen → vollständig
     const cl2 = (await app.inject({ method: 'POST', url: '/api/clients', headers: admin, payload: { name: 'Voll GmbH', number: '77002', street: 'Weg 1', zip: '20095', city: 'Hamburg', email: 'a@voll.example' } })).json();
     const cust2 = (await app.inject({ method: 'POST', url: '/api/invoicing/customers/from-client', headers: admin, payload: { clientId: cl2.id } })).json();

@@ -30,7 +30,7 @@ import { renderInvoicePdf, type PdfInvoice } from '../lib/invoicePdf.js';
 
 import { buildEInvoiceXml, einvoiceProblems } from '../lib/invoiceXml.js';
 
-import { counterKey, designSchema, formatNumber, getInvoiceSettings, missingCustomer, missingSettings, saveInvoiceSettings, settingsSchema, type InvoiceSettings } from '../lib/invoiceSettings.js';
+import { counterKey, designSchema, formatNumber, getInvoiceSettings, hasMail, missingCustomer, missingSettings, saveInvoiceSettings, settingsSchema, type InvoiceSettings } from '../lib/invoiceSettings.js';
 
 import { getActive } from '../lib/stbvvUpdate.js';
 
@@ -94,7 +94,7 @@ export function invoicingRoutes(db: Db) {
   const view = (inv: typeof invoices.$inferSelect, items: (typeof invoiceItems.$inferSelect)[]) => ({
     id: inv.id, number: inv.number, status: inv.status, customerId: inv.customerId, customer: inv.customer, issueDate: inv.issueDate, serviceFrom: inv.serviceFrom, serviceTo: inv.serviceTo,
     dueDate: inv.dueDate, title: inv.title, reference: inv.reference, intro: inv.intro, outro: inv.outro, smallBusiness: inv.smallBusiness,
-    xmlAvailable: !!inv.xmlZugferd, xrechnungAvailable: !!inv.xmlXrechnung, discountPct: inv.discountPct, discountCents: inv.discountCents, discountAmountCents: inv.discountAmountCents, subtotalCents: inv.netCents + inv.discountAmountCents, netCents: inv.netCents, taxCents: inv.taxCents, grossCents: inv.grossCents, taxBreakdown: inv.taxBreakdown, paidAt: inv.paidAt, createdAt: inv.createdAt, updatedAt: inv.updatedAt,
+    delivery: hasMail(inv.customer as { email?: string }) ? 'email' : 'print', xmlAvailable: !!inv.xmlZugferd, xrechnungAvailable: !!inv.xmlXrechnung, discountPct: inv.discountPct, discountCents: inv.discountCents, discountAmountCents: inv.discountAmountCents, subtotalCents: inv.netCents + inv.discountAmountCents, netCents: inv.netCents, taxCents: inv.taxCents, grossCents: inv.grossCents, taxBreakdown: inv.taxBreakdown, paidAt: inv.paidAt, createdAt: inv.createdAt, updatedAt: inv.updatedAt,
     items: items.map((i) => ({ id: i.id, serviceId: i.serviceId, title: i.title, description: i.description, quantity: i.quantity, unit: i.unit, unitPriceCents: i.unitPriceCents, discountPct: i.discountPct, taxRate: i.taxRate, netCents: i.netCents, stbvv: i.stbvv })),
   });
 
@@ -207,6 +207,17 @@ export function invoicingRoutes(db: Db) {
     .replace(/\{Rechnungsnummer\}/g, inv.number ?? '').replace(/\{Datum\}/g, inv.issueDate.split('-').reverse().join('.')).replace(/\{Fälligkeit\}/g, (inv.dueDate ?? '').split('-').reverse().join('.'))
     .replace(/\{Kunde\}/g, (inv.customer as { name?: string }).name ?? '').replace(/\{Betrag\}/g, `${(inv.grossCents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 })} €`)
     .replace(/\{Firma\}/g, company.name).replace(/\{Ansprechperson\}/g, company.contactName);
+
+  /** Kunde ohne E-Mail-Adresse: Mail an das Druck-Postfach – „Bitte ausdrucken und verschicken“ mit Anschrift, PDF im Anhang */
+  const printDraft = (inv: typeof invoices.$inferSelect) => {
+    const c = inv.customer as { name?: string; contact?: string; street?: string; zip?: string; city?: string; country?: string };
+    const betrag = `${(inv.grossCents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 })} €`;
+    const anschrift = [c.name, c.contact, c.street, [c.zip, c.city].filter(Boolean).join(' '), c.country && c.country !== 'Deutschland' ? c.country : ''].filter((x) => x && x.trim()).join('\n');
+    return {
+      subject: `Bitte ausdrucken und verschicken: Rechnung ${inv.number ?? ''} – ${c.name ?? ''}`.slice(0, 200),
+      body: `Bitte ausdrucken und verschicken.\n\nRechnung ${inv.number ?? ''} vom ${inv.issueDate.split('-').reverse().join('.')} über ${betrag}.\nDer Kunde hat keine E-Mail-Adresse, die Rechnung geht deshalb per Post.\n\nAnschrift:\n${anschrift}\n\nDas PDF ist angehängt.`,
+    };
+  };
 
   /** Alles, was eine Rechnung zum Abgeben/Freigeben braucht: Pflichtangaben der Einstellungen, Kundenanschrift, Positionen – gibt den aktuellen Kundenstand zurück */
   async function assertIssuable(exec: Pick<Db, 'select'>, cur: typeof invoices.$inferSelect, items: (typeof invoiceItems.$inferSelect)[], settings: InvoiceSettings) {
@@ -483,10 +494,12 @@ export function invoicingRoutes(db: Db) {
           totals: { subtotalCents: fresh!.netCents + fresh!.discountAmountCents, discountAmountCents: fresh!.discountAmountCents, discountPct: fresh!.discountPct, netCents: fresh!.netCents, taxCents: fresh!.taxCents, grossCents: fresh!.grossCents, breakdown: fresh!.taxBreakdown as PdfInvoice['totals']['breakdown'] },
         };
         const input = { settings: seller, invoice: doc, customerExtra: { email: customerNow.email, leitwegId: customerNow.leitwegId, vatId: customerNow.vatId } };
-        const probs = einvoiceProblems(input, 'zugferd');
+        // E-Rechnung nur, wenn eingeschaltet und der Kunde eine E-Mail-Adresse hat – sonst Papierrechnung (normales PDF)
+        const wantX = settings.workflow.eInvoice && hasMail(customerNow);
+        const probs = wantX ? einvoiceProblems(input, 'zugferd') : [];
         if (probs.length) throw new HttpError(400, `Für die E-Rechnung fehlen Angaben: ${probs.join(', ')}.`, 'validation');
-        const xmlZugferd = buildEInvoiceXml(input, 'zugferd');
-        const xmlXrechnung = einvoiceProblems(input, 'xrechnung').length ? null : buildEInvoiceXml(input, 'xrechnung');
+        const xmlZugferd = wantX ? buildEInvoiceXml(input, 'zugferd') : null;
+        const xmlXrechnung = !wantX || einvoiceProblems(input, 'xrechnung').length ? null : buildEInvoiceXml(input, 'xrechnung');
         await tx.update(invoices).set({ number, status: 'open', customer: customerNow, seller, dueDate: doc.dueDate, xmlZugferd, xmlXrechnung, approvedAt: new Date(), approvedBy: req.user!.id, updatedAt: new Date() }).where(eq(invoices.id, id));
         await archivePdf(tx, id, settings);
         await logEvent(tx, id, req.user ?? undefined, 'approved', `Rechnungsnummer ${number}`);
@@ -545,8 +558,9 @@ export function invoicingRoutes(db: Db) {
         const { doc } = await docFor(st!, items.map((r) => ({ ...r, quantity: -r.quantity, netCents: -r.netCents })), { settings, storno: { number: cur.number!, date: cur.issueDate, sha: cur.pdfSha256 } });
         const cust = cur.customer as { email?: string; leitwegId?: string; vatId?: string };
         const input = { settings: { company: settings.company, bank: settings.bank }, invoice: { ...doc, number } as PdfInvoice & { number: string }, customerExtra: { email: cust.email, leitwegId: cust.leitwegId, vatId: cust.vatId } };
-        const xmlZugferd = einvoiceProblems(input, 'zugferd').length ? null : buildEInvoiceXml(input, 'zugferd');
-        const xmlXrechnung = einvoiceProblems(input, 'xrechnung').length ? null : buildEInvoiceXml(input, 'xrechnung');
+        const wantX = settings.workflow.eInvoice && hasMail(cust);
+        const xmlZugferd = !wantX || einvoiceProblems(input, 'zugferd').length ? null : buildEInvoiceXml(input, 'zugferd');
+        const xmlXrechnung = !wantX || einvoiceProblems(input, 'xrechnung').length ? null : buildEInvoiceXml(input, 'xrechnung');
         await tx.update(invoices).set({ xmlZugferd, xmlXrechnung }).where(eq(invoices.id, st!.id));
         await tx.update(invoices).set({ status: 'cancelled', updatedAt: new Date() }).where(eq(invoices.id, id));
         await archivePdf(tx, st!.id, settings);
@@ -638,14 +652,22 @@ export function invoicingRoutes(db: Db) {
       const settings = await getInvoiceSettings(db);
       const seller = (inv.seller as { company: InvoiceSettings['company'] } | null)?.company ?? settings.company;
       const cu = inv.customer as { email?: string; leitwegId?: string };
-      return { to: cu.email ?? '', subject: fillMail(settings.workflow.mailSubject, inv, seller), body: fillMail(settings.workflow.mailBody, inv, seller), hasXrechnung: !!inv.xmlXrechnung, attachXmlDefault: !!cu.leitwegId, mailReady: await mailReady(db), sentAt: inv.sentAt, sentTo: inv.sentTo };
+      if (!hasMail(cu)) return { delivery: 'print' as const, to: settings.workflow.printMail, printMailMissing: !settings.workflow.printMail.trim(), ...printDraft(inv), hasXrechnung: false, attachXmlDefault: false, mailReady: await mailReady(db), sentAt: inv.sentAt, sentTo: inv.sentTo };
+      return { delivery: 'email' as const, to: cu.email ?? '', printMailMissing: false, subject: fillMail(settings.workflow.mailSubject, inv, seller), body: fillMail(settings.workflow.mailBody, inv, seller), hasXrechnung: !!inv.xmlXrechnung, attachXmlDefault: !!cu.leitwegId, mailReady: await mailReady(db), sentAt: inv.sentAt, sentTo: inv.sentTo };
     });
     app.post('/invoicing/invoices/:id/send', async (req) => {
       needSender(req);
       const { id } = z.object({ id: uuid }).parse(req.params);
-      const body = z.object({ to: z.string().trim().email('Bitte eine gültige E-Mail-Adresse angeben.'), cc: z.array(z.string().trim().email()).max(5).default([]), subject: z.string().trim().min(1).max(200), body: z.string().trim().min(1).max(5000), attachXml: z.boolean().default(false) }).parse(req.body ?? {});
+      const body = z.object({ to: z.string().trim().default(''), cc: z.array(z.string().trim().email()).max(5).default([]), subject: z.string().trim().min(1).max(200), body: z.string().trim().min(1).max(5000), attachXml: z.boolean().default(false) }).parse(req.body ?? {});
       const { inv } = await loadInvoice(id);
       if (inv.status !== 'open' && inv.status !== 'paid' && inv.kind !== 'storno') throw new HttpError(409, 'Nur freigegebene Rechnungen lassen sich versenden.', 'conflict');
+      // Kunde ohne E-Mail: Papierrechnung – die Mail geht an das Druck-Postfach aus den Einstellungen
+      const print = !hasMail(inv.customer as { email?: string });
+      if (print) {
+        body.to = (await getInvoiceSettings(db)).workflow.printMail.trim();
+        if (!body.to) throw new HttpError(400, 'Dieser Kunde hat keine E-Mail-Adresse. Bitte unter Einstellungen → Rechnungen die „E-Mail-Adresse zum Ausdrucken“ eintragen.', 'validation');
+        body.attachXml = false; body.cc = [];
+      } else if (!z.string().email().safeParse(body.to).success) throw new HttpError(400, 'Bitte eine gültige E-Mail-Adresse angeben.', 'validation');
       if (!(await mailReady(db))) throw new HttpError(400, 'Der E-Mail-Versand ist nicht eingerichtet (Office 365 unter Einstellungen). Du kannst die Rechnung als PDF laden und „Als versendet markieren“.', 'validation');
       const pdf = await storedPdf(inv);
       const nm = (inv.number ?? 'Rechnung').replace(/[^\w.-]+/g, '_');
@@ -659,7 +681,7 @@ export function invoicingRoutes(db: Db) {
         throw new HttpError(502, `Die E-Mail konnte nicht gesendet werden: ${err.message}${err instanceof GraphError ? mailHint(err) : ''}`, 'upstream');
       }
       await db.update(invoices).set({ sentAt: new Date(), sentTo: body.to, updatedAt: new Date() }).where(eq(invoices.id, id));
-      await logEvent(db, id, req.user ?? undefined, 'sent', `An ${body.to}${body.cc.length ? ` (Kopie: ${body.cc.join(', ')})` : ''}`);
+      await logEvent(db, id, req.user ?? undefined, 'sent', `${print ? 'Zum Ausdrucken an ' : 'An '}${body.to}${body.cc.length ? ` (Kopie: ${body.cc.join(', ')})` : ''}`);
       const r = await loadInvoice(id);
       return viewFor(req, r.inv, r.items);
     });

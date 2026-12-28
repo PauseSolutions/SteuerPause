@@ -30,7 +30,7 @@ export interface InvoiceDto {
   id: string; number: string | null; status: InvoiceStatus; customerId: string | null; customer: { name?: string; number?: string };
   issueDate: string; serviceFrom: string | null; serviceTo: string | null; dueDate: string | null; title: string; reference: string; intro: string; outro: string; smallBusiness: boolean;
   createdByName?: string; submittedAt?: string | null; sentAt?: string | null; sentTo?: string; returned?: boolean; events?: InvoiceEvent[]; can?: InvoiceCan;
-  xmlAvailable?: boolean; xrechnungAvailable?: boolean;
+  xmlAvailable?: boolean; xrechnungAvailable?: boolean; /** 'print' = Kunde ohne E-Mail: Papierrechnung (keine E-Rechnung) */ delivery?: 'email' | 'print';
   discountPct?: number; discountCents?: number; discountAmountCents?: number; subtotalCents?: number;
   netCents: number; taxCents: number; grossCents: number; taxBreakdown: { rate: number; netCents: number; taxCents: number }[]; paidAt: string | null; items: ItemDto[]; updatedAt?: string; updatedAtKey?: string;
 }

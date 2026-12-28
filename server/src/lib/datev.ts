@@ -10,7 +10,7 @@ import { HttpError } from './http.js';
 const DEFAULT_SERVICES = ['Buchhaltung', 'Jahresabschluss', 'Lohn & Gehalt', 'Steuererklärungen', 'Beratung'];
 
 export interface DatevConfig { baseUrl: string; username: string | null; password: string | null; verifyTls: boolean; clientsPath: string; employeesPath: string; responsibleField: string | null }
-export interface ClientRec { datevId: string | null; number: string; name: string; responsible: { key: string; name: string } | null }
+export interface ClientRec { datevId: string | null; number: string; name: string; responsible: { key: string; name: string } | null; /** false = in DATEV nicht (mehr) aktiv */ active?: boolean }
 export interface EmployeeRec { key: string; name: string; email: string | null; /** weitere Kennungen (Kennung/Nummer), unter denen Mandanten den Mitarbeiter nennen können */ aliases?: string[] }
 
 export const loadRow = async (db: Db) => (await db.select().from(datevIntegration).where(eq(datevIntegration.id, 1)))[0];
@@ -82,7 +82,7 @@ const pick = (o: Obj, keys: string[]): string | null => { for (const k of keys) 
 const byPath = (o: Obj, path: string): unknown => path.split('.').reduce<unknown>((a, k) => (isObj(a) ? a[k] : Array.isArray(a) && /^\d+$/.test(k) ? a[Number(k)] : undefined), o);
 
 function personName(o: Obj): string | null {
-  const direct = pick(o, ['name', 'caption', 'display_name', 'full_name', 'employee_name']);
+  const direct = pick(o, ['display_name', 'full_name', 'employee_name', 'name', 'caption']);
   if (direct) return direct;
   const first = pick(o, ['first_name', 'firstname', 'given_name', 'vorname']); const last = pick(o, ['surname', 'last_name', 'lastname', 'family_name', 'nachname']);
   return [first, last].filter(Boolean).join(' ') || null;
@@ -114,7 +114,8 @@ export function normalizeClient(o: Obj, responsibleField: string | null): Client
   const name = personName(o) ?? pick(o, ['company_name', 'company']);
   if (!number || !name) return null;
   const f = detectResponsibleField(o, responsibleField);
-  return { datevId: pick(o, ['id', 'guid', 'client_id']), number, name, responsible: f ? readPerson(byPath(o, f)) : null };
+  const status = pick(o, ['status', 'state']);
+  return { datevId: pick(o, ['id', 'guid', 'client_id']), number, name, responsible: f ? readPerson(byPath(o, f)) : null, active: status ? status.toLowerCase() === 'active' : true };
 }
 
 export function normalizeEmployee(o: Obj): EmployeeRec | null {
@@ -221,11 +222,11 @@ export async function ingest(db: Db, input: { clients: ClientRec[]; employees: E
         if (cur.number !== rec.number) set.number = rec.number;
         if (rec.datevId && cur.datevId !== rec.datevId) set.datevId = rec.datevId;
         if (cur.source !== 'datev') set.source = 'datev';
-        if (!cur.active && cur.source === 'datev') set.active = true;
+        if (cur.active !== (rec.active ?? true) && (cur.source === 'datev' || !(rec.active ?? true))) set.active = rec.active ?? true;
         if ((cur.datevResponsible ?? null) !== key) set.datevResponsible = key;
         if (key && cur.ownerId !== ownerId) set.ownerId = ownerId;
         if (Object.keys(set).length) { await tx.update(clients).set(set).where(eq(clients.id, cur.id)); sum.clientsUpdated++; }
-      } else fresh.push({ kind: 'client', number: rec.number, name: rec.name, source: 'datev', datevId: rec.datevId, datevResponsible: key, ownerId });
+      } else fresh.push({ kind: 'client', number: rec.number, name: rec.name, source: 'datev', datevId: rec.datevId, datevResponsible: key, ownerId, active: rec.active ?? true });
     }
     for (const part of chunk(fresh)) {
       const ins = await tx.insert(clients).values(part).returning({ id: clients.id });

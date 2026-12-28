@@ -15,7 +15,7 @@ interface Settings {
   bank: { holder: string; iban: string; bic: string; bankName: string };
   numbering: { pattern: string; counters: Record<string, number> };
   defaults: { paymentDays: number; taxRate: number; smallBusiness: boolean; title: string; intro: string; outro: string };
-  workflow: { fourEyes: boolean; mailSubject: string; mailBody: string };
+  workflow: { eInvoice: boolean; printMail: string; fourEyes: boolean; mailSubject: string; mailBody: string };
   design: Design;
 }
 const COLORS = ['#8a100f', '#1d4ed8', '#0f766e', '#7c3aed', '#c2410c', '#111827'];
@@ -123,7 +123,10 @@ export function InvoiceSettingsTab() {
         <Card title="Freigabe und Versand">
           <p className="muted small">Wer Rechnungen erstellen, freigeben oder versenden darf, legst du je Person unter <Link to="/einstellungen/rechte" className="link">Einstellungen → Rechte</Link> fest („Rechnungen: erstellen / freigeben / versenden“). Ablauf: Entwurf → zur Freigabe abgeben → freigeben (Rechnungsnummer) oder mit Kommentar zurückgeben → versenden.</p>
           <label className="switch"><input type="checkbox" checked={s.workflow.fourEyes} onChange={(e) => upd((x) => { x.workflow.fourEyes = e.target.checked; return x; })} /><span>Vier-Augen-Prinzip<small>Auch Freigeber können eigene Rechnungen nicht selbst freigeben – eine andere Person muss das tun (mindestens zwei Freigeber nötig)</small></span></label>
+          <label className="switch"><input type="checkbox" checked={s.workflow.eInvoice} onChange={(e) => upd((x) => { x.workflow.eInvoice = e.target.checked; return x; })} /><span>E-Rechnung (ZUGFeRD/XRechnung) erzeugen<small>Nur für Kunden mit E-Mail-Adresse. Kunden ohne E-Mail bekommen immer eine Papierrechnung (normales PDF). Aus = nie E-Rechnung.</small></span></label>
           <div className="form">
+            <Field label="E-Mail-Adresse zum Ausdrucken (für Kunden ohne E-Mail)"><input type="email" value={s.workflow.printMail} onChange={(e) => upd((x) => { x.workflow.printMail = e.target.value; return x; })} maxLength={320} placeholder="z. B. sekretariat@ihre-kanzlei.de" /></Field>
+            <p className="muted small">Beim Versand einer Rechnung an einen Kunden ohne E-Mail-Adresse geht die Mail mit dem PDF und der Anschrift an diese Adresse – Betreff „Bitte ausdrucken und verschicken: …“.</p>
             <Field label="E-Mail an Kunden: Betreff"><input value={s.workflow.mailSubject} onChange={(e) => upd((x) => { x.workflow.mailSubject = e.target.value; return x; })} maxLength={200} /></Field>
             <Field label="E-Mail an Kunden: Text"><textarea rows={7} value={s.workflow.mailBody} onChange={(e) => upd((x) => { x.workflow.mailBody = e.target.value; return x; })} maxLength={5000} /></Field>
             <p className="muted small">Platzhalter: {'{Rechnungsnummer}'}, {'{Datum}'}, {'{Fälligkeit}'}, {'{Kunde}'}, {'{Betrag}'}, {'{Firma}'}, {'{Ansprechperson}'}. Der Versand läuft über das Office-365-Postfach; die Rechnung (PDF/ZUGFeRD) hängt an.</p>

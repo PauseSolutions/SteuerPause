@@ -2,10 +2,10 @@ import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Db } from '../db/index.js';
-import { datevIntegration, datevStaff, users } from '../db/schema.js';
+import { clients, datevIntegration, datevStaff, users } from '../db/schema.js';
 import { requireRole } from '../lib/auth.js';
 import { encryptSecret } from '../lib/crypto.js';
-import { applyOwners, detectResponsibleField, fetchFromDatev, ingest, loadConfig, loadRow, normalizeClient, normalizeEmployee, overview, recordResult, syncFromDatev } from '../lib/datev.js';
+import { applyOwners, nameKey, detectResponsibleField, fetchFromDatev, ingest, loadConfig, loadRow, normalizeClient, normalizeEmployee, overview, recordResult, syncFromDatev } from '../lib/datev.js';
 import { HttpError, uuid } from '../lib/http.js';
 
 const str = z.string().trim();
@@ -85,6 +85,33 @@ export function datevRoutes(db: Db) {
     });
 
     app.get('/integrations/datev/overview', async () => overview(db));
+
+    /**
+     * Mandanten-Betreuer per Liste zuordnen (DATEV liefert die Zuständigkeit nicht): je Zeile „Mandantennummer; Name oder E-Mail“
+     * (Trenner Semikolon, Tab oder Komma). Mit `dryRun` wird nur geprüft.
+     */
+    app.post('/integrations/datev/owners', async (req) => {
+      const b = z.object({ text: z.string().max(2_000_000), dryRun: z.boolean().default(false) }).parse(req.body);
+      const us = await db.select({ id: users.id, name: users.name, email: users.email }).from(users).where(eq(users.archived, false));
+      const byMail = new Map(us.map((u) => [u.email.toLowerCase(), u.id])); const byName = new Map<string, string | null>();
+      for (const u of us) { const k = nameKey(u.name); byName.set(k, byName.has(k) ? null : u.id); }
+      const cl = new Map((await db.select({ id: clients.id, number: clients.number, ownerId: clients.ownerId }).from(clients)).filter((c) => c.number).map((c) => [c.number!, c]));
+      const unknownClients: string[] = []; const unknownUsers = new Set<string>(); let updated = 0; let unchanged = 0;
+      const todo: { id: string; owner: string }[] = [];
+      for (const raw of b.text.split(/\r?\n/)) {
+        const line = raw.trim(); if (!line) continue;
+        // Nummer bis zum ersten Trenner (; Tab ,), der Rest bis zum nächsten ; oder Tab ist der Betreuer – „Nachname, Vorname“ bleibt heil
+        const m = line.match(/^([^;\t,]+)[;\t,]\s*(.+)$/);
+        const numRaw = m?.[1]?.trim().replace(/^"|"$/g, ''); const whoRaw = m?.[2]?.split(/[;\t]/)[0]?.trim().replace(/^"|"$/g, '');
+        if (!numRaw || !whoRaw || /^(mandant|nummer|nr)/i.test(numRaw)) continue; // Kopfzeile / leere Zeilen
+        const c = cl.get(numRaw); if (!c) { unknownClients.push(numRaw); continue; }
+        const uid = byMail.get(whoRaw.toLowerCase()) ?? byName.get(nameKey(whoRaw)) ?? null;
+        if (!uid) { unknownUsers.add(whoRaw); continue; }
+        if (c.ownerId === uid) unchanged++; else { todo.push({ id: c.id, owner: uid }); updated++; }
+      }
+      if (!b.dryRun) await db.transaction(async (tx) => { for (const t of todo) await tx.update(clients).set({ ownerId: t.owner }).where(eq(clients.id, t.id)); });
+      return { dryRun: b.dryRun, updated, unchanged, unknownClients: unknownClients.slice(0, 50), unknownClientCount: unknownClients.length, unknownUsers: [...unknownUsers].slice(0, 50) };
+    });
 
     /** Mitarbeiter von DATEV einem Benutzer zuordnen (oder die Zuordnung lösen = wieder automatisch) */
     app.put('/integrations/datev/staff/:id', async (req) => {
