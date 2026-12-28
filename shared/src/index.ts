@@ -33,6 +33,8 @@ export const userWorkdaysSchema = z.object({ userId: z.string(), schedule: z.arr
 export const settingsSchema = z.object({
   lockedUntil: z.string().nullable(), pastDaysLimit: z.number().nullable(), chefBypassLock: z.boolean(), sickNoteAfterDays: z.number().nullable(),
   companyName: z.string(), companyState: z.string(), defaultDay: dayTemplateSchema.optional(), effectiveLockedUntil: z.string().nullable(),
+  /** true = Mitarbeiter sehen nur eigene und freigegebene Mandanten */
+  clientAccessRestricted: z.boolean(),
 });
 
 export const overtimeMonthSchema = z.object({ month: z.string(), workingDays: z.number(), absenceDays: z.number(), targetHours: z.number(), actualHours: z.number(), balanceHours: z.number(), cumulativeHours: z.number() });

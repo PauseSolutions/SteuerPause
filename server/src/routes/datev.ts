@@ -4,8 +4,9 @@ import { z } from 'zod';
 import type { Db } from '../db/index.js';
 import { clients, datevIntegration, datevStaff, users } from '../db/schema.js';
 import { requireRole } from '../lib/auth.js';
+import { userResolver } from '../lib/clientAccess.js';
 import { encryptSecret } from '../lib/crypto.js';
-import { applyOwners, nameKey, detectResponsibleField, fetchFromDatev, ingest, loadConfig, loadRow, normalizeClient, normalizeEmployee, overview, recordResult, syncFromDatev } from '../lib/datev.js';
+import { applyOwners, detectResponsibleField, fetchFromDatev, ingest, loadConfig, loadRow, normalizeClient, normalizeEmployee, overview, recordResult, syncFromDatev } from '../lib/datev.js';
 import { HttpError, uuid } from '../lib/http.js';
 
 const str = z.string().trim();
@@ -92,9 +93,7 @@ export function datevRoutes(db: Db) {
      */
     app.post('/integrations/datev/owners', async (req) => {
       const b = z.object({ text: z.string().max(2_000_000), dryRun: z.boolean().default(false) }).parse(req.body);
-      const us = await db.select({ id: users.id, name: users.name, email: users.email }).from(users).where(eq(users.archived, false));
-      const byMail = new Map(us.map((u) => [u.email.toLowerCase(), u.id])); const byName = new Map<string, string | null>();
-      for (const u of us) { const k = nameKey(u.name); byName.set(k, byName.has(k) ? null : u.id); }
+      const resolve = await userResolver(db);
       const cl = new Map((await db.select({ id: clients.id, number: clients.number, ownerId: clients.ownerId }).from(clients)).filter((c) => c.number).map((c) => [c.number!, c]));
       const unknownClients: string[] = []; const unknownUsers = new Set<string>(); let updated = 0; let unchanged = 0;
       const todo: { id: string; owner: string }[] = [];
@@ -105,7 +104,7 @@ export function datevRoutes(db: Db) {
         const numRaw = m?.[1]?.trim().replace(/^"|"$/g, ''); const whoRaw = m?.[2]?.split(/[;\t]/)[0]?.trim().replace(/^"|"$/g, '');
         if (!numRaw || !whoRaw || /^(mandant|nummer|nr)/i.test(numRaw)) continue; // Kopfzeile / leere Zeilen
         const c = cl.get(numRaw); if (!c) { unknownClients.push(numRaw); continue; }
-        const uid = byMail.get(whoRaw.toLowerCase()) ?? byName.get(nameKey(whoRaw)) ?? null;
+        const uid = resolve(whoRaw);
         if (!uid) { unknownUsers.add(whoRaw); continue; }
         if (c.ownerId === uid) unchanged++; else { todo.push({ id: c.id, owner: uid }); updated++; }
       }

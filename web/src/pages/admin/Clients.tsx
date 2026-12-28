@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, FlaskConical, Home, ListChecks, Loader2, Plus, Search, Trash2 } from 'lucide-react';
+import { Building2, FlaskConical, Home, ListChecks, Loader2, Plus, Search, Trash2, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api, type Client, type Service, type User } from '../../api';
 import { Card, ConfirmDialog, ErrorMsg, formData, post, useApiMutation } from '../../ui';
@@ -15,6 +15,7 @@ export function Clients() {
   const [inactive, setInactive] = useState(false);
   const [svc, setSvc] = useState<Client | null>(null);
   const [del, setDel] = useState<Client | null>(null);
+  const [acc, setAcc] = useState<Client | null>(null);
   useEffect(() => { const t = setTimeout(() => setDq(q.trim()), 200); return () => clearTimeout(t); }, [q]);
 
   const list = useInfiniteQuery({
@@ -68,6 +69,7 @@ export function Clients() {
                 </select>
               )}
               {c.source === 'demo' && <span className="badge" title="Testdaten">Test</span>}
+              {c.kind !== 'internal' && <button type="button" className="btn sm" onClick={() => setAcc(c)} title="Wer diesen Mandanten sehen darf"><Users size={14} /> Zugriff</button>}
               <button type="button" className="btn sm" onClick={() => setSvc(c)}><ListChecks size={14} /> {c.kind === 'internal' ? 'Kategorien' : 'Leistungen'} ({c.serviceCount})</button>
               {c.kind !== 'internal' && (
                 <>
@@ -103,6 +105,7 @@ export function Clients() {
         <ErrorMsg error={demo.error ?? demoOff.error} />
       </Card>
 
+      {acc && <AccessDialog client={acc} users={users.data ?? []} onClose={() => setAcc(null)} />}
       {svc && <ServicesDialog client={svc} onClose={() => { setSvc(null); void qc.invalidateQueries({ queryKey: ['clients-admin'] }); }} />}
       {del && (
         <ConfirmDialog title={`Mandant „${del.name}“ löschen?`} confirmLabel="Endgültig löschen" pending={remove.isPending} error={remove.error} onConfirm={() => remove.mutate(del.id)} onCancel={() => setDel(null)}>
@@ -137,6 +140,24 @@ function ServicesDialog({ client, onClose }: { client: Client; onClose: () => vo
         </form>
         <ErrorMsg error={add.error ?? patch.error ?? del.error} />
       </div>
+    </ConfirmDialog>
+  );
+}
+
+/** Wer den Mandanten außer dem Betreuer sehen darf (wirkt, wenn „Mitarbeiter sehen nur ihre eigenen Mandanten“ an ist) */
+function AccessDialog({ client, users, onClose }: { client: Client; users: User[]; onClose: () => void }) {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['client-access', client.id], queryFn: () => api<{ ownerId: string | null; userIds: string[] }>(`/clients/${client.id}/access`) });
+  const [sel, setSel] = useState<string[] | null>(null);
+  const ids = sel ?? q.data?.userIds ?? [];
+  const save = useApiMutation((userIds: string[]) => api(`/clients/${client.id}/access`, { method: 'PUT', body: { userIds } }), [['client-access', client.id]], onClose);
+  const toggle = (id: string) => setSel(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
+  return (
+    <ConfirmDialog title={`Zugriff: ${client.name}`} confirmLabel="Speichern" pending={save.isPending} error={save.error} onConfirm={() => { save.mutate(ids); void qc.invalidateQueries({ queryKey: ['clients'] }); }} onCancel={onClose}>
+      <p className="muted small">Der Betreuer sieht den Mandanten immer. Die Teamleitung sieht alle. Diese Freigaben gelten, wenn unter Einstellungen → Allgemein „Mitarbeiter sehen nur ihre eigenen Mandanten“ eingeschaltet ist.</p>
+      {q.isLoading ? <p className="muted">Lädt …</p> : (users.filter((u) => !u.archived && u.role !== 'chef' && u.id !== q.data?.ownerId)).map((u) => (
+        <label key={u.id} className="switch" style={{ display: 'flex' }}><input type="checkbox" checked={ids.includes(u.id)} onChange={() => toggle(u.id)} /><span>{u.name}</span></label>
+      ))}
     </ConfirmDialog>
   );
 }

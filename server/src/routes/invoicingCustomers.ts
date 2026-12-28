@@ -8,6 +8,7 @@ import type { Db } from '../db/index.js';
 
 import { clients, clientServices, timeEntries, users, invoiceCustomers, invoices } from '../db/schema.js';
 
+import { assertClientAccess } from '../lib/clientAccess.js';
 import { HttpError } from '../lib/http.js';
 
 import { missingCustomer } from '../lib/invoiceSettings.js';
@@ -52,6 +53,7 @@ export function registerCustomers(app: FastifyInstance, db: Db) {
     /** Mandant als Kunde übernehmen: legt den Kunden an (Nummer und Name des Mandanten) oder liefert den bereits verknüpften */
     app.post('/invoicing/customers/from-client', async (req, reply) => {
       const { clientId } = z.object({ clientId: uuid }).parse(req.body);
+      await assertClientAccess(db, req.user!, clientId);
       const [cl] = await db.select().from(clients).where(eq(clients.id, clientId));
       if (!cl) throw new HttpError(404, 'Mandant nicht gefunden');
       if (cl.kind === 'internal') throw new HttpError(400, '„Intern“ ist kein Kunde', 'validation');
@@ -74,6 +76,7 @@ export function registerCustomers(app: FastifyInstance, db: Db) {
       const q = z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).parse(req.query);
       const [cust] = await db.select().from(invoiceCustomers).where(eq(invoiceCustomers.id, id));
       if (!cust) throw new HttpError(404, 'Kunde nicht gefunden');
+      if (cust.clientId) await assertClientAccess(db, req.user!, cust.clientId);
       if (!cust.clientId) return { linked: false, client: null, totalMinutes: 0, count: 0, byService: [], byUser: [], entries: [] };
       const [cl] = await db.select({ id: clients.id, name: clients.name, number: clients.number }).from(clients).where(eq(clients.id, cust.clientId));
       const where = and(

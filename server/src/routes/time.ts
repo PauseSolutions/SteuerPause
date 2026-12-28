@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { config } from '../config.js';
 import type { Db } from '../db/index.js';
 import { clients, clientServices, timeEntries, users } from '../db/schema.js';
+import { assertClientAccess } from '../lib/clientAccess.js';
 import { isPrivileged, requireRole, type AuthUser } from '../lib/auth.js';
 import { localDate } from '../lib/dates.js';
 import { blockingMessage, dayIssues, spansOnDays } from '../lib/compliance.js';
@@ -135,7 +136,7 @@ export function timeRoutes(db: Db) {
   const warningsFor = (spans: Parameters<typeof dayIssues>[0]) => dayIssues(spans).map((i) => i.message);
 
   /** Mandant (bzw. „Intern“) und Leistung (bzw. Kategorie) müssen existieren, die Leistung gehört zum Mandanten, beides ist aktiv (außer unverändert beim Bearbeiten) */
-  async function checkTarget(clientId: string, serviceId: string, current?: { clientId: string | null; serviceId: string | null }) {
+  async function checkTarget(actor: AuthUser, clientId: string, serviceId: string, current?: { clientId: string | null; serviceId: string | null }) {
     const [row] = await db
       .select({ clientActive: clients.active, serviceActive: clientServices.active, serviceClient: clientServices.clientId })
       .from(clients)
@@ -144,6 +145,7 @@ export function timeRoutes(db: Db) {
     if (!row) throw new HttpError(404, 'Mandant nicht gefunden');
     if (row.serviceClient !== clientId) throw new HttpError(400, 'Diese Leistung gehört nicht zum gewählten Mandanten', 'validation');
     const unchanged = current?.clientId === clientId && current?.serviceId === serviceId;
+    if (current?.clientId !== clientId) await assertClientAccess(db, actor, clientId); // bestehende Einträge dürfen ihren Mandanten behalten
     if (!unchanged && (!row.clientActive || !row.serviceActive)) throw new HttpError(400, 'Mandant oder Leistung ist archiviert', 'client_archived');
   }
 
@@ -281,7 +283,7 @@ export function timeRoutes(db: Db) {
       const uid = body.userId ?? req.user!.id;
       const acts = body.activities ?? (body.clientId && body.serviceId ? [{ clientId: body.clientId, serviceId: body.serviceId, description: body.description }] : []);
       if (!acts.length) throw new HttpError(400, 'Bitte Mandant und Leistung wählen', 'validation');
-      for (const a of acts) await checkTarget(a.clientId, a.serviceId);
+      for (const a of acts) await checkTarget(req.user!, a.clientId, a.serviceId);
       const parts = splitAroundBreak(body.startedAt, body.endedAt, body);
       const slices = allocate(parts, acts);
       await assertUnlocked(db, req.user!, ...parts.map((p) => day(p.startedAt)));
@@ -323,9 +325,9 @@ export function timeRoutes(db: Db) {
       await assertNoOverlap(existing.userId, parts, id);
       const spans = await checkBreaks(existing.userId, parts, id);
 
-      if (body.activities) for (const a of body.activities) await checkTarget(a.clientId, a.serviceId, existing);
+      if (body.activities) for (const a of body.activities) await checkTarget(req.user!, a.clientId, a.serviceId, existing);
       if (!!body.clientId !== !!body.serviceId) throw new HttpError(400, 'Mandant und Leistung immer zusammen angeben', 'validation');
-      if (body.clientId && body.serviceId) await checkTarget(body.clientId, body.serviceId, existing);
+      if (body.clientId && body.serviceId) await checkTarget(req.user!, body.clientId, body.serviceId, existing);
       const clientId = body.clientId ?? existing.clientId, serviceId = body.serviceId ?? existing.serviceId;
       const description = body.description ?? existing.description;
       const now = new Date();

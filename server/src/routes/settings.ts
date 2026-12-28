@@ -33,6 +33,7 @@ export function settingsRoutes(db: Db) {
           defaultDay: dayTemplateBody,
           companyName: z.string().trim().min(1, 'Bitte einen Firmennamen angeben').max(120),
           sickNoteAfterDays: z.number().int().min(1).max(30).nullable(),
+          clientAccessRestricted: z.boolean(),
         })
         .partial()
         .parse(req.body);

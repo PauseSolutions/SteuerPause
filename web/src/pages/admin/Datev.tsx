@@ -132,24 +132,30 @@ export function DatevTab() {
       </Card>
 
       <OwnersCard onDone={refresh} />
+      <AccessCard onDone={refresh} />
     </>
   );
 }
 
-/** Betreuer der Mandanten per Liste setzen (DATEV liefert sie nicht): je Zeile „Mandantennummer;Name oder E-Mail“ */
-function OwnersCard({ onDone }: { onDone: () => void }) {
+interface ListResult { dryRun: boolean; updated?: number; unchanged?: number; clients?: number; grants?: number; unknownClientCount: number; unknownClients: string[]; unknownUsers: string[] }
+
+/** Zuordnung per Liste einlesen (Betreuer oder Zugriff): je Zeile „Mandantennummer;Name oder E-Mail“, erst prüfen, dann übernehmen */
+function ListCard({ title, intro, placeholder, endpoint, extra, summary, onDone }: {
+  title: string; intro: React.ReactNode; placeholder: string; endpoint: string; extra?: object;
+  summary: (r: ListResult) => string; onDone: () => void;
+}) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<unknown>(null);
-  const [res, setRes] = useState<{ dryRun: boolean; updated: number; unchanged: number; unknownClientCount: number; unknownClients: string[]; unknownUsers: string[] } | null>(null);
+  const [res, setRes] = useState<ListResult | null>(null);
   const go = async (dryRun: boolean) => {
     setBusy(true); setErr(null);
-    try { setRes(await api('/integrations/datev/owners', { method: 'POST', body: { text, dryRun } })); if (!dryRun) onDone(); } catch (e) { setErr(e); } finally { setBusy(false); }
+    try { setRes(await api<ListResult>(endpoint, { method: 'POST', body: { text, dryRun, ...extra } })); if (!dryRun) onDone(); } catch (e) { setErr(e); } finally { setBusy(false); }
   };
   return (
-    <Card title="Betreuer der Mandanten per Liste setzen">
-      <p className="muted">Eine Zeile je Mandant: <code>Mandantennummer;Name oder E-Mail des Betreuers</code> (z. B. aus Excel kopiert, Name auch als „Nachname, Vorname“). „Prüfen“ ändert nichts.</p>
-      <textarea rows={6} value={text} onChange={(e) => setText(e.target.value)} aria-label="Liste Mandant und Betreuer" placeholder={'10001;Anna Beispiel\n10002;max@kanzlei.de'} style={{ width: '100%' }} />
+    <Card title={title}>
+      <p className="muted">{intro}</p>
+      <textarea rows={6} value={text} onChange={(e) => setText(e.target.value)} aria-label={title} placeholder={placeholder} style={{ width: '100%' }} />
       <ErrorMsg error={err} />
       <div className="row" style={{ marginTop: '.5rem' }}>
         <button type="button" className="btn" disabled={busy || !text.trim()} onClick={() => void go(true)}>Prüfen</button>
@@ -157,11 +163,33 @@ function OwnersCard({ onDone }: { onDone: () => void }) {
       </div>
       {res && (
         <p role="status" className="small" style={{ marginBottom: 0 }}>
-          {res.dryRun ? 'Prüfung: ' : 'Übernommen: '}{res.updated} Mandanten {res.dryRun ? 'würden geändert' : 'geändert'}, {res.unchanged} unverändert.
+          {res.dryRun ? 'Prüfung: ' : 'Übernommen: '}{summary(res)}
           {res.unknownClientCount > 0 && <> Unbekannte Mandantennummern ({res.unknownClientCount}): {res.unknownClients.join(', ')}{res.unknownClientCount > res.unknownClients.length ? ' …' : ''}.</>}
           {res.unknownUsers.length > 0 && <> Kein Benutzer gefunden für: {res.unknownUsers.join(', ')}.</>}
         </p>
       )}
     </Card>
+  );
+}
+
+export function OwnersCard({ onDone }: { onDone: () => void }) {
+  return (
+    <ListCard
+      title="Betreuer der Mandanten per Liste setzen" endpoint="/integrations/datev/owners" onDone={onDone} placeholder={'10001;Anna Beispiel\n10002;max@kanzlei.de'}
+      intro={<>Eine Zeile je Mandant: <code>Mandantennummer;Name oder E-Mail des Betreuers</code> (z. B. aus Excel kopiert, Name auch als „Nachname, Vorname“). Der Betreuer sieht den Mandanten immer.</>}
+      summary={(r) => `${r.updated} Mandanten ${r.dryRun ? 'würden geändert' : 'geändert'}, ${r.unchanged} unverändert.`}
+    />
+  );
+}
+
+export function AccessCard({ onDone }: { onDone: () => void }) {
+  const [replace, setReplace] = useState(false);
+  return (
+    <ListCard
+      title="Zugriff auf Mandanten per Liste setzen" endpoint="/clients/access/bulk" extra={{ mode: replace ? 'replace' : 'add' }} onDone={onDone} placeholder={'10001;Anna Beispiel|max@kanzlei.de\n10002;Anna Beispiel'}
+      intro={<>Wer einen Mandanten sehen darf (zusätzlich zum Betreuer). Eine Zeile je Mandant: <code>Mandantennummer;Person|Person</code>, Person = Name oder E-Mail. Gilt nur, wenn unter Einstellungen → Allgemein „Mitarbeiter sehen nur ihre eigenen Mandanten“ an ist. Dieselbe Liste geht auch per API: <code>POST /api/clients/access/bulk</code> mit API-Schlüssel.
+        <label className="switch" style={{ display: 'flex', marginTop: '.5rem' }}><input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} /><span>Bisherige Freigaben der genannten Mandanten ersetzen (sonst ergänzen)</span></label></>}
+      summary={(r) => `${r.grants} Freigaben für ${r.clients} Mandanten ${r.dryRun ? 'würden gesetzt' : 'gesetzt'}.`}
+    />
   );
 }

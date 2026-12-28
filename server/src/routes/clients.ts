@@ -2,8 +2,9 @@ import { and, asc, desc, eq, ilike, inArray, ne, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Db } from '../db/index.js';
-import { clients, clientServices, timeEntries, users } from '../db/schema.js';
+import { clientAccess, clients, clientServices, timeEntries, users } from '../db/schema.js';
 import { requireRole } from '../lib/auth.js';
+import { assertClientAccess, clientScope, userResolver, visibleClients } from '../lib/clientAccess.js';
 import { clientsWithInvoices } from '../lib/clientGuard.js';
 import { HttpError, uuid } from '../lib/http.js';
 
@@ -30,6 +31,8 @@ export const demoName = (i: number) => `${BRANCHES[Math.floor(i / SURNAMES.lengt
 const nameSchema = z.string().trim().min(1, 'Bitte einen Namen angeben').max(200);
 const numberSchema = z.string().trim().max(20).nullish().transform((v) => v || null);
 
+const chunked = <T>(a: T[], n = 200): T[][] => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, (i + 1) * n));
+
 export function clientRoutes(db: Db) {
   const dupeNumber = () => new HttpError(409, 'Diese Mandantennummer ist schon vergeben', 'name_taken');
 
@@ -44,8 +47,10 @@ export function clientRoutes(db: Db) {
     app.get('/clients', async (req) => {
       const q = z.object({ q: z.string().trim().max(100).optional(), limit: z.coerce.number().int().min(1).max(100).default(30), offset: z.coerce.number().int().min(0).default(0), inactive: z.enum(['0', '1']).default('0'), mine: z.enum(['0', '1']).default('0') }).parse(req.query);
       const me = req.user!.id;
+      const scope = await clientScope(db, req.user!);
       const term = q.q?.replace(/[%_\\]/g, (m) => `\\${m}`);
       const where = and(
+        visibleClients(scope),
         q.inactive === '1' ? undefined : eq(clients.active, true),
         q.mine === '1' ? or(eq(clients.ownerId, me), eq(clients.kind, 'internal')) : undefined,
         term ? or(ilike(clients.name, `%${term}%`), ilike(sql`coalesce(${clients.number}, '')`, `${term}%`)) : undefined,
@@ -66,12 +71,13 @@ export function clientRoutes(db: Db) {
 
     /** „Zuletzt verwendet“: die letzten Kombinationen aus Mandant und Leistung der angemeldeten Person (für Ein-Klick-Erfassung) */
     app.get('/clients/recent', async (req) => {
+      const visible = visibleClients(await clientScope(db, req.user!));
       const rows = await db
         .select({ clientId: timeEntries.clientId, serviceId: timeEntries.serviceId, clientName: clients.name, clientNumber: clients.number, kind: clients.kind, serviceName: clientServices.name, at: sql<Date>`max(${timeEntries.startedAt})` })
         .from(timeEntries)
         .innerJoin(clients, eq(clients.id, timeEntries.clientId))
         .innerJoin(clientServices, eq(clientServices.id, timeEntries.serviceId))
-        .where(and(eq(timeEntries.userId, req.user!.id), eq(clients.active, true), eq(clientServices.active, true)))
+        .where(and(eq(timeEntries.userId, req.user!.id), eq(clients.active, true), eq(clientServices.active, true), visible))
         .groupBy(timeEntries.clientId, timeEntries.serviceId, clients.name, clients.number, clients.kind, clientServices.name)
         .orderBy(desc(sql`max(${timeEntries.startedAt})`))
         .limit(8);
@@ -83,7 +89,7 @@ export function clientRoutes(db: Db) {
         .select({ clientId: clients.id, clientName: clients.name, clientNumber: clients.number, kind: clients.kind, serviceId: clientServices.id, serviceName: clientServices.name })
         .from(clients)
         .innerJoin(clientServices, and(eq(clientServices.clientId, clients.id), eq(clientServices.active, true)))
-        .where(and(eq(clients.ownerId, req.user!.id), eq(clients.active, true)))
+        .where(and(eq(clients.ownerId, req.user!.id), eq(clients.active, true), visible))
         .orderBy(asc(clients.name), asc(clientServices.sort))
         .limit(200);
       const firstPer = new Map<string, (typeof own)[number]>();
@@ -95,6 +101,7 @@ export function clientRoutes(db: Db) {
     app.get('/clients/:id/services', async (req) => {
       const { id } = z.object({ id: uuid }).parse(req.params);
       const all = req.user!.role === 'chef' && (req.query as { all?: string }).all === '1';
+      await assertClientAccess(db, req.user!, id);
       const [c] = await db.select().from(clients).where(eq(clients.id, id));
       if (!c) throw new HttpError(404, 'Mandant nicht gefunden');
       return db
@@ -169,6 +176,56 @@ export function clientRoutes(db: Db) {
       const gone = await db.delete(clientServices).where(and(eq(clientServices.id, p.sid), eq(clientServices.clientId, p.id))).returning({ id: clientServices.id });
       if (!gone.length) throw new HttpError(404, 'Leistung nicht gefunden');
       return { ok: true };
+    });
+
+    /** Wer außer dem Betreuer auf den Mandanten zugreifen darf */
+    app.get('/clients/:id/access', chef, async (req) => {
+      const { id } = z.object({ id: uuid }).parse(req.params);
+      const [c] = await db.select({ ownerId: clients.ownerId }).from(clients).where(eq(clients.id, id));
+      if (!c) throw new HttpError(404, 'Mandant nicht gefunden');
+      return { ownerId: c.ownerId, userIds: (await db.select({ u: clientAccess.userId }).from(clientAccess).where(eq(clientAccess.clientId, id))).map((r) => r.u) };
+    });
+
+    app.put('/clients/:id/access', chef, async (req) => {
+      const { id } = z.object({ id: uuid }).parse(req.params);
+      const { userIds } = z.object({ userIds: z.array(uuid).max(500) }).parse(req.body);
+      const [c] = await db.select({ id: clients.id }).from(clients).where(eq(clients.id, id));
+      if (!c) throw new HttpError(404, 'Mandant nicht gefunden');
+      const ids = [...new Set(userIds)];
+      if (ids.length && (await db.select({ id: users.id }).from(users).where(inArray(users.id, ids))).length !== ids.length) throw new HttpError(400, 'Unbekannter Benutzer in der Liste', 'validation');
+      await db.transaction(async (tx) => {
+        await tx.delete(clientAccess).where(eq(clientAccess.clientId, id));
+        if (ids.length) await tx.insert(clientAccess).values(ids.map((userId) => ({ clientId: id, userId })));
+      });
+      return { userIds: ids };
+    });
+
+    /**
+     * Zugriffe in einem Rutsch setzen (auch per API-Schlüssel): je Zeile `Mandantennummer;Name oder E-Mail` – mehrere Personen mit `|` trennen.
+     * `mode` „add“ ergänzt, „replace“ ersetzt die Freigaben der genannten Mandanten. Mit `dryRun` wird nur geprüft.
+     */
+    app.post('/clients/access/bulk', chef, async (req) => {
+      const b = z.object({ text: z.string().max(2_000_000), mode: z.enum(['add', 'replace']).default('add'), dryRun: z.boolean().default(false) }).parse(req.body);
+      const resolve = await userResolver(db);
+      const byNumber = new Map((await db.select({ id: clients.id, number: clients.number }).from(clients)).filter((c) => c.number).map((c) => [c.number!, c.id]));
+      const want = new Map<string, Set<string>>(); const unknownClients = new Set<string>(); const unknownUsers = new Set<string>();
+      for (const raw of b.text.split(/\r?\n/)) {
+        const m = raw.trim().match(/^([^;\t,]+)[;\t,]\s*(.+)$/);
+        const number = m?.[1]?.trim().replace(/^"|"$/g, ''); if (!number || /^(mandant|nummer|nr)/i.test(number)) continue;
+        const clientId = byNumber.get(number); if (!clientId) { unknownClients.add(number); continue; }
+        for (const who of m![2]!.split(/[|;\t]/).map((x) => x.trim().replace(/^"|"$/g, '')).filter(Boolean)) {
+          const uid = resolve(who); if (!uid) { unknownUsers.add(who); continue; }
+          (want.get(clientId) ?? want.set(clientId, new Set()).get(clientId)!).add(uid);
+        }
+      }
+      let grants = 0;
+      for (const set of want.values()) grants += set.size;
+      if (!b.dryRun) await db.transaction(async (tx) => {
+        if (b.mode === 'replace') for (const part of chunked([...want.keys()])) await tx.delete(clientAccess).where(inArray(clientAccess.clientId, part));
+        const rows = [...want].flatMap(([clientId, set]) => [...set].map((userId) => ({ clientId, userId })));
+        for (const part of chunked(rows, 500)) await tx.insert(clientAccess).values(part).onConflictDoNothing();
+      });
+      return { dryRun: b.dryRun, clients: want.size, grants, unknownClients: [...unknownClients].slice(0, 50), unknownClientCount: unknownClients.size, unknownUsers: [...unknownUsers].slice(0, 50) };
     });
 
     /** Testdaten: erfundene Mandanten mit je 5 Standard-Leistungen (zum Ausprobieren der Zeiterfassung) */

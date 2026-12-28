@@ -100,3 +100,16 @@ In der **neuen** Installation (als Administrator) unter *Einstellungen → Expor
 ## DATEV anbinden
 
 *Einstellungen → DATEV*: Adresse von DATEVconnect (z. B. `http://datev-server:58454/datev/api`), Benutzer und Passwort eintragen, „Verbindung testen“ zeigt Anzahl, erkanntes Zuständigen-Feld und die Rohdaten; Der Abgleich läuft stündlich automatisch; „Jetzt abgleichen“ startet ihn sofort. DATEV liefert den Betreuer nicht – er wird unter Einstellungen → Mandanten oder per Liste (Nummer;Name) gesetzt. Dort steht auch der Mitarbeiter-Abgleich (welche DATEV-Mitarbeiter haben keinen Benutzer).
+
+### Mandanten-Zugriff (wer sieht welche Mandanten)
+
+*Einstellungen → Allgemein → Mandanten-Zugriff*: Ist „Mitarbeiter sehen nur ihre eigenen Mandanten“ an, sehen Mitarbeiter nur „Intern“, die Mandanten, die sie betreuen, und die für sie freigegebenen (die Teamleitung sieht alle). Ist DATEV angebunden, gilt das nur für Mitarbeiter, die mit einem DATEV-Mitarbeiter verknüpft sind; alle anderen sehen nur „Intern“. Das gilt in der Zeiterfassung, bei „Zuletzt verwendet“ und bei „Mandant als Kunde übernehmen“ – auch direkt per API.
+
+DATEV liefert die Zuständigkeit nicht mit, deshalb pflegst du sie hier: je Mandant unter *Einstellungen → Mandanten → Zugriff*, oder in einem Rutsch per Liste (*DATEV → Zugriff auf Mandanten per Liste setzen*) bzw. per API mit API-Schlüssel:
+
+```
+POST /api/clients/access/bulk
+{ "text": "10001;Anna Beispiel|max@kanzlei.de\n10002;Anna Beispiel", "mode": "add", "dryRun": false }
+```
+
+Vor dem Einschalten Betreuer und Freigaben setzen, sonst sehen Mitarbeiter keine Mandanten. Der Schalter ist standardmäßig aus.
