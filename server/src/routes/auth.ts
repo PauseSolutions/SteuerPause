@@ -106,7 +106,7 @@ export function authRoutes(db: Db) {
       const id = createHash('sha256').update(token).digest('hex');
       const [r] = await db.select().from(passwordResets).where(and(eq(passwordResets.id, id), isNull(passwordResets.usedAt), gt(passwordResets.expiresAt, new Date())));
       if (!r) throw new HttpError(400, 'Dieser Link ist ungültig oder abgelaufen. Bitte fordere einen neuen an.', 'invalid_token');
-      await db.update(users).set({ passwordHash: await hashPassword(password) }).where(eq(users.id, r.userId));
+      await db.update(users).set({ passwordHash: await hashPassword(password), mustChangePassword: false }).where(eq(users.id, r.userId));
       await db.update(passwordResets).set({ usedAt: new Date() }).where(eq(passwordResets.userId, r.userId));
       await revokeSessions(db, r.userId);
       const [u] = await db.select({ email: users.email }).from(users).where(eq(users.id, r.userId));

@@ -181,3 +181,63 @@ describe('Passwort vergessen', () => {
     expect(sent).toHaveLength(0);
   });
 });
+
+describe('Aktivierung und Passwort durch die Teamleitung', () => {
+  beforeAll(async () => {
+    cookies.clear();
+    const { users } = await import('../src/db/schema.js'); const { hashPassword } = await import('../src/lib/auth.js'); const { eq, inArray } = await import('drizzle-orm');
+    await handle.db.update(users).set({ passwordHash: await hashPassword('passwort-12345'), mustChangePassword: false, active: true }).where(inArray(users.email, ['chef@t.de', 'ma@t.de']));
+    void eq;
+  });
+  const base = { name: 'Neu Person', role: 'ma', state: null, employmentStart: '2027-01-01', employmentEnd: null, openingOvertimeHours: 0, weeklyHours: 40, vacationDays: 30, workdays: '12345' };
+  it('Neuer Mitarbeiter ohne Passwort: Aktivierungs-Mail, Link setzt das Passwort, danach Anmeldung', async () => {
+    sent.length = 0;
+    const h = await chef();
+    expect((await app.inject({ method: 'POST', url: '/api/users', headers: h, payload: { ...base, email: 'neu@t.de' } })).statusCode).toBe(400); // weder Passwort noch Aktivierung
+    const r = await app.inject({ method: 'POST', url: '/api/users', headers: h, payload: { ...base, email: 'neu@t.de', sendActivation: true } });
+    expect(r.statusCode).toBe(201);
+    await idle();
+    expect(to()).toEqual(['neu@t.de']);
+    const mail = sent[0]!.message;
+    expect(mail.subject).toMatch(/freigeschaltet/);
+    const token = /token=([\w-]+)/.exec(mail.body.content)![1]!;
+    expect(await login('neu@t.de')).toBeNull(); // ohne Aktivierung keine Anmeldung
+    expect((await app.inject({ method: 'POST', url: '/api/auth/reset', payload: { token, password: 'mein-neues-passwort' } })).statusCode).toBe(200);
+    expect(await login('neu@t.de', 'mein-neues-passwort')).not.toBeNull();
+    expect((await app.inject({ method: 'POST', url: '/api/auth/reset', payload: { token, password: 'nochmal-ein-passwort' } })).statusCode).toBe(400); // Link nur einmal
+  });
+  it('Aktivierungs-Mail erneut senden: nur Chef, nur aktive Konten, alter Link wird ungültig', async () => {
+    const id = (await app.inject({ url: '/api/users', headers: await chef() })).json().find((u: { email: string }) => u.email === 'ma@t.de').id;
+    expect((await app.inject({ method: 'POST', url: `/api/users/${id}/activation`, headers: await ma() })).statusCode).toBe(403);
+    sent.length = 0;
+    expect((await app.inject({ method: 'POST', url: `/api/users/${id}/activation`, headers: await chef() })).statusCode).toBe(200);
+    await app.inject({ method: 'POST', url: `/api/users/${id}/activation`, headers: await chef() });
+    await idle();
+    expect(sent).toHaveLength(2);
+    const t = (m: any) => /token=([\w-]+)/.exec(m.message.body.content)![1]!;
+    expect((await app.inject({ method: 'POST', url: '/api/auth/reset', payload: { token: t(sent[0]), password: 'altes-link-passwort' } })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'POST', url: '/api/auth/reset', payload: { token: t(sent[1]), password: 'passwort-12345' } })).statusCode).toBe(200); // zurück auf das Test-Passwort
+    cookies.delete('ma@t.de');
+  });
+  it('Chef setzt Passwort: Mitarbeiter bekommt Hinweis-Mail ohne Passwort, muss es ändern, alte Sitzungen enden', async () => {
+    const id = (await app.inject({ url: '/api/users', headers: await chef() })).json().find((u: { email: string }) => u.email === 'ma@t.de').id;
+    const oldSession = await ma();
+    sent.length = 0;
+    expect((await app.inject({ method: 'PATCH', url: `/api/users/${id}`, headers: await chef(), payload: { password: 'vom-chef-gesetzt-1' } })).statusCode).toBe(200);
+    await idle();
+    expect(to()).toEqual(['ma@t.de']);
+    expect(sent[0]!.message.subject).toMatch(/Passwort wurde geändert/);
+    expect(JSON.stringify(sent[0]!.message)).not.toContain('vom-chef-gesetzt-1');
+    expect((await app.inject({ url: '/api/auth/me', headers: oldSession })).statusCode).toBe(401);
+    const l = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'ma@t.de', password: 'vom-chef-gesetzt-1' } });
+    expect(l.json().mustChangePassword).toBe(true);
+    // Chef ändert nur sein eigenes Passwort: keine Mail, keine Änderungspflicht
+    sent.length = 0;
+    const cid = (await app.inject({ url: '/api/users', headers: await chef() })).json().find((u: { email: string }) => u.email === 'chef@t.de').id;
+    await app.inject({ method: 'PATCH', url: `/api/users/${cid}`, headers: await chef(), payload: { password: 'passwort-12345' } });
+    await idle();
+    expect(sent).toHaveLength(0);
+    await app.inject({ method: 'PATCH', url: `/api/users/${id}`, headers: await chef(), payload: { password: 'passwort-12345' } });
+    cookies.delete('ma@t.de'); cookies.delete('chef@t.de');
+  });
+});

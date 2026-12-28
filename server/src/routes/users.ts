@@ -1,9 +1,10 @@
-import { and, eq, ne } from 'drizzle-orm';
+import { createHash, randomBytes } from 'node:crypto';
+import { and, eq, isNull, ne } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { config } from '../config.js';
 import type { Db } from '../db/index.js';
-import { absences, timeEntries, users, vacationEntitlements, workSchedules } from '../db/schema.js';
+import { absences, passwordResets, timeEntries, users, vacationEntitlements, workSchedules } from '../db/schema.js';
 import { hashPassword, isPrivileged, requireRole, revokeSessions, tokenFromRequest } from '../lib/auth.js';
 import { prorateForExit, recalcAbsenceDays, resolveEntitlement } from '../lib/services.js';
 import { localDate } from '../lib/dates.js';
@@ -11,6 +12,7 @@ import { effectiveState, getSettings } from '../lib/settings.js';
 import { STATE_CODES } from '../lib/holidays.js';
 import { dateStr, HttpError, uuid } from '../lib/http.js';
 import { queueUserSync } from '../lib/m365.js';
+import { activationMail, appBase, mailReady, passwordChangedMail, queueMail } from '../lib/mail.js';
 import { normalizeWorkdays, scheduleOn, workdaysLabel } from '../lib/schedule.js';
 
 const publicCols = {
@@ -92,16 +94,40 @@ export function userRoutes(db: Db) {
       return [...out.entries()].map(([userId, schedule]) => ({ userId, schedule }));
     });
 
+    /** Aktivierungs-Link (7 Tage, einmalig) per E-Mail; frühere offene Links werden ungültig */
+    const sendActivation = async (u: { id: string; name: string; email: string }, origin?: string) => {
+      if (!(await mailReady(db))) throw new HttpError(400, 'Der E-Mail-Versand ist nicht eingerichtet (Einstellungen → Benachrichtigungen bzw. Office 365). Bitte stattdessen ein Passwort selbst setzen und persönlich mitteilen.', 'validation');
+      const base = await appBase(db, origin);
+      if (!base) throw new HttpError(400, 'Es ist keine App-Adresse eingestellt (Einstellungen → Benachrichtigungen).', 'validation');
+      await db.update(passwordResets).set({ usedAt: new Date() }).where(and(eq(passwordResets.userId, u.id), isNull(passwordResets.usedAt)));
+      const token = randomBytes(32).toString('base64url');
+      await db.insert(passwordResets).values({ id: createHash('sha256').update(token).digest('hex'), userId: u.id, expiresAt: new Date(Date.now() + 7 * 24 * 3600_000) });
+      queueMail(db, activationMail(u.name, `${base}/passwort-zuruecksetzen?token=${token}`, u.email));
+    };
+
+    /** Aktivierungs-E-Mail (neu) senden: die Person legt damit selbst ihr Passwort fest */
+    app.post('/users/:id/activation', { preHandler: requireRole('chef') }, async (req) => {
+      const { id } = z.object({ id: uuid }).parse(req.params);
+      const [u] = await db.select({ id: users.id, name: users.name, email: users.email, active: users.active, archived: users.archived }).from(users).where(eq(users.id, id));
+      if (!u) throw new HttpError(404, 'Benutzer nicht gefunden');
+      if (u.archived || !u.active) throw new HttpError(409, 'Das Konto ist inaktiv. Bitte zuerst auf „Aktiv“ stellen und speichern.', 'conflict');
+      await sendActivation(u, req.headers.origin as string | undefined);
+      return { ok: true, sentTo: u.email };
+    });
+
     app.post('/users', { preHandler: requireRole('chef') }, async (req, reply) => {
-      const { password, weeklyHours, monthlyHours, vacationDays, workdays, vacationWeekdays, ...rest } = userBody
+      const { password, sendActivation: invite, weeklyHours, monthlyHours, vacationDays, workdays, vacationWeekdays, ...rest } = userBody
         .partial({ active: true, archived: true, openingOvertimeHours: true, employmentEnd: true, timeBinding: true })
-        .extend({ password: z.string().min(10, 'Mindestens 10 Zeichen'), weeklyHours: weekly.nullish(), monthlyHours: monthly.nullish(), workdays: workdaysField.optional(), vacationWeekdays: vacationWeekdaysField, vacationDays: z.number().min(0).max(366).default(30) })
+        .extend({ password: z.string().min(10, 'Mindestens 10 Zeichen').optional(), sendActivation: z.boolean().optional(), weeklyHours: weekly.nullish(), monthlyHours: monthly.nullish(), workdays: workdaysField.optional(), vacationWeekdays: vacationWeekdaysField, vacationDays: z.number().min(0).max(366).default(30) })
         .refine((b) => !(b.weeklyHours != null && b.monthlyHours != null), basisMsg)
         .parse(req.body);
       if (rest.employmentEnd && rest.employmentEnd < rest.employmentStart) throw new HttpError(400, 'Das Vertragsende liegt vor dem Eintrittsdatum', 'validation');
+      if (!password && !invite) throw new HttpError(400, 'Bitte ein Passwort festlegen oder die Aktivierungs-E-Mail senden.', 'validation');
+      if (invite && !(await mailReady(db))) throw new HttpError(400, 'Der E-Mail-Versand ist nicht eingerichtet. Bitte ein Passwort festlegen und persönlich mitteilen.', 'validation');
       let created;
       try {
-        [created] = await db.insert(users).values({ ...rest, passwordHash: await hashPassword(password) }).returning(publicCols);
+        // ohne Passwort: zufälliges, unbekanntes Passwort – angemeldet wird erst nach der Aktivierung
+        [created] = await db.insert(users).values({ ...rest, passwordHash: await hashPassword(password ?? randomBytes(24).toString('base64url')) }).returning(publicCols);
       } catch (e) {
         if (/unique|duplicate/i.test(String((e as Error).message) + String((e as { cause?: Error }).cause?.message))) throw new HttpError(409, 'Diese E-Mail-Adresse ist bereits vergeben', 'email_taken');
         throw e;
@@ -109,6 +135,7 @@ export function userRoutes(db: Db) {
       await db.insert(workSchedules).values({ userId: created!.id, validFrom: rest.employmentStart, workdays: workdays ?? '12345', vacationWeekdays: vacationWeekdays ?? null, ...(monthlyHours != null ? { weeklyHours: null, monthlyHours } : { weeklyHours: weeklyHours ?? 40, monthlyHours: null }) });
       // Urlaubsanspruch für das laufende Jahr (später je Jahr anpassbar)
       await db.insert(vacationEntitlements).values({ userId: created!.id, year: Number(localDate(new Date(), config.timezone).slice(0, 4)), days: vacationDays });
+      if (invite) await sendActivation(created!, req.headers.origin as string | undefined);
       return reply.code(201).send((await withHours([created!]))[0]);
     });
 
@@ -143,7 +170,8 @@ export function userRoutes(db: Db) {
         const end = rest.employmentEnd !== undefined ? rest.employmentEnd : cur?.e;
         if (start && end && end < start) throw new HttpError(400, 'Das Vertragsende liegt vor dem Eintrittsdatum', 'validation');
       }
-      const set = { ...rest, ...(rest.archived === true ? { active: false } : {}), ...(password ? { passwordHash: await hashPassword(password) } : {}) };
+      const byOther = !!password && id !== req.user!.id; // Passwort durch Admin/Chef gesetzt: nur zur ersten Anmeldung, die Person ändert es danach selbst
+      const set = { ...rest, ...(rest.archived === true ? { active: false } : {}), ...(password ? { passwordHash: await hashPassword(password), ...(byOther ? { mustChangePassword: true } : {}) } : {}) };
       if (rest.email) {
         const [clash] = await db.select({ id: users.id }).from(users).where(and(eq(users.email, rest.email), ne(users.id, id)));
         if (clash) throw new HttpError(409, 'Diese E-Mail-Adresse ist bereits vergeben', 'email_taken');
@@ -166,6 +194,10 @@ export function userRoutes(db: Db) {
       });
       if (schedules) await recalcAbsenceDays(db); // andere Arbeitstage = andere Urlaubstage
       if (password) await revokeSessions(db, id, id === req.user!.id ? tokenFromRequest(req) : undefined); // neues Passwort: alte Sitzungen beenden
+      if (byOther && u && (await mailReady(db))) { // die Person erfährt, dass ihr Passwort geändert wurde (das Passwort selbst steht nie in der Mail)
+        const base = await appBase(db, req.headers.origin as string | undefined);
+        if (base) queueMail(db, passwordChangedMail(u.name, req.user!.name, base, u.email));
+      }
       if (rest.state !== undefined) await recalcAbsenceDays(db); // anderes Bundesland = andere Feiertage = andere Urlaubstage
       if (rest.name) queueUserSync(db, id); // Termine im Office-365-Kalender tragen den Namen
       return (await withHours([u]))[0];

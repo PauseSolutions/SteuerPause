@@ -171,6 +171,38 @@ export const passwordResetMail = (name: string, url: string, to: string): MailMe
   }),
 });
 
+/** Aktivierung: das Konto wurde freigeschaltet, die Person legt per Link ihr Passwort fest */
+export const activationMail = (name: string, url: string, to: string): MailMessage => ({
+  to,
+  subject: 'Steuer-Pause HR Portal: Dein Zugang ist freigeschaltet',
+  html: layout({
+    title: 'Willkommen im HR Portal',
+    preheader: 'Dein Zugang ist freigeschaltet. Lege jetzt dein Passwort fest.',
+    base: baseOf(url),
+    body:
+      p(`Hallo ${esc(firstName(name))},`) +
+      p(`für dich wurde ein Zugang zum HR Portal freigeschaltet. Mit dem folgenden Button legst du dein Passwort fest und kannst dich danach anmelden. Der Link ist <strong>7 Tage</strong> gültig und funktioniert nur einmal.`) +
+      button(url, 'Passwort festlegen') + fallbackLink(url) +
+      `<p style="margin:20px 0 0;font-size:13px;color:#78716c">Dein Benutzername ist diese E-Mail-Adresse. Läuft der Link ab, kannst du auf der Anmeldeseite „Passwort vergessen?“ wählen.</p>`,
+  }),
+});
+
+/** Sicherheits-Hinweis: eine andere Person (Admin/Chef) hat das Passwort geändert – ohne das neue Passwort zu nennen */
+export const passwordChangedMail = (name: string, byName: string, url: string, to: string): MailMessage => ({
+  to,
+  subject: 'Steuer-Pause HR Portal: Dein Passwort wurde geändert',
+  html: layout({
+    title: 'Dein Passwort wurde geändert',
+    preheader: 'Die Teamleitung hat ein neues Passwort für dein Konto gesetzt.',
+    base: baseOf(url),
+    body:
+      p(`Hallo ${esc(firstName(name))},`) +
+      p(`${esc(byName)} hat für dein Konto im HR Portal ein neues Passwort gesetzt. Du bekommst es von dieser Person persönlich mitgeteilt. Bitte ändere es nach der ersten Anmeldung in „Mein Konto“ in ein eigenes Passwort.`) +
+      button(url, 'Zum HR Portal') + fallbackLink(url) +
+      `<p style="margin:20px 0 0;font-size:13px;color:#78716c">Du hast das nicht erwartet? Dann melde dich bitte sofort bei deiner Teamleitung. Alle bisherigen Anmeldungen wurden beendet.</p>`,
+  }),
+});
+
 export const testMail = (to: string): MailMessage => ({
   to,
   subject: 'Steuer-Pause HR Portal: Testnachricht',

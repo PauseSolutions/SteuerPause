@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { api, dateDE, DEFAULT_WORKDAYS, parseWorkdays, localISODate, roleLabel, type Balance, type Entitlement, type Me, type Role, type Schedule, type Settings, type User } from '../../api';
-import { Card, DateField, Field, SaveBar, formData, post, useApiMutation } from '../../ui';
+import { Card, DateField, ErrorMsg, Field, SaveBar, formData, post, useApiMutation, useToast } from '../../ui';
 
 import { StateSelect, WorkdayChips, type StateInfo } from './shared';
 
@@ -34,6 +34,18 @@ export function UserForm({ me, user, schedules, entitlements, onClose }: { me: M
   });
   const bal = useQuery({ queryKey: ['balance', thisYear, user?.id], enabled: !!user, queryFn: () => api<Balance>(`/absences/balance?year=${thisYear}&userId=${user!.id}`) });
   const self = user?.id === me.id;
+  const toast = useToast();
+  const [inviteChoice, setInviteChoice] = useState<boolean | null>(null); // neuer Mitarbeiter: Aktivierungs-E-Mail statt Passwort
+  const mailOn = !!(settingsQ.data as { mailSender?: string | null } | undefined)?.mailSender;
+  const invite = inviteChoice ?? mailOn; // Standard: an, sobald der E-Mail-Versand eingerichtet ist
+  const [inviting, setInviting] = useState(false);
+  const [inviteError, setInviteError] = useState<unknown>(null);
+  const sendInvite = async () => {
+    if (!user) return;
+    setInviting(true); setInviteError(null);
+    try { const r = await api<{ sentTo: string }>(`/users/${user.id}/activation`, { method: 'POST', body: {} }); toast(`Aktivierungs-E-Mail an ${r.sentTo} gesendet.`); } catch (e) { setInviteError(e); }
+    setInviting(false);
+  };
 
   const save = useApiMutation(
     (body: Record<string, unknown>) => (user ? api(`/users/${user.id}`, { method: 'PATCH', body }) : post('/users', body)),
@@ -56,7 +68,8 @@ export function UserForm({ me, user, schedules, entitlements, onClose }: { me: M
             employmentStart: f.employmentStart,
             employmentEnd: f.employmentEnd || null,
             openingOvertimeHours: Number((f.openingOvertimeHours || '0').replace(',', '.')),
-            ...(f.password ? { password: f.password } : {}),
+            ...(f.password && (user || !invite) ? { password: f.password } : {}),
+            ...(!user && invite ? { sendActivation: true } : {}),
             ...(user
               ? {
                   active: self ? true : f.active === 'on', // das eigene Konto bleibt immer aktiv
@@ -106,14 +119,33 @@ export function UserForm({ me, user, schedules, entitlements, onClose }: { me: M
             </div>
           )}
           {!user && newKind !== 'none' && <Field label="Urlaubstage pro Jahr"><input name="vacationDays" type="number" step="0.5" min="0" max="366" required defaultValue={30} /></Field>}
-          <Field label={user ? 'Neues Passwort (leer = unverändert)' : 'Passwort (min. 10 Zeichen)'}>
-            <input name="password" type="password" minLength={10} required={!user} autoComplete="new-password" />
-          </Field>
+          {!user && (
+            <label className="switch" style={{ gridColumn: '1 / -1' }}>
+              <input type="checkbox" checked={invite} onChange={(e) => setInviteChoice(e.target.checked)} />
+              <span>Aktivierungs-E-Mail senden<small>Die Person bekommt einen Link und legt ihr Passwort selbst fest. Voraussetzung: E-Mail-Versand eingerichtet (Einstellungen → Benachrichtigungen).</small></span>
+            </label>
+          )}
+          {(user || !invite) && (
+            <Field label={user ? 'Neues Passwort setzen (leer = unverändert)' : 'Passwort (min. 10 Zeichen)'}>
+              <input name="password" type="password" minLength={10} required={!user} autoComplete="new-password" />
+              {user && <small className="muted">Die Person bekommt eine Info-E-Mail (ohne das Passwort), alle ihre Anmeldungen enden, und sie ändert das Passwort bei der nächsten Anmeldung selbst.</small>}
+            </Field>
+          )}
           {user && (
             <label className="switch" style={{ alignSelf: 'end', paddingBottom: '0.5rem' }}>
               <input type="checkbox" name="active" defaultChecked={user.active} disabled={self} />
               <span>Aktiv<small>{self ? 'Dein eigenes Konto kann nicht deaktiviert werden' : 'Inaktive können sich nicht anmelden, bleiben aber in allen Listen sichtbar'}</small></span>
             </label>
+          )}
+          {user && !self && (
+            <div className="field" style={{ gridColumn: '1 / -1' }}>
+              <span>Zugang</span>
+              <div className="row wrap" style={{ margin: 0 }}>
+                <button type="button" className="btn" disabled={inviting || !user.active} onClick={() => void sendInvite()}>Aktivierungs-E-Mail senden</button>
+                <small className="muted">{user.active ? 'Die Person legt über den Link in der E-Mail selbst ihr Passwort fest (7 Tage gültig).' : 'Zuerst auf „Aktiv“ stellen und speichern.'}</small>
+              </div>
+              <ErrorMsg error={inviteError} />
+            </div>
           )}
         </div>
 

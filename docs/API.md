@@ -2526,3 +2526,8 @@ Festgeschriebene Dokumente (freigegebene Rechnungen, Stornorechnungen, Mahnungen
 - `GET /dms/verify` → prüft alle Dokumente gegen ihre Prüfsumme
 Speicherort: PostgreSQL (Volume der Datenbank), nicht der Container – ein Neuaufbau des Servers verliert nichts. Für Ausfallsicherheit des Datenbank-Volumes in Coolify regelmäßige Datenbank-Backups (S3) einrichten.
 `GET /dms/documents/:type/:id/download?inline=1` liefert das PDF zur Ansicht im Browser (statt als Download). Storno- und Mahnungs-PDFs tragen unten die SHA-256-Prüfsumme der Originalrechnung; die eigene Prüfsumme eines PDFs steht in der Dokumentenablage (ein PDF kann seine eigene Prüfsumme nicht enthalten).
+
+### Aktivierung und Passwort durch die Teamleitung
+- `POST /users` – `password` ist jetzt optional. Mit `sendActivation: true` (ohne Passwort) wird das Konto mit unbekanntem Zufallspasswort angelegt und die Person erhält eine Aktivierungs-E-Mail; ohne beides 400. Ohne eingerichteten E-Mail-Versand 400.
+- `POST /users/:id/activation` (Chef) – sendet (erneut) die Aktivierungs-E-Mail an ein **aktives** Konto (409 bei inaktiv/archiviert). Der Link (7 Tage, einmalig) führt auf `/passwort-zuruecksetzen`; frühere offene Links werden ungültig.
+- `PATCH /users/:id` mit `password` durch eine andere Person: alle Sitzungen enden, `mustChangePassword` wird gesetzt (die Person ändert es nach der Anmeldung selbst) und die Person erhält eine Hinweis-E-Mail **ohne** Passwort. Beim eigenen Konto passiert das nicht.
