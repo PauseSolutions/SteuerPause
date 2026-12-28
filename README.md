@@ -109,3 +109,7 @@ Neue Ressource *Dockerfile*, Base Directory `/`, Port `3000`; eine PostgreSQL-Da
 - Das Login-Cookie ist in Produktion „secure“: die App muss über **HTTPS** erreichbar sein (Coolify erledigt das mit der Domain).
 - `SECRETS_KEY` nach dem ersten Start nicht mehr ändern, sonst lässt sich das gespeicherte Office-365-Secret nicht mehr entschlüsseln.
 - Updates: neuen Stand pushen, in Coolify *Redeploy* – Migrationen laufen beim Start.
+
+
+## Betrieb auf Proxmox (LXC)
+Lokaler Betrieb ohne Docker/Cloud, mit Reverse Proxy davor: siehe [deploy/proxmox/README.md](deploy/proxmox/README.md) (`bash deploy/proxmox/create-lxc.sh` auf dem Proxmox-Host).
