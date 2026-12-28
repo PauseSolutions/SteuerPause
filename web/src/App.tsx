@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarOff, CircleCheckBig, Clock, FolderLock, KanbanSquare, KeyRound, Receipt, LayoutDashboard, LogOut, Menu, Monitor, Moon, Settings, ShieldCheck, Sun, UsersRound, X } from 'lucide-react';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router';
 import { api, ApiError, isPriv, roleLabel, type Absence, type Me, type Settings as AppSettings, type SickTodo, type Theme } from './api';
 import { Logo } from './Logo';
@@ -97,6 +97,7 @@ export function App() {
     qc.setQueryData(['me'], null);
     setMenuOpen(false);
   };
+  if (user.mustChangePassword) return <PasswordGate name={user.name} onLogout={logout} />;
   const [title, subtitle] = titles[loc.pathname] ?? (loc.pathname.startsWith('/team/') ? ['Mitarbeiter', 'Alle Informationen auf einer Seite'] : loc.pathname.startsWith('/aufgaben/') ? ['Aufgaben', ''] : loc.pathname.startsWith('/rechnungen') ? ['Rechnungen', 'Rechnungen schreiben und Kunden verwalten'] : ['', '']);
   type NavItem = { to: string; label: string; icon: typeof Clock; badge?: number };
   // Mitarbeiter sehen nur das, was sie selbst betrifft: Übersicht, Zeiterfassung, Abwesenheiten.
@@ -153,7 +154,6 @@ export function App() {
         </aside>
       {menuOpen && <div className="scrim" onClick={() => setMenuOpen(false)} />}
       <div className={`content ${fullBleed ? 'bleed' : ''} ${fillScreen ? 'fill' : ''} ${loc.pathname === '/zeit' ? 'fill-time' : ''}`}>
-        {user.mustChangePassword && loc.pathname !== '/konto' && <Navigate to="/konto" replace />}
         <header className="topbar">
           <NavLink to="/start" className="top-mark" aria-label="Zur Übersicht" title="Zur Übersicht"><Logo variant="mark" /></NavLink>
           <h1>{title}</h1>
@@ -223,7 +223,6 @@ function AccountPage({ me }: { me: Me }) {
   const m = useApiMutation((v: { current: string; next: string }) => post('/auth/password', v), [], () => { setDone(true); void qc.invalidateQueries({ queryKey: ['me'] }); });
   return (
     <>
-    {me.mustChangePassword && <p className="notice" role="alert">Bitte vergib jetzt ein eigenes Passwort – das Startpasswort aus der Einrichtung muss geändert werden, bevor es weitergeht.</p>}
     <MyDays key={JSON.stringify(me.dayTemplates ?? null)} me={me} />
     <Card title="Passwort ändern">
       <form className="form" style={{ maxWidth: 420 }} onSubmit={(e) => { setDone(false); const f = formData(e); m.mutate({ current: f.current!, next: f.next! }); }}>
@@ -235,5 +234,40 @@ function AccountPage({ me }: { me: Me }) {
       </form>
     </Card>
     </>
+  );
+}
+
+/**
+ * Hat die Administration das Passwort gesetzt, geht es erst weiter, wenn die Person ein eigenes festlegt:
+ * Statt der Oberfläche (und ohne Stammdaten) erscheint nur dieses Fenster.
+ */
+function PasswordGate({ name, onLogout }: { name: string; onLogout: () => void }) {
+  const qc = useQueryClient();
+  const ref = useRef<HTMLDialogElement>(null);
+  const [mismatch, setMismatch] = useState(false);
+  useEffect(() => { ref.current?.showModal(); }, []);
+  const m = useApiMutation((v: { current: string; next: string }) => post('/auth/password', v), [], () => { void qc.invalidateQueries({ queryKey: ['me'] }); });
+  return (
+    <div className="login">
+      <dialog ref={ref} className="modal" onCancel={(e) => e.preventDefault()} aria-labelledby="pw-gate-title">
+        <h2 id="pw-gate-title"><KeyRound size={20} /> Eigenes Passwort festlegen</h2>
+        <p className="notice" role="alert">Achtung: Dein Passwort wurde von der Administration vergeben. Hallo {name}, bitte lege jetzt ein eigenes Passwort fest – erst danach geht es weiter.</p>
+        <form className="form" onSubmit={(e) => {
+          e.preventDefault(); const f = formData(e);
+          if (f.next !== f.repeat) return setMismatch(true);
+          setMismatch(false); m.mutate({ current: f.current!, next: f.next! });
+        }}>
+          <Field label="Das vergebene Passwort (aktuell)"><input name="current" type="password" required autoFocus autoComplete="current-password" /></Field>
+          <Field label="Neues Passwort (mindestens 10 Zeichen)"><input name="next" type="password" required minLength={10} autoComplete="new-password" /></Field>
+          <Field label="Neues Passwort wiederholen"><input name="repeat" type="password" required minLength={10} autoComplete="new-password" /></Field>
+          {mismatch && <p className="error">Die beiden neuen Passwörter sind nicht gleich.</p>}
+          <ErrorMsg error={m.error} />
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <button type="button" className="btn" onClick={onLogout}>Abmelden</button>
+            <button className="btn primary" disabled={m.isPending}>Passwort speichern</button>
+          </div>
+        </form>
+      </dialog>
+    </div>
   );
 }

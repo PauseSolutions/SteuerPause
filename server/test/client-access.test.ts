@@ -49,7 +49,14 @@ describe('Mandanten-Zugriff', () => {
     await call('PUT', '/api/settings', { clientAccessRestricted: false }, chef);
     expect(await names()).toEqual([]); // mit DATEV gilt das immer, auch bei ausgeschaltetem Schalter
     await h.db.insert(datevStaff).values({ datevKey: '7', name: 'Mitarbeiter, Max', userId: maId });
-    expect(await names()).toEqual(expect.arrayContaining(['Eigener AG', 'Freigegeben AG']));
+    // verknüpft und Schalter aus: alle Mandanten sichtbar, die eigenen (Betreuer oder in DATEV zuständig) zuerst
+    const all = (await call('GET', '/api/clients?limit=100')).json().items.map((c: { name: string }) => c.name);
+    expect(all).toEqual(expect.arrayContaining(['Eigener AG', 'Freigegeben AG', 'Fremd AG']));
+    expect(all.indexOf('Fremd AG')).toBeGreaterThan(Math.max(all.indexOf('Eigener AG'), all.indexOf('Freigegeben AG')));
+    // Schalter an: nur noch die eigenen
+    await call('PUT', '/api/settings', { clientAccessRestricted: true }, chef);
+    expect(await names()).not.toContain('Fremd AG');
+    await call('PUT', '/api/settings', { clientAccessRestricted: false }, chef);
   });
   it('mit angebundenem DATEV sind Mandanten nur lesbar (kein Anlegen, Ändern, Löschen, keine Freigaben von Hand)', async () => {
     const id = ids['80003']!;

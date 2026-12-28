@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { Db } from '../db/index.js';
 import { clients, clientServices, timeEntries, users } from '../db/schema.js';
 import { requireRole } from '../lib/auth.js';
-import { assertClientAccess, clientScope, visibleClients } from '../lib/clientAccess.js';
+import { assertClientAccess, clientScope, isMine, visibleClients } from '../lib/clientAccess.js';
 import { assertNotDatevManaged, clientsWithInvoices } from '../lib/clientGuard.js';
 import { HttpError, uuid } from '../lib/http.js';
 
@@ -50,7 +50,7 @@ export function clientRoutes(db: Db) {
       const where = and(
         visibleClients(scope),
         q.inactive === '1' ? undefined : eq(clients.active, true),
-        q.mine === '1' ? or(eq(clients.ownerId, me), eq(clients.kind, 'internal')) : undefined,
+        q.mine === '1' ? or(isMine(me), eq(clients.kind, 'internal')) : undefined,
         term ? or(ilike(clients.name, `%${term}%`), ilike(sql`coalesce(${clients.number}, '')`, `${term}%`)) : undefined,
       );
       const rank = term ? sql`(case when ${clients.number} = ${q.q} then 0 when ${clients.name} ilike ${`${term}%`} then 1 else 2 end)` : undefined;
@@ -59,7 +59,7 @@ export function clientRoutes(db: Db) {
           .select({ id: clients.id, kind: clients.kind, number: clients.number, name: clients.name, active: clients.active, source: clients.source, ownerId: clients.ownerId, street: clients.street, zip: clients.zip, city: clients.city, email: clients.email, phone: clients.phone, mine: sql<boolean>`coalesce(${clients.ownerId} = ${me}, false)`, ownerName: sql<string | null>`(select u.name from users u where u.id = clients.owner_id)`, serviceCount: sql<number>`(select count(*)::int from client_services s where s.client_id = clients.id and s.active)` })
           .from(clients)
           .where(where)
-          .orderBy(...[desc(sql`${clients.kind} = 'internal'`), desc(sql`coalesce(${clients.ownerId} = ${me}, false)`), ...(rank ? [rank] : []), asc(clients.name)])
+          .orderBy(...[desc(sql`${clients.kind} = 'internal'`), desc(sql`coalesce(${isMine(me)}, false)`), ...(rank ? [rank] : []), asc(clients.name)])
           .limit(q.limit + 1)
           .offset(q.offset),
         db.select({ n: sql<number>`count(*)::int` }).from(clients).where(where),
@@ -87,7 +87,7 @@ export function clientRoutes(db: Db) {
         .select({ clientId: clients.id, clientName: clients.name, clientNumber: clients.number, kind: clients.kind, serviceId: clientServices.id, serviceName: clientServices.name })
         .from(clients)
         .innerJoin(clientServices, and(eq(clientServices.clientId, clients.id), eq(clientServices.active, true)))
-        .where(and(eq(clients.ownerId, req.user!.id), eq(clients.active, true), visible))
+        .where(and(isMine(req.user!.id), eq(clients.active, true), visible))
         .orderBy(asc(clients.name), asc(clientServices.sort))
         .limit(200);
       const firstPer = new Map<string, (typeof own)[number]>();

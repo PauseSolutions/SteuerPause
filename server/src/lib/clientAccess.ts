@@ -8,9 +8,10 @@ import { getSettings } from './settings.js';
 
 /**
  * Wer welche Mandanten sehen darf.
- * Teamleitung: alle. Ist DATEV angebunden, gilt DATEV: Mitarbeiter sehen nur Mandanten, für die sie dort zuständig sind –
- * und nur, wenn sie mit einem DATEV-Mitarbeiter verknüpft sind (sonst sehen sie gar keine Mandanten, auch nicht „Intern“).
- * Ohne DATEV gilt der Schalter in den Einstellungen: aus = alle sehen alle, an = nur Betreute und „Intern“.
+ * Teamleitung: alle. Ist DATEV angebunden, sehen nur Mitarbeiter Mandanten, die mit einem DATEV-Mitarbeiter verknüpft sind –
+ * alle anderen sehen gar nichts (auch nicht „Intern“). Verknüpfte Mitarbeiter sehen alle Mandanten, ihre eigenen (in DATEV
+ * zuständigen) stehen zuerst. Der Schalter „nur eigene Mandanten“ (Einstellungen) schränkt sie zusätzlich auf diese ein.
+ * DATEVconnect liefert bisher nur die Zuständigkeit je Mandant, keine Mandantenberechtigungen; sonst ließe sich das genauer abbilden.
  */
 export type ClientScope = { kind: 'all' } | { kind: 'none' } | { kind: 'limited'; userId: string };
 
@@ -19,16 +20,20 @@ export async function clientScope(db: Db, user: Pick<AuthUser, 'id' | 'role'>): 
   const [datev] = await db.select({ on: datevIntegration.enabled }).from(datevIntegration);
   if (datev?.on) {
     const [linked] = await db.select({ id: datevStaff.id }).from(datevStaff).where(eq(datevStaff.userId, user.id)).limit(1);
-    return linked ? { kind: 'limited', userId: user.id } : { kind: 'none' };
+    if (!linked) return { kind: 'none' };
   }
   return (await getSettings(db)).clientAccessRestricted ? { kind: 'limited', userId: user.id } : { kind: 'all' };
 }
+
+/** „Meine“ Mandanten: ich bin Betreuer oder in DATEV mitzuständig */
+export const isMine = (userId: string): SQL =>
+  sql`(${clients.ownerId} = ${userId} or exists (select 1 from ${clientAccess} ca where ca.client_id = ${clients.id} and ca.user_id = ${userId}))`;
 
 /** Bedingung für Abfragen auf `clients` (undefined = keine Einschränkung) */
 export function visibleClients(scope: ClientScope): SQL | undefined {
   if (scope.kind === 'all') return undefined;
   if (scope.kind === 'none') return sql`false`;
-  return or(eq(clients.kind, 'internal'), eq(clients.ownerId, scope.userId), sql`exists (select 1 from ${clientAccess} ca where ca.client_id = ${clients.id} and ca.user_id = ${scope.userId})`);
+  return or(eq(clients.kind, 'internal'), isMine(scope.userId));
 }
 
 /** Wirft 404 (wie bei einem unbekannten Mandanten), wenn die Person diesen Mandanten nicht sehen darf */
