@@ -11,7 +11,7 @@ const DEFAULT_SERVICES = ['Buchhaltung', 'Jahresabschluss', 'Lohn & Gehalt', 'St
 
 export interface DatevConfig { baseUrl: string; username: string | null; password: string | null; verifyTls: boolean; clientsPath: string; employeesPath: string; responsibleField: string | null }
 export interface ClientRec { datevId: string | null; number: string; name: string; responsible: { key: string; name: string } | null }
-export interface EmployeeRec { key: string; name: string; email: string | null }
+export interface EmployeeRec { key: string; name: string; email: string | null; /** weitere Kennungen (Kennung/Nummer), unter denen Mandanten den Mitarbeiter nennen können */ aliases?: string[] }
 
 export const loadRow = async (db: Db) => (await db.select().from(datevIntegration).where(eq(datevIntegration.id, 1)))[0];
 
@@ -87,7 +87,7 @@ function personName(o: Obj): string | null {
   const first = pick(o, ['first_name', 'firstname', 'given_name', 'vorname']); const last = pick(o, ['surname', 'last_name', 'lastname', 'family_name', 'nachname']);
   return [first, last].filter(Boolean).join(' ') || null;
 }
-const staffId = (o: Obj) => pick(o, ['number', 'employee_number', 'personnel_number', 'staff_number', 'id', 'guid']);
+const staffId = (o: Obj) => pick(o, ['number', 'employee_number', 'personnel_number', 'staff_number', 'employee_id', 'responsible_employee_id', 'id', 'guid']);
 
 /** Zuständigen aus einem beliebigen Wert lesen: Text, Zahl, Objekt oder Liste (erster Eintrag) */
 export function readPerson(v: unknown): { key: string; name: string } | null {
@@ -121,7 +121,8 @@ export function normalizeEmployee(o: Obj): EmployeeRec | null {
   const name = personName(o); const key = staffId(o) ?? name;
   if (!name || !key) return null;
   const mail = pick(o, ['email', 'mail', 'e_mail', 'email_address']) ?? (isObj(o.communication) ? pick(o.communication, ['email', 'mail']) : null);
-  return { key, name, email: mail && mail.includes('@') ? mail.toLowerCase() : null };
+  const aliases = ['id', 'guid', 'number', 'employee_number', 'personnel_number'].map((k) => txt(o[k])).filter((v): v is string => !!v && v !== key);
+  return { key, name, email: mail && mail.includes('@') ? mail.toLowerCase() : null, aliases };
 }
 
 /** Namen vergleichbar machen: „Müller, Anna“ = „Anna Müller“ */
@@ -193,7 +194,7 @@ export async function ingest(db: Db, input: { clients: ClientRec[]; employees: E
     const tx = tx0 as unknown as Db;
     // 1. Mitarbeiter: Liste aus DATEV, dazu alle, die nur als Zuständige an Mandanten stehen
     const listedByName = new Map(input.employees.map((e) => [nameKey(e.name), e.key]));
-    const resolveKey = (p: { key: string; name: string }) => (input.employees.some((e) => e.key === p.key) ? p.key : listedByName.get(nameKey(p.name)) ?? p.key);
+    const resolveKey = (p: { key: string; name: string }) => input.employees.find((e) => e.key === p.key || e.aliases?.includes(p.key))?.key ?? listedByName.get(nameKey(p.name)) ?? p.key;
     for (const e of input.employees)
       await tx.insert(datevStaff).values({ datevKey: e.key, name: e.name, email: e.email, listed: true })
         .onConflictDoUpdate({ target: datevStaff.datevKey, set: { name: e.name, email: e.email, listed: true, seenAt: new Date() } });

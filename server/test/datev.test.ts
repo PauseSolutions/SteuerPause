@@ -114,6 +114,15 @@ describe('Anbindung', () => {
     expect(c1.ownerId).toBe(dora.id);
     expect(carla).toBeTruthy();
   });
+  it('Zuständigkeit nur mit Mitarbeiter-Kennung (GUID) wird über die Mitarbeiterliste aufgelöst', async () => {
+    const r = await call('POST', '/api/integrations/datev/push', {
+      clients: [{ number: 99002, name: 'Kennung GmbH', responsibilities: [{ employee_id: 'guid-anna' }] }],
+      employees: [{ id: 'guid-anna', number: 7, name: 'Müller, Anna', email: 'anna@s.de' }],
+    });
+    expect(r.statusCode).toBe(200);
+    const anna = (await h.db.select().from(users).where(eq(users.email, 'anna@s.de')))[0]!;
+    expect((await h.db.select().from(clients).where(eq(clients.number, '99002')))[0]?.ownerId).toBe(anna.id);
+  });
   it('Push per Skript: rohe DATEV-Antworten, ohne Archivieren', async () => {
     const r = await call('POST', '/api/integrations/datev/push', { clients: [{ number: 99001, name: 'Neu GmbH', responsible: 'Anna Müller' }], employees: [] });
     expect(r.statusCode).toBe(200); expect(r.json().received).toMatchObject({ clients: 1, recognized: 1 });
