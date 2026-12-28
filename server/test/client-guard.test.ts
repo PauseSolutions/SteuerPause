@@ -55,6 +55,8 @@ describe('Startpasswort', () => {
     const blocked = await call('GET', '/api/clients', undefined, hd);
     expect(blocked.statusCode).toBe(403); expect(blocked.json().code).toBe('password_change_required');
     expect((await call('GET', '/api/auth/me', undefined, hd)).statusCode).toBe(200);
+    // Anmelden bleibt möglich, auch wenn im Browser noch eine Sitzung mit offenem Passwortwechsel steckt
+    expect((await call('POST', '/api/auth/login', { email: 'neu@s.de', password: 'start-passwort-1' }, hd)).statusCode).toBe(200);
     expect((await call('POST', '/api/auth/password', { current: 'start-passwort-1', next: 'neues-passwort-99' }, hd)).statusCode).toBe(200);
     expect((await call('GET', '/api/clients', undefined, hd)).statusCode).toBe(200);
   });

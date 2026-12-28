@@ -48,7 +48,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean | { level: strin
 
   app.decorateRequest('user', null);
   /** Solange ein Startpasswort gilt (mustChangePassword), ist nur das Ändern des Passworts, Abmelden und die eigene Anzeige erlaubt – auch direkt per API */
-  const ALLOWED_WHILE_PASSWORD_PENDING = new Set(['/api/auth/password', '/api/auth/me', '/api/auth/logout', '/api/app-info', '/api/health']);
+  const ALLOWED_WHILE_PASSWORD_PENDING = new Set(['/api/auth/password', '/api/auth/me', '/api/auth/logout', '/api/auth/login', '/api/auth/token', '/api/auth/forgot', '/api/auth/reset', '/api/app-info', '/api/health']);
   app.addHook('onRequest', async (req, reply) => {
     req.user = await userFromToken(db, tokenFromRequest(req));
     if (req.user?.mustChangePassword && req.url.startsWith('/api/') && !ALLOWED_WHILE_PASSWORD_PENDING.has(req.url.split('?')[0]!))
