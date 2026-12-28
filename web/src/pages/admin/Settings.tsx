@@ -18,7 +18,7 @@ function SettingsForm({ st }: { st: Settings }) {
   const init = {
     companyName: st.companyName, companyState: st.companyState, defaultDay: st.defaultDay ?? FALLBACK_DAY,
     limitOn: st.pastDaysLimit !== null, limitDays: String(st.pastDaysLimit ?? 7),
-    lockedUntil: st.lockedUntil ?? '', bypass: st.chefBypassLock, restricted: st.clientAccessRestricted,
+    lockedUntil: st.lockedUntil ?? '', bypass: st.chefBypassLock,
     sickOn: st.sickNoteAfterDays !== null, sickDays: String(st.sickNoteAfterDays ?? 3),
   };
   const [d, setD] = useState(init);
@@ -26,7 +26,7 @@ function SettingsForm({ st }: { st: Settings }) {
   const upd = (patch: Partial<typeof init>) => setD((x) => ({ ...x, ...patch }));
   const save = useApiMutation(
     (body: object) => api('/settings', { method: 'PUT', body }),
-    [['settings'], ['clients'], ['clients-admin'], ['clients-recent'], ['entries'], ['sicknotes'], ['absences'], ['team'], ['me'], ['users'], ['holidays'], ['preview'], ['overtime']],
+    [['settings'], ['entries'], ['sicknotes'], ['absences'], ['team'], ['me'], ['users'], ['holidays'], ['preview'], ['overtime']],
   );
   const lockDate = st.effectiveLockedUntil ? new Date(st.effectiveLockedUntil + 'T00:00:00').toLocaleDateString('de-DE') : null;
 
@@ -42,7 +42,6 @@ function SettingsForm({ st }: { st: Settings }) {
           pastDaysLimit: d.limitOn ? Number(d.limitDays) : null,
           lockedUntil: d.lockedUntil || null,
           chefBypassLock: d.bypass,
-          clientAccessRestricted: d.restricted,
           sickNoteAfterDays: d.sickOn ? Number(d.sickDays) : null,
         });
       }}
@@ -55,12 +54,6 @@ function SettingsForm({ st }: { st: Settings }) {
             <StateSelect value={d.companyState} onChange={(v) => upd({ companyState: v })} />
             <small className="muted">Standard für die Feiertage aller Mitarbeiter. Wer in einem anderen Bundesland arbeitet, bekommt es beim Mitarbeiter einzeln eingestellt.</small>
           </Field>
-        </div>
-      </Card>
-
-      <Card title="Mandanten-Zugriff">
-        <div className="settings-block">
-          <label className="switch"><input type="checkbox" checked={d.restricted} onChange={(e) => upd({ restricted: e.target.checked })} /><span>Mitarbeiter sehen nur Mandanten, für die sie in DATEV zuständig sind<small>Aus (Standard): Mitarbeiter sehen alle Mandanten, die eigenen (in DATEV zuständig) stehen zuerst. An: nur die eigenen. Mit DATEV-Anbindung sehen Mitarbeiter, die nicht mit einem DATEV-Mitarbeiter verknüpft sind (Reiter DATEV), gar keine Mandanten. Die Teamleitung sieht immer alle. Zuständigkeiten kommen stündlich aus DATEV und lassen sich hier nicht ändern.</small></span></label>
         </div>
       </Card>
 

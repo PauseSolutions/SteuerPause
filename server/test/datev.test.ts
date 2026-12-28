@@ -136,18 +136,17 @@ describe('Anbindung', () => {
     const o = (await call('GET', '/api/integrations/datev/overview')).json();
     expect(o.staff.find((s: { name: string }) => s.name === 'Becker, Bert')).toBeTruthy();
   });
-  it('Zuständigkeiten aus DATEV bestimmen, wer welche Mandanten sieht', async () => {
+  it('Zuständigkeiten aus DATEV: eigene Mandanten stehen zuerst, alle anderen bleiben sichtbar', async () => {
     await save();
     expect((await call('POST', '/api/integrations/datev/sync', {})).statusCode).toBe(200);
-    const anna = (await h.db.select().from(users).where(eq(users.email, 'anna@s.de')))[0]!; const bert = { id: (await h.db.select().from(datevStaff).where(eq(datevStaff.datevKey, '8')))[0]!.userId! }; // Mitarbeiter 8 (Zuordnung aus früheren Tests)
-    const hd = (u: { id: string }) => createSession(h.db, u.id).then((t) => ({ authorization: `Bearer ${t.token}` }));
-    expect((await call('PUT', '/api/settings', { clientAccessRestricted: true })).statusCode).toBe(200);
-    const seen = async (u: { id: string }) => (await call('GET', '/api/clients?limit=100&q=Mandant 1', undefined, await hd(u))).json();
-    const a = await seen(anna); const b = await seen(bert);
-    expect(a.items.every((c: { number: string }) => (Number(c.number) - 10000) % 3 === 0)).toBe(true); // Anna: nur i % 3 = 0
-    expect(b.items.every((c: { number: string }) => (Number(c.number) - 10000) % 3 !== 2)).toBe(true); // Bert: i % 3 = 0 oder 1, nie 2
-    expect(a.total).toBeGreaterThan(0); expect(b.total).toBeGreaterThan(a.total);
-    await call('PUT', '/api/settings', { clientAccessRestricted: false });
+    const anna = (await h.db.select().from(users).where(eq(users.email, 'anna@s.de')))[0]!;
+    const hd = await createSession(h.db, anna.id).then((t) => ({ authorization: `Bearer ${t.token}` }));
+    const list = (await call('GET', '/api/clients?limit=100&q=Mandant 1', undefined, hd)).json();
+    const mine = (n: string) => (Number(n) - 10000) % 3 === 0; // Anna ist bei jedem dritten Mandanten zuständig
+    expect(list.items.some((c: { number: string }) => !mine(c.number))).toBe(true); // auch fremde sind sichtbar
+    const firstOthers = list.items.findIndex((c: { number: string }) => !mine(c.number));
+    expect(list.items.slice(0, firstOthers).every((c: { number: string }) => mine(c.number))).toBe(true); // eigene zuerst
+    expect(firstOthers).toBeGreaterThan(0);
   });
   it('Push per Skript: rohe DATEV-Antworten, ohne Archivieren', async () => {
     const r = await call('POST', '/api/integrations/datev/push', { clients: [{ number: 99001, name: 'Neu GmbH', responsible: 'Anna Müller' }], employees: [] });

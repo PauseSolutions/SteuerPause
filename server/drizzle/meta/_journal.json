@@ -330,6 +330,13 @@
       "when": 1798480502740,
       "tag": "0046_datev_responsibilities",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1798481495824,
+      "tag": "0047_drop_client_access_restricted",
+      "breakpoints": true
     }
   ]
 }

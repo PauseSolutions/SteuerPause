@@ -130,11 +130,9 @@ export const settings = pgTable('settings', {
   appUrl: text('app_url'),
   mailLastError: text('mail_last_error'),
   mailLastAt: timestamp('mail_last_at', { withTimezone: true }),
-  /** true = Mitarbeiter sehen nur Mandanten, auf die sie Zugriff haben (Betreuer oder freigegeben); Teamleitung sieht alle. Aus = alle sehen alle (bisheriges Verhalten) */
-  clientAccessRestricted: boolean('client_access_restricted').notNull().default(false),
 });
 
-/** Freigabe einzelner Mandanten für Mitarbeiter (zusätzlich zum Betreuer). Gilt nur, wenn `settings.clientAccessRestricted` an ist. */
+/** Wer in DATEV für einen Mandanten zuständig ist (nur vom DATEV-Abgleich gesetzt); diese Mandanten stehen für die Person zuerst */
 export const clientAccess = pgTable('client_access', {
   clientId: uuid('client_id').notNull().references(() => clients.id, { onDelete: 'cascade' }),
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
