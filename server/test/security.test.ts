@@ -94,6 +94,8 @@ describe('CSRF, Eingabe, Header', () => {
     expect(r.headers['access-control-allow-origin']).toBeUndefined();
     expect(r.headers['x-content-type-options']).toBe('nosniff');
     expect(String(r.headers['content-security-policy'])).toContain("default-src 'self'");
+    // Sonst bleibt die Seite beim Aufruf über http://IP:3000 leer (der Browser lädt alle Skripte per https nach)
+    expect(String(r.headers['content-security-policy'])).not.toContain('upgrade-insecure-requests');
   });
   it('SQL-Zeichen in Suche und Anmeldung bleiben harmlos', async () => {
     expect((await call('GET', `/api/clients?q=${encodeURIComponent("%' OR '1'='1")}`, 'anna')).statusCode).toBe(200);
