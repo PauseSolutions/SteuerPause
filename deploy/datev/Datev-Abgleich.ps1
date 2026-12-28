@@ -23,13 +23,20 @@ function Get-Text($pfad) {
 # JSON-Text -> Liste von Objekten (auch bei 0 oder 1 Eintrag, auch bei {value:[...]})
 function ConvertTo-Liste($text) {
   if (-not $text -or -not $text.Trim()) { return ,@() }
-  $o = @($text | ConvertFrom-Json | Where-Object { $_ -ne $null })
+  # Windows PowerShell 5.1 liefert ein JSON-Array als EIN Objekt: deshalb zuerst zuweisen und dann selbst auspacken (nicht per Pipe)
+  $parsed = ConvertFrom-Json $text
+  $o = New-Object System.Collections.ArrayList
+  foreach ($x in @($parsed)) { if ($x -ne $null) { [void]$o.Add($x) } }
   if ($o.Count -eq 1) {
     foreach ($n in @("value", "items", "data", "results")) {
-      if ($o[0].PSObject.Properties.Name -contains $n) { return ,@($o[0].$n | Where-Object { $_ -ne $null }) }
+      if ($o[0].PSObject.Properties.Name -contains $n) {
+        $inner = New-Object System.Collections.ArrayList
+        foreach ($x in @($o[0].$n)) { if ($x -ne $null) { [void]$inner.Add($x) } }
+        return ,$inner.ToArray()
+      }
     }
   }
-  return ,$o
+  return ,$o.ToArray()
 }
 # Alle Seiten lesen (top/skip); lehnt der Server das ab, einmal ohne Parameter
 function Get-Seiten($pfad) {
