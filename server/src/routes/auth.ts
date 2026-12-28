@@ -26,6 +26,7 @@ function assertNotLocked(email: string) {
   if (f.count >= MAX_FAILS) throw new HttpError(429, 'Zu viele Fehlversuche. Bitte in einigen Minuten erneut versuchen.', 'too_many_attempts');
 }
 function noteFail(email: string) {
+  if (fails.size > 10_000) for (const [k, v] of fails) if (Date.now() - v.first > WINDOW_MS) fails.delete(k); // Speicher begrenzen
   const f = fails.get(email);
   if (!f || Date.now() - f.first > WINDOW_MS) fails.set(email, { count: 1, first: Date.now() });
   else f.count++;

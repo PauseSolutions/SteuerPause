@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { Db } from '../db/index.js';
 import { clients, clientServices, timeEntries, users } from '../db/schema.js';
 import { requireRole } from '../lib/auth.js';
+import { clientsWithInvoices } from '../lib/clientGuard.js';
 import { HttpError, uuid } from '../lib/http.js';
 
 /** Standard-Leistungen, die jeder neue Mandant bekommt (später aus dem DATEV-Sync) */
@@ -121,6 +122,7 @@ export function clientRoutes(db: Db) {
       if (!cur) throw new HttpError(404, 'Mandant nicht gefunden');
       if (cur.kind === 'internal' && body.active === false) throw new HttpError(409, '„Intern“ kann nicht archiviert werden', 'conflict');
       if (body.number && (await db.select({ id: clients.id }).from(clients).where(and(eq(clients.number, body.number), ne(clients.id, id)))).length) throw dupeNumber();
+      if (body.number !== undefined && body.number !== cur.number && (await clientsWithInvoices(db)).has(id)) throw new HttpError(409, 'Zu diesem Mandanten gibt es Rechnungen – die Mandantennummer kann nicht mehr geändert werden.', 'conflict');
       if (!Object.keys(body).length) throw new HttpError(400, 'Keine Änderung angegeben');
       const [c] = await db.update(clients).set(body).where(eq(clients.id, id)).returning();
       return c;
@@ -134,6 +136,7 @@ export function clientRoutes(db: Db) {
       if (cur.kind === 'internal') throw new HttpError(409, '„Intern“ kann nicht gelöscht werden', 'conflict');
       const [{ n }] = (await db.select({ n: sql<number>`count(*)::int` }).from(timeEntries).where(eq(timeEntries.clientId, id))) as [{ n: number }];
       if (n > 0) throw new HttpError(409, `Zu diesem Mandanten gibt es ${n} gebuchte Zeiten – er kann nur archiviert werden.`, 'conflict');
+      if ((await clientsWithInvoices(db)).has(id)) throw new HttpError(409, 'Zu diesem Mandanten gibt es Rechnungen – er kann nur archiviert werden.', 'conflict');
       await db.delete(clients).where(eq(clients.id, id));
       return { ok: true };
     });
@@ -197,6 +200,7 @@ export function clientRoutes(db: Db) {
         const demo = (await tx.select({ id: clients.id }).from(clients).where(eq(clients.source, 'demo'))).map((c) => c.id);
         if (!demo.length) return { deleted: 0, archived: 0 };
         const used = new Set((await tx.select({ id: timeEntries.clientId }).from(timeEntries).where(inArray(timeEntries.clientId, demo))).map((r) => r.id));
+        for (const id of await clientsWithInvoices(tx as unknown as Db)) used.add(id);
         const gone = demo.filter((id) => !used.has(id));
         const keep = demo.filter((id) => used.has(id));
         if (gone.length) await tx.delete(clients).where(inArray(clients.id, gone));

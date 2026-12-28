@@ -3,6 +3,7 @@ import https from 'node:https';
 import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { Db } from '../db/index.js';
 import { clients, clientServices, datevIntegration, datevStaff, users } from '../db/schema.js';
+import { clientsWithInvoices } from './clientGuard.js';
 import { decryptSecret } from './crypto.js';
 import { HttpError } from './http.js';
 
@@ -164,7 +165,7 @@ export async function fetchFromDatev(cfg: DatevConfig): Promise<{ clients: Clien
 
 /* ───────────────────────── Abgleich ins Portal ───────────────────────── */
 
-export interface Summary { clientsCreated: number; clientsUpdated: number; clientsArchived: number; clientsNoResponsible: number; clientsUnassigned: number; staffTotal: number; staffMatched: number; staffUnmatched: number; [k: string]: number }
+export interface Summary { clientsCreated: number; clientsUpdated: number; clientsArchived: number; /** in DATEV anders, aber wegen Rechnungen unverändert gelassen */ clientsProtected: number; clientsNoResponsible: number; clientsUnassigned: number; staffTotal: number; staffMatched: number; staffUnmatched: number; [k: string]: number }
 const chunk = <T>(a: T[], n = 200): T[][] => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, (i + 1) * n));
 
 /** Ordnet DATEV-Mitarbeiter den Benutzern zu (E-Mail, dann Name); von Hand gesetzte Zuordnungen bleiben */
@@ -190,7 +191,7 @@ export async function applyOwners(db: Db): Promise<void> {
 }
 
 export async function ingest(db: Db, input: { clients: ClientRec[]; employees: EmployeeRec[]; archiveMissing: boolean }): Promise<Summary> {
-  const sum: Summary = { clientsCreated: 0, clientsUpdated: 0, clientsArchived: 0, clientsNoResponsible: 0, clientsUnassigned: 0, staffTotal: 0, staffMatched: 0, staffUnmatched: 0 };
+  const sum: Summary = { clientsCreated: 0, clientsUpdated: 0, clientsArchived: 0, clientsProtected: 0, clientsNoResponsible: 0, clientsUnassigned: 0, staffTotal: 0, staffMatched: 0, staffUnmatched: 0 };
   await db.transaction(async (tx0) => {
     const tx = tx0 as unknown as Db;
     // 1. Mitarbeiter: Liste aus DATEV, dazu alle, die nur als Zuständige an Mandanten stehen
@@ -208,6 +209,7 @@ export async function ingest(db: Db, input: { clients: ClientRec[]; employees: E
     // 2. Mandanten
     const existing = await tx.select().from(clients);
     const byNumber = new Map(existing.filter((c) => c.number).map((c) => [c.number!, c])); const byId = new Map(existing.filter((c) => c.datevId).map((c) => [c.datevId!, c]));
+    const locked = await clientsWithInvoices(tx); // Mandanten mit Rechnungen: Nummer, Name, Status bleiben
     const fresh: (typeof clients.$inferInsert)[] = []; const seen = new Set<string>();
     for (const rec of input.clients) {
       if (seen.has(rec.number)) continue; seen.add(rec.number);
@@ -218,11 +220,16 @@ export async function ingest(db: Db, input: { clients: ClientRec[]; employees: E
       if (cur) {
         if (cur.kind === 'internal') continue;
         const set: Partial<typeof clients.$inferInsert> = {};
-        if (cur.name !== rec.name) set.name = rec.name;
-        if (cur.number !== rec.number) set.number = rec.number;
+        const protect = locked.has(cur.id);
+        const wantActive = rec.active ?? true;
+        const differs = cur.name !== rec.name || cur.number !== rec.number || (cur.active !== wantActive && (cur.source === 'datev' || !wantActive));
+        if (protect) { if (differs) sum.clientsProtected++; } else {
+          if (cur.name !== rec.name) set.name = rec.name;
+          if (cur.number !== rec.number) set.number = rec.number;
+          if (cur.active !== wantActive && (cur.source === 'datev' || !wantActive)) set.active = wantActive;
+        }
         if (rec.datevId && cur.datevId !== rec.datevId) set.datevId = rec.datevId;
         if (cur.source !== 'datev') set.source = 'datev';
-        if (cur.active !== (rec.active ?? true) && (cur.source === 'datev' || !(rec.active ?? true))) set.active = rec.active ?? true;
         if ((cur.datevResponsible ?? null) !== key) set.datevResponsible = key;
         if (key && cur.ownerId !== ownerId) set.ownerId = ownerId;
         if (Object.keys(set).length) { await tx.update(clients).set(set).where(eq(clients.id, cur.id)); sum.clientsUpdated++; }
@@ -235,7 +242,9 @@ export async function ingest(db: Db, input: { clients: ClientRec[]; employees: E
     }
     // 3. Mandanten, die es in DATEV nicht mehr gibt, archivieren (nur bei vollständigem Abruf)
     if (input.archiveMissing && seen.size > 0) {
-      const gone = existing.filter((c) => c.source === 'datev' && c.active && c.number && !seen.has(c.number)).map((c) => c.id);
+      const goneAll = existing.filter((c) => c.source === 'datev' && c.active && c.number && !seen.has(c.number));
+      const gone = goneAll.filter((c) => !locked.has(c.id)).map((c) => c.id);
+      sum.clientsProtected += goneAll.length - gone.length;
       for (const part of chunk(gone)) await tx.update(clients).set({ active: false }).where(inArray(clients.id, part));
       sum.clientsArchived = gone.length;
     }

@@ -170,7 +170,8 @@ export function userRoutes(db: Db) {
         const end = rest.employmentEnd !== undefined ? rest.employmentEnd : cur?.e;
         if (start && end && end < start) throw new HttpError(400, 'Das Vertragsende liegt vor dem Eintrittsdatum', 'validation');
       }
-      const byOther = !!password && id !== req.user!.id; // Passwort durch Admin/Chef gesetzt: nur zur ersten Anmeldung, die Person ändert es danach selbst
+      if (password && id === req.user!.id) throw new HttpError(400, 'Das eigene Passwort bitte unter „Passwort ändern“ setzen (mit dem aktuellen Passwort).', 'validation');
+      const byOther = !!password; // Passwort durch Admin/Chef gesetzt: nur zur ersten Anmeldung, die Person ändert es danach selbst
       const set = { ...rest, ...(rest.archived === true ? { active: false } : {}), ...(password ? { passwordHash: await hashPassword(password), ...(byOther ? { mustChangePassword: true } : {}) } : {}) };
       if (rest.email) {
         const [clash] = await db.select({ id: users.id }).from(users).where(and(eq(users.email, rest.email), ne(users.id, id)));

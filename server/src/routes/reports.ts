@@ -93,7 +93,7 @@ export function reportRoutes(db: Db) {
       const q = filter.parse(req.query);
       const list = await rows(q, req.user!);
       const de = (n: number) => n.toFixed(2).replace('.', ',');
-      const esc = (s: string) => `"${s.replace(/"/g, '""').replace(/^([=+\-@])/, "'$1")}"`; // CSV-Injection entschärfen
+      const esc = (s: string) => `"${s.replace(/"/g, '""').replace(/^([=+\-@\t\r])/, "'$1")}"`; // CSV-Injection entschärfen
       const head = ['Datum', 'Mitarbeiter', 'Mandant', 'Leistung', 'Beschreibung', 'Beginn', 'Ende', 'Stunden'];
       const time = (d: Date | null) =>
         d ? new Intl.DateTimeFormat('de-DE', { timeZone: config.timezone, hour: '2-digit', minute: '2-digit' }).format(d) : '';
