@@ -23,6 +23,7 @@ export function DatevTab() {
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState<unknown>(null);
   const [test, setTest] = useState<TestResult | null>(null);
+  const [rights, setRights] = useState<{ path: string; result: string }[] | null>(null);
   const set = (p: Partial<Status & { password: string }>) => form && setF({ ...form, ...p });
   const refresh = () => { void qc.invalidateQueries({ queryKey: ['datev'] }); void qc.invalidateQueries({ queryKey: ['datev-overview'] }); void qc.invalidateQueries({ queryKey: ['clients'] }); };
 
@@ -32,6 +33,7 @@ export function DatevTab() {
     await api('/integrations/datev', { method: 'PUT', body: { enabled: form.enabled, baseUrl: form.baseUrl, username: form.username, password: form.password || undefined, verifyTls: form.verifyTls, clientsPath: form.clientsPath, employeesPath: form.employeesPath, responsibleField: form.responsibleField, responsibilitiesPath: form.responsibilitiesPath } });
     setF(null); setTest(null); refresh(); toast('Gespeichert.');
   });
+  const probe = () => run('probe', async () => setRights((await api<{ results: { path: string; result: string }[] }>('/integrations/datev/probe-rights', { method: 'POST', body: {} })).results));
   const doTest = () => run('test', async () => setTest(await api<TestResult>('/integrations/datev/test', { method: 'POST', body: {} })));
   const sync = () => run('sync', async () => {
     const r = await api<{ summary: Record<string, number> }>('/integrations/datev/sync', { method: 'POST', body: {} });
@@ -72,11 +74,20 @@ export function DatevTab() {
             <div className="row" style={{ flexWrap: 'wrap' }}>
               <button className="btn primary" disabled={!!busy}>Speichern</button>
               <button type="button" className="btn" disabled={!!busy || !st.data?.baseUrl} onClick={() => void doTest()}>Verbindung testen</button>
+              <button type="button" className="btn" disabled={!!busy || !st.data?.baseUrl} onClick={() => void probe()} title="Probiert, ob dein DATEV-Server Mandanten-Berechtigungen je Mitarbeiter anbietet">Rechte-Schnittstelle suchen</button>
               <button type="button" className="btn" disabled={!!busy || !st.data?.enabled} onClick={() => void sync()}><RefreshCw size={15} /> Jetzt abgleichen</button>
             </div>
           </form>
         )}
         {busy === 'test' && <p className="muted">Teste …</p>}
+        {busy === 'probe' && <p className="muted">Suche Rechte-Schnittstelle …</p>}
+        {rights && (
+          <details open style={{ marginTop: '.75rem' }}>
+            <summary><strong>Rechte-Schnittstelle: Antworten deines DATEV-Servers</strong></summary>
+            <p className="small muted">Ein „OK“ mit Inhalt wäre ein Treffer. Bitte den ganzen Kasten kopieren und schicken.</p>
+            <pre className="small" style={{ overflow: 'auto', maxHeight: '22rem', userSelect: 'text' }}>{rights.map((r) => `${r.path}\n   ${r.result}`).join('\n')}</pre>
+          </details>
+        )}
         {busy === 'sync' && <p className="muted">Gleiche ab – bei vielen Mandanten kann das etwas dauern …</p>}
         {test && (
           <div role="status" className="notice" style={{ marginTop: '.75rem', flexDirection: 'column', alignItems: 'flex-start' }}>

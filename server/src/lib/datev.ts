@@ -344,3 +344,29 @@ export async function overview(db: Db) {
   };
 }
 
+
+/**
+ * Rechte-Suche: probiert mögliche DATEVconnect-Pfade für Mandanten-Berechtigungen je Mitarbeiter und zeigt, was zurückkommt.
+ * Bisher ist uns kein dokumentierter Endpunkt bekannt – die Ergebnisse zeigen, ob der eigene Server einen anbietet.
+ */
+export async function probeRights(cfg: DatevConfig): Promise<{ path: string; result: string }[]> {
+  const { clients: cs, employees: es } = await fetchFromDatev(cfg);
+  const c = cs.find((x) => x.datevId)?.datevId ?? '';
+  const e = es[0]?.key ?? '';
+  const paths = [
+    '/', '/master-data', '/master-data/v1', '/master-data/v1/employees', `/master-data/v1/employees/${e}`,
+    `/master-data/v1/employees/${e}/clients`, `/master-data/v1/employees/${e}/permissions`, `/master-data/v1/employees/${e}/access-rights`,
+    `/master-data/v1/employees/${e}/responsibilities`, '/master-data/v1/permissions', '/master-data/v1/access-rights', '/master-data/v1/users',
+    `/master-data/v1/clients/${c}`, `/master-data/v1/clients/${c}/permissions`, `/master-data/v1/clients/${c}/access-rights`,
+    `/master-data/v1/clients/${c}/employees`, `/master-data/v1/clients/${c}/users`, `/master-data/v1/clients/${c}/responsibilities`,
+    '/permissions', '/rights', '/users', '/authorization/v1/permissions', '/authorization/v1/users', '/client-authorization/v1/clients',
+  ];
+  const out: { path: string; result: string }[] = [];
+  for (const path of paths) {
+    try {
+      const body = await getJson(cfg, path, 10_000);
+      out.push({ path, result: `OK: ${JSON.stringify(body).slice(0, 300)}` });
+    } catch (err) { out.push({ path, result: (err as Error).message.slice(0, 160) }); }
+  }
+  return out;
+}

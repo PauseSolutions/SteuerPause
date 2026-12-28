@@ -5,7 +5,7 @@ import type { Db } from '../db/index.js';
 import { datevIntegration, datevStaff, users } from '../db/schema.js';
 import { requireRole } from '../lib/auth.js';
 import { encryptSecret } from '../lib/crypto.js';
-import { applyOwners, fetchFromDatev, ingest, loadConfig, loadRow, normalizeClient, normalizeEmployee, overview, recordResult, syncFromDatev } from '../lib/datev.js';
+import { applyOwners, fetchFromDatev, probeRights, ingest, loadConfig, loadRow, normalizeClient, normalizeEmployee, overview, recordResult, syncFromDatev } from '../lib/datev.js';
 import { HttpError, uuid } from '../lib/http.js';
 
 const str = z.string().trim();
@@ -60,6 +60,13 @@ export function datevRoutes(db: Db) {
       } catch (e) {
         return { ok: false, message: (e as Error).message };
       }
+    });
+
+    /** Rechte-Suche: probiert mögliche Pfade für Mandantenberechtigungen und zeigt die Antworten */
+    app.post('/integrations/datev/probe-rights', async () => {
+      const cfg = await loadConfig(db).catch(() => null);
+      if (!cfg) throw new HttpError(400, 'Bitte zuerst die DATEV-Anbindung einrichten und speichern.');
+      return { results: await probeRights(cfg) };
     });
 
     /** Mandanten und Zuständige aus DATEV holen und abgleichen */

@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { buildApp } from '../src/app.js';
 import { createDb, type DbHandle } from '../src/db/index.js';
-import { clients, datevStaff, users } from '../src/db/schema.js';
+import { clients, users } from '../src/db/schema.js';
 import { createSession, hashPassword } from '../src/lib/auth.js';
 import { nameKey, normalizeClient, readPerson } from '../src/lib/datev.js';
 
