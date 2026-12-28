@@ -3,6 +3,7 @@ import { recalcAbsenceDays } from './lib/services.js';
 import { config } from './config.js';
 import { createDb } from './db/index.js';
 import { syncAll } from './lib/m365.js';
+import { syncFromDatev } from './lib/datev.js';
 
 if (config.isProd && !config.secretsKey) {
   console.error('SECRETS_KEY fehlt. Bitte als Umgebungsvariable setzen (langer zufälliger Text).');
@@ -25,3 +26,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
 }
 // Office-365-Kalender: stündlicher Voll-Abgleich heilt verpasste Änderungen (ohne aktive Anbindung passiert nichts)
 setInterval(() => { syncAll(db).catch((e) => app.log.warn(`Kalender-Abgleich fehlgeschlagen: ${(e as Error).message}`)); }, 3_600_000).unref();
+// DATEV: Mandanten und Mitarbeiter stündlich abgleichen (die echten Daten liegen in DATEV; ohne aktive Anbindung passiert nichts)
+const datevSync = () => syncFromDatev(db).catch((e) => app.log.warn(`DATEV-Abgleich fehlgeschlagen: ${(e as Error).message}`));
+setTimeout(() => void datevSync(), 60_000).unref();
+setInterval(() => void datevSync(), 3_600_000).unref();

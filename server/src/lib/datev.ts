@@ -54,7 +54,7 @@ export function getJson(cfg: DatevConfig, path: string, timeoutMs = 30_000): Pro
       res.on('end', () => {
         const text = Buffer.concat(parts).toString('utf8');
         const code = res.statusCode ?? 0;
-        if (code === 401 || code === 403) return reject(new HttpError(502, code === 401 ? 'DATEV lehnt die Anmeldung ab (Benutzername/Passwort falsch, oder der Server verlangt Windows-Anmeldung – dann den Abgleich per Skript nutzen).' : 'DATEV verweigert den Zugriff (fehlende Berechtigung des Benutzers für diese Schnittstelle).', 'datev_error'));
+        if (code === 401 || code === 403) return reject(new HttpError(502, code === 401 ? 'DATEV lehnt die Anmeldung ab (Benutzername/Passwort falsch, oder der Server verlangt Windows-Anmeldung – bitte in DATEVconnect einen Benutzer mit Basic-Anmeldung freigeben)' : 'DATEV verweigert den Zugriff (fehlende Berechtigung des Benutzers für diese Schnittstelle).', 'datev_error'));
         if (code === 404) return reject(new HttpError(502, `Die Schnittstelle ${url.pathname} gibt es nicht (404). Bitte Adresse und Pfad prüfen.`, 'datev_error'));
         if (code < 200 || code >= 300) return reject(new HttpError(502, `DATEV antwortet mit Fehler ${code}${text ? `: ${text.slice(0, 200)}` : ''}`, 'datev_error'));
         try { resolve(text ? JSON.parse(text) : []); } catch { reject(new HttpError(502, 'DATEV hat keine gültige JSON-Antwort geliefert (falsche Adresse?).', 'datev_error')); }

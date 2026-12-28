@@ -47,7 +47,7 @@ export function DatevTab() {
   return (
     <>
       <Card title="DATEV-Server">
-        <p className="muted">Holt die Mandanten und den zuständigen Mitarbeiter über DATEVconnect aus Ihrem DATEV-Server. Die Mandanten ersetzen die Testmandanten, „Meine Mandanten“ in der Zeiterfassung richten sich nach der Zuständigkeit aus DATEV. Verlangt Ihr Server Windows-Anmeldung statt Benutzername und Passwort, nutzen Sie stattdessen das Skript <code>deploy/datev/Datev-Abgleich.ps1</code> (siehe unten).</p>
+        <p className="muted">Die Mandanten und Mitarbeiter kommen aus DATEV (DATEVconnect) und werden <strong>jede Stunde</strong> automatisch abgeglichen; neue Mandanten stehen danach in Zeiterfassung und Rechnungsstellung zur Verfügung. Mit „Jetzt abgleichen“ geht es sofort. DATEV liefert nicht, wer Betreuer eines Mandanten ist – den pflegst du unter Einstellungen → Mandanten oder per Liste (unten).</p>
         {form && (
           <form className="stack" onSubmit={(e) => { e.preventDefault(); void save(); }}>
             <label className="check" style={{ display: 'flex', gap: '.5rem' }}><input type="checkbox" checked={form.enabled} onChange={(e) => set({ enabled: e.target.checked })} /> <strong>Anbindung aktiv</strong></label>
@@ -79,7 +79,7 @@ export function DatevTab() {
         {busy === 'test' && <p className="muted">Teste …</p>}
         {busy === 'sync' && <p className="muted">Gleiche ab – bei vielen Mandanten kann das etwas dauern …</p>}
         {test && (
-          <div role="status" className="notice" style={{ marginTop: '.75rem', flexDirection: 'column', alignItems: 'flex-start', ...(test.ok ? { background: '#eaf4ec', borderColor: '#b9d9c0' } : {}) }}>
+          <div role="status" className="notice" style={{ marginTop: '.75rem', flexDirection: 'column', alignItems: 'flex-start' }}>
             <strong>{test.ok ? <CheckCircle2 size={15} /> : <AlertTriangle size={15} />} {test.message}</strong>
             {test.hints?.map((h) => <p key={h} className="small" style={{ margin: '.3rem 0' }}>{h}</p>)}
             {test.responsibleField && <p className="small" style={{ margin: '.3rem 0' }}>Zuständiger erkannt im Feld <code>{test.responsibleField}</code>.</p>}
@@ -131,9 +131,37 @@ export function DatevTab() {
         )}
       </Card>
 
-      <Card title="Abgleich per Skript (Windows-Anmeldung)">
-        <p className="muted" style={{ margin: 0 }}>Das Skript <code>deploy/datev/Datev-Abgleich.ps1</code> läuft auf dem DATEV-Server mit der dortigen Windows-Anmeldung. Ohne Angaben prüft es nur, was DATEVconnect liefert. Mit <code>-Portal</code>, <code>-ApiKey</code> (Reiter „API-Schlüssel“) und <code>-Uebertragen</code> schickt es Mandanten und Mitarbeiter an diese Anwendung; als Aufgabe in der Windows-Aufgabenplanung läuft es täglich von selbst.</p>
-      </Card>
+      <OwnersCard onDone={refresh} />
     </>
+  );
+}
+
+/** Betreuer der Mandanten per Liste setzen (DATEV liefert sie nicht): je Zeile „Mandantennummer;Name oder E-Mail“ */
+function OwnersCard({ onDone }: { onDone: () => void }) {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  const [res, setRes] = useState<{ dryRun: boolean; updated: number; unchanged: number; unknownClientCount: number; unknownClients: string[]; unknownUsers: string[] } | null>(null);
+  const go = async (dryRun: boolean) => {
+    setBusy(true); setErr(null);
+    try { setRes(await api('/integrations/datev/owners', { method: 'POST', body: { text, dryRun } })); if (!dryRun) onDone(); } catch (e) { setErr(e); } finally { setBusy(false); }
+  };
+  return (
+    <Card title="Betreuer der Mandanten per Liste setzen">
+      <p className="muted">Eine Zeile je Mandant: <code>Mandantennummer;Name oder E-Mail des Betreuers</code> (z. B. aus Excel kopiert, Name auch als „Nachname, Vorname“). „Prüfen“ ändert nichts.</p>
+      <textarea rows={6} value={text} onChange={(e) => setText(e.target.value)} aria-label="Liste Mandant und Betreuer" placeholder={'10001;Anna Beispiel\n10002;max@kanzlei.de'} style={{ width: '100%' }} />
+      <ErrorMsg error={err} />
+      <div className="row" style={{ marginTop: '.5rem' }}>
+        <button type="button" className="btn" disabled={busy || !text.trim()} onClick={() => void go(true)}>Prüfen</button>
+        <button type="button" className="btn primary" disabled={busy || !text.trim()} onClick={() => void go(false)}>Übernehmen</button>
+      </div>
+      {res && (
+        <p role="status" className="small" style={{ marginBottom: 0 }}>
+          {res.dryRun ? 'Prüfung: ' : 'Übernommen: '}{res.updated} Mandanten {res.dryRun ? 'würden geändert' : 'geändert'}, {res.unchanged} unverändert.
+          {res.unknownClientCount > 0 && <> Unbekannte Mandantennummern ({res.unknownClientCount}): {res.unknownClients.join(', ')}{res.unknownClientCount > res.unknownClients.length ? ' …' : ''}.</>}
+          {res.unknownUsers.length > 0 && <> Kein Benutzer gefunden für: {res.unknownUsers.join(', ')}.</>}
+        </p>
+      )}
+    </Card>
   );
 }

@@ -53,9 +53,9 @@ export function datevRoutes(db: Db) {
         const field = r.sample ? detectResponsibleField(r.sample, cfg.responsibleField) : null;
         const hints: string[] = [];
         if (r.rawClients && !r.clients.length) hints.push('Die Mandanten haben keine erkennbare Nummer/Name – Feldnamen siehe Rohdaten.');
-        if (r.clients.length && !withResp) hints.push('Bei keinem Mandanten wurde ein Zuständiger gefunden. Bitte in den Rohdaten nachsehen, in welchem Feld er steht, und es unter „Feld für den Zuständigen“ eintragen.');
+        if (r.clients.length && !withResp) hints.push('DATEV liefert den zuständigen Mitarbeiter nicht mit. Das ist normal: Den Betreuer pflegst du in der Zeiterfassung (Einstellungen → Mandanten) oder per Liste unten.');
         if (r.employeesError) hints.push(`Mitarbeiterliste nicht abrufbar (${r.employeesError}) – die Zuständigen an den Mandanten werden trotzdem übernommen.`);
-        return { ok: true, message: `Verbindung steht: ${r.clients.length} Mandanten, ${r.employees.length} Mitarbeiter, ${withResp} Mandanten mit Zuständigem.`, clients: r.clients.length, employees: r.employees.length, withResponsible: withResp, responsibleField: field, hints, sample: r.sample };
+        return { ok: true, message: `Verbindung steht: ${r.clients.length} Mandanten, ${r.employees.length} Mitarbeiter, ${withResp} mit Zuständigem in DATEV.`, clients: r.clients.length, employees: r.employees.length, withResponsible: withResp, responsibleField: field, hints, sample: r.sample };
       } catch (e) {
         return { ok: false, message: (e as Error).message };
       }

@@ -99,5 +99,4 @@ In der **neuen** Installation (als Administrator) unter *Einstellungen → Expor
 
 ## DATEV anbinden
 
-*Einstellungen → DATEV*: Adresse von DATEVconnect (z. B. `http://datev-server:58454/datev/api`), Benutzer und Passwort eintragen, „Verbindung testen“ zeigt Anzahl, erkanntes Zuständigen-Feld und die Rohdaten; „Jetzt abgleichen“ legt die Mandanten samt Betreuer an. Dort steht auch der Mitarbeiter-Abgleich (welche DATEV-Mitarbeiter haben keinen Benutzer).
-Verlangt der DATEV-Server Windows-Anmeldung, läuft `deploy/datev/Datev-Abgleich.ps1` auf dem DATEV-Server (erst ohne Parameter zum Prüfen, dann mit `-Portal`, `-ApiKey`, `-Uebertragen`).
+*Einstellungen → DATEV*: Adresse von DATEVconnect (z. B. `http://datev-server:58454/datev/api`), Benutzer und Passwort eintragen, „Verbindung testen“ zeigt Anzahl, erkanntes Zuständigen-Feld und die Rohdaten; Der Abgleich läuft stündlich automatisch; „Jetzt abgleichen“ startet ihn sofort. DATEV liefert den Betreuer nicht – er wird unter Einstellungen → Mandanten oder per Liste (Nummer;Name) gesetzt. Dort steht auch der Mitarbeiter-Abgleich (welche DATEV-Mitarbeiter haben keinen Benutzer).
