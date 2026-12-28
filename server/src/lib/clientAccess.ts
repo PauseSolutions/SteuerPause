@@ -8,28 +8,27 @@ import { getSettings } from './settings.js';
 
 /**
  * Wer welche Mandanten sehen darf.
- * Aus (Standard): alle sehen alle. An: Teamleitung sieht alle, Mitarbeiter nur „Intern“, die Mandanten, die sie betreuen,
- * und die für sie freigegebenen. Ist DATEV angebunden, gilt das nur für Mitarbeiter, die mit einem DATEV-Mitarbeiter verknüpft sind –
- * alle anderen sehen nur „Intern“.
+ * Teamleitung: alle. Ist DATEV angebunden, gilt DATEV: Mitarbeiter sehen nur Mandanten, für die sie dort zuständig sind –
+ * und nur, wenn sie mit einem DATEV-Mitarbeiter verknüpft sind (sonst sehen sie gar keine Mandanten, auch nicht „Intern“).
+ * Ohne DATEV gilt der Schalter in den Einstellungen: aus = alle sehen alle, an = nur Betreute und „Intern“.
  */
-export type ClientScope = { kind: 'all' } | { kind: 'internal-only' } | { kind: 'limited'; userId: string };
+export type ClientScope = { kind: 'all' } | { kind: 'none' } | { kind: 'limited'; userId: string };
 
 export async function clientScope(db: Db, user: Pick<AuthUser, 'id' | 'role'>): Promise<ClientScope> {
-  if (user.role === 'chef' || !(await getSettings(db)).clientAccessRestricted) return { kind: 'all' };
+  if (user.role === 'chef') return { kind: 'all' };
   const [datev] = await db.select({ on: datevIntegration.enabled }).from(datevIntegration);
   if (datev?.on) {
     const [linked] = await db.select({ id: datevStaff.id }).from(datevStaff).where(eq(datevStaff.userId, user.id)).limit(1);
-    if (!linked) return { kind: 'internal-only' };
+    return linked ? { kind: 'limited', userId: user.id } : { kind: 'none' };
   }
-  return { kind: 'limited', userId: user.id };
+  return (await getSettings(db)).clientAccessRestricted ? { kind: 'limited', userId: user.id } : { kind: 'all' };
 }
 
 /** Bedingung für Abfragen auf `clients` (undefined = keine Einschränkung) */
 export function visibleClients(scope: ClientScope): SQL | undefined {
   if (scope.kind === 'all') return undefined;
-  const internal = eq(clients.kind, 'internal');
-  if (scope.kind === 'internal-only') return internal;
-  return or(internal, eq(clients.ownerId, scope.userId), sql`exists (select 1 from ${clientAccess} ca where ca.client_id = ${clients.id} and ca.user_id = ${scope.userId})`);
+  if (scope.kind === 'none') return sql`false`;
+  return or(eq(clients.kind, 'internal'), eq(clients.ownerId, scope.userId), sql`exists (select 1 from ${clientAccess} ca where ca.client_id = ${clients.id} and ca.user_id = ${scope.userId})`);
 }
 
 /** Wirft 404 (wie bei einem unbekannten Mandanten), wenn die Person diesen Mandanten nicht sehen darf */

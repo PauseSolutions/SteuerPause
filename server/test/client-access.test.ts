@@ -45,7 +45,9 @@ describe('Mandanten-Zugriff', () => {
   });
   it('mit DATEV: nur Mitarbeiter, die mit einem DATEV-Mitarbeiter verknüpft sind, sehen Mandanten', async () => {
     await call('PUT', '/api/integrations/datev', { enabled: true, baseUrl: 'http://127.0.0.1:9/datev/api', username: '', verifyTls: true, responsibleField: '' }, chef);
-    expect(await names()).toEqual(['Intern']);
+    expect(await names()).toEqual([]); // nicht mit DATEV verknüpft: gar nichts
+    await call('PUT', '/api/settings', { clientAccessRestricted: false }, chef);
+    expect(await names()).toEqual([]); // mit DATEV gilt das immer, auch bei ausgeschaltetem Schalter
     await h.db.insert(datevStaff).values({ datevKey: '7', name: 'Mitarbeiter, Max', userId: maId });
     expect(await names()).toEqual(expect.arrayContaining(['Eigener AG', 'Freigegeben AG']));
   });
