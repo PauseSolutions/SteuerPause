@@ -96,3 +96,8 @@ In der **neuen** Installation (als Administrator) unter *Einstellungen → Expor
 - **Personen** ohne den Bereich *Zugänge* bekommen kein Passwort und müssen über „Passwort vergessen“ / Aktivierungs-Mail freigeschaltet werden.
 - **Office 365**: Zugangsdaten werden übernommen, der Kalenderabgleich bleibt **aus** (sonst gäbe es doppelte Termine, solange die alte Installation noch läuft) – unter *Office 365* testen und einschalten.
 - Nicht enthalten: Zeiteinträge, Abwesenheiten, Rechnungen, Aufgaben-Boards. Für ein vollständiges Abbild die Datenbank sichern und zurückspielen (siehe Backup oben).
+
+## DATEV anbinden
+
+*Einstellungen → DATEV*: Adresse von DATEVconnect (z. B. `http://datev-server:58454/datev/api`), Benutzer und Passwort eintragen, „Verbindung testen“ zeigt Anzahl, erkanntes Zuständigen-Feld und die Rohdaten; „Jetzt abgleichen“ legt die Mandanten samt Betreuer an. Dort steht auch der Mitarbeiter-Abgleich (welche DATEV-Mitarbeiter haben keinen Benutzer).
+Verlangt der DATEV-Server Windows-Anmeldung, läuft `deploy/datev/Datev-Abgleich.ps1` auf dem DATEV-Server (erst ohne Parameter zum Prüfen, dann mit `-Portal`, `-ApiKey`, `-Uebertragen`).

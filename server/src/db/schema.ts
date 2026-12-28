@@ -188,6 +188,9 @@ export const clients = pgTable(
     country: text('country').notNull().default('Deutschland'),
     email: text('email').notNull().default(''),
     phone: text('phone').notNull().default(''),
+    /** Kennung des Mandanten in DATEV (GUID) und der dort genannte Zuständige (Rohtext) – nur bei Mandanten aus dem DATEV-Abgleich */
+    datevId: text('datev_id'),
+    datevResponsible: text('datev_responsible'),
     createdAt: createdAt(),
   },
   (t) => [check('clients_kind_chk', sql`${t.kind} in ('internal', 'client')`), uniqueIndex('clients_number_uidx').on(t.number), index('clients_name_idx').on(t.name), index('clients_owner_idx').on(t.ownerId)],
@@ -597,3 +600,42 @@ export const invoiceReminderPdfs = pgTable('invoice_reminder_pdfs', {
   sha256: text('sha256').notNull(),
   createdAt: createdAt(),
 });
+
+/** Anbindung an den DATEV-Server (DATEVconnect). Genau eine Zeile (id = 1). */
+export const datevIntegration = pgTable('datev_integration', {
+  id: integer('id').primaryKey().default(1),
+  enabled: boolean('enabled').notNull().default(false),
+  /** z. B. http://datev-server:58454/datev/api */
+  baseUrl: text('base_url'),
+  username: text('username'),
+  /** verschlüsselt (AES-256-GCM) – wird nie an den Browser ausgeliefert */
+  passwordEnc: text('password_enc'),
+  /** false = Zertifikat nicht prüfen (selbst signiertes Zertifikat im Büronetz) */
+  verifyTls: boolean('verify_tls').notNull().default(true),
+  clientsPath: text('clients_path').notNull().default('/master-data/v1/clients'),
+  employeesPath: text('employees_path').notNull().default('/master-data/v1/employees'),
+  /** Feld im Mandantendatensatz, das den Zuständigen nennt (Punktschreibweise, z. B. responsible.name); leer = automatisch suchen */
+  responsibleField: text('responsible_field'),
+  lastSyncAt: timestamp('last_sync_at', { withTimezone: true }),
+  lastError: text('last_error'),
+  lastSummary: jsonb('last_summary').$type<Record<string, number>>(),
+});
+
+/** Mitarbeiter laut DATEV (bzw. als Zuständige an Mandanten genannt) und ihre Zuordnung zu Benutzern der Zeiterfassung */
+export const datevStaff = pgTable(
+  'datev_staff',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** stabiler Schlüssel aus DATEV (Nummer, sonst Kennung, sonst Name) */
+    datevKey: text('datev_key').notNull(),
+    name: text('name').notNull(),
+    email: text('email'),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    /** true = von Hand zugeordnet (der Abgleich ändert das nicht mehr) */
+    manual: boolean('manual').notNull().default(false),
+    /** kommt aus der Mitarbeiterliste von DATEV (sonst nur als Zuständiger an einem Mandanten genannt) */
+    listed: boolean('listed').notNull().default(false),
+    seenAt: timestamp('seen_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('datev_staff_key_uidx').on(t.datevKey)],
+);
