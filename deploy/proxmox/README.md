@@ -9,7 +9,12 @@ Internet / Büro-Netz ──► Reverse Proxy ──► LXC-Container "steuerpau
 Alles läuft im eigenen Container: keine Cloud, keine Docker-Registry. Der Reverse Proxy (Nginx Proxy Manager, Caddy, Traefik, nginx …) steht davor und macht HTTPS.
 
 ## 1. Container anlegen und installieren
-Auf dem **Proxmox-Host** als root (der Host braucht Internet für Debian-Vorlage, PostgreSQL und npm):
+Ein Befehl auf dem **Proxmox-Host** als root (Internet nötig für Debian-Vorlage, PostgreSQL und npm). Bei privatem Repo fragt er nach einem GitHub-Token (nur Lesen, wird nicht gespeichert):
+
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/PauseSolutions/SteuerPause/main/deploy/proxmox/setup.sh)"
+```
+Aktualisieren genauso mit `UPDATE=<CTID>` davor. Manuell geht es auch:
 
 ```bash
 git clone <repo-url> /root/steuerpause && cd /root/steuerpause
@@ -64,7 +69,7 @@ Ausgehend braucht der Container (je nach Nutzung): `gesetze-im-internet.de` (Geb
 |---|---|
 | Status / Logs | `pct exec <CTID> -- systemctl status steuerpause` · `pct exec <CTID> -- journalctl -u steuerpause -f` |
 | Einstellungen | `/etc/steuerpause/env` im Container, danach `systemctl restart steuerpause` |
-| Aktualisieren | auf dem Host: `cd /root/steuerpause && git pull && bash deploy/proxmox/update-lxc.sh <CTID>` – baut neben der laufenden Version, macht ein DB-Backup, wechselt um und **rollt automatisch zurück**, wenn die neue Version nicht startet |
+| Aktualisieren | Ein-Befehl-Installer mit `UPDATE=<CTID>` (siehe oben) oder auf dem Host: `cd /root/steuerpause && git pull && bash deploy/proxmox/update-lxc.sh <CTID>` – baut neben der laufenden Version, macht ein DB-Backup, wechselt um und **rollt automatisch zurück**, wenn die neue Version nicht startet |
 | Backup jetzt | `pct exec <CTID> -- /usr/local/sbin/steuerpause-backup` |
 
 **Backups:** Täglich 02:30 Uhr nach `/var/backups/steuerpause/` (14 Tage, nur Datenbank). Zusätzlich den ganzen Container über Proxmox sichern (Datacenter → Backup, Modus „Snapshot“) – das enthält auch `/etc/steuerpause/env` mit dem `SECRETS_KEY` und die archivierten Rechnungs-PDFs (liegen in der Datenbank). Ein Backup ohne `SECRETS_KEY` kann die gespeicherten Office-365-Zugangsdaten nicht mehr entschlüsseln.
