@@ -4,7 +4,7 @@
 #   install.sh update    – neue Version aus /root/steuerpause-src.tgz einspielen (mit Backup und Rückrollen)
 set -Eeuo pipefail
 trap 'echo "FEHLER in Zeile $LINENO." >&2' ERR
-export DEBIAN_FRONTEND=noninteractive
+export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8 LANG=C.UTF-8
 MODE="${1:-install}"
 APP=/opt/steuerpause
 ENVF=/etc/steuerpause/env

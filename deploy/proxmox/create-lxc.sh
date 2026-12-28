@@ -60,7 +60,7 @@ net="name=eth0,bridge=$CT_BRIDGE,firewall=1,ip=$CT_IP"
 echo "→ Container $CTID anlegen (unprivilegiert) …"
 pct create "$CTID" "$tpl" \
   --hostname "$CT_HOSTNAME" --cores "$CT_CORES" --memory "$CT_MEMORY" --swap "$CT_SWAP" \
-  --rootfs "$CT_STORAGE:$CT_DISK" --net0 "$net" --unprivileged 1 --features nesting=0 \
+  --rootfs "$CT_STORAGE:$CT_DISK" --net0 "$net" --unprivileged 1 --features nesting=1 \
   --onboot 1 --ostype debian --description "Steuer-Pause HR Portal" --tags steuerpause
 pct start "$CTID"
 
@@ -69,7 +69,7 @@ for i in $(seq 1 60); do pct exec "$CTID" -- bash -c 'getent hosts deb.debian.or
 
 echo "→ Quelltext übertragen …"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-tar -C "$repo" --exclude=node_modules --exclude=.git --exclude=test-results --exclude='*/dist' --exclude='*/data' -czf "$tmp/src.tgz" .
+tar -C "$repo" --anchored --exclude=./node_modules --exclude=./.git --exclude=./test-results --exclude='./*/node_modules' --exclude='./*/dist' --exclude=./server/data --exclude=./data -czf "$tmp/src.tgz" .
 pct push "$CTID" "$tmp/src.tgz" /root/steuerpause-src.tgz
 pct push "$CTID" "$here/install.sh" /root/steuerpause-install.sh --perms 755
 
