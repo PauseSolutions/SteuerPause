@@ -84,6 +84,22 @@ describe('Rechte-Eskalation', () => {
   });
 });
 
+describe('Sitzungs-Cookie', () => {
+  const login = (headers: Record<string, string>) => app.inject({ method: 'POST', url: '/api/auth/login', headers, payload: { email: 'anna@s.de', password: 'passwort-12345' } });
+  it('über http (z. B. http://IP:3000) ohne Secure, sonst würde der Browser es verwerfen und man bliebe abgemeldet', async () => {
+    const r = await login({});
+    expect(r.statusCode).toBe(200);
+    expect(String(r.headers['set-cookie'])).not.toMatch(/secure/i);
+  });
+  it('hinter einem HTTPS-Proxy mit Secure, HttpOnly und SameSite', async () => {
+    const r = await login({ 'x-forwarded-proto': 'https' });
+    const c = String(r.headers['set-cookie']);
+    expect(c).toMatch(/Secure/i);
+    expect(c).toMatch(/HttpOnly/i);
+    expect(c).toMatch(/SameSite=Lax/i);
+  });
+});
+
 describe('CSRF, Eingabe, Header', () => {
   it('Formular-/Text-Posts (typische CSRF-Angriffe) werden nicht als JSON akzeptiert', async () => {
     const form = await app.inject({ method: 'POST', url: '/api/auth/login', headers: { 'content-type': 'application/x-www-form-urlencoded' }, payload: 'email=a@s.de&password=x' });

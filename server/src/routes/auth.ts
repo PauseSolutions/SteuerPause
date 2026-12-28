@@ -63,7 +63,7 @@ export function authRoutes(db: Db) {
     app.post('/auth/login', rate, async (req, reply) => {
       const u = await authenticate(req.body);
       const { token, expiresAt } = await createSession(db, u.id, { kind: 'web' });
-      reply.setCookie(COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: config.isProd, path: '/', expires: expiresAt });
+      reply.setCookie(COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: req.protocol === 'https', path: '/', expires: expiresAt });
       return publicUser(u);
     });
 
