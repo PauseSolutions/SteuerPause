@@ -143,9 +143,9 @@ export function timeRoutes(db: Db) {
       .leftJoin(clientServices, eq(clientServices.id, serviceId))
       .where(eq(clients.id, clientId));
     if (!row) throw new HttpError(404, 'Mandant nicht gefunden');
+    if (current?.clientId !== clientId) await assertClientAccess(db, actor, clientId); // bestehende Einträge dürfen ihren Mandanten behalten
     if (row.serviceClient !== clientId) throw new HttpError(400, 'Diese Leistung gehört nicht zum gewählten Mandanten', 'validation');
     const unchanged = current?.clientId === clientId && current?.serviceId === serviceId;
-    if (current?.clientId !== clientId) await assertClientAccess(db, actor, clientId); // bestehende Einträge dürfen ihren Mandanten behalten
     if (!unchanged && (!row.clientActive || !row.serviceActive)) throw new HttpError(400, 'Mandant oder Leistung ist archiviert', 'client_archived');
   }
 

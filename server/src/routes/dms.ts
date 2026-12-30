@@ -1,4 +1,4 @@
-import { eq, isNotNull, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, sql } from 'drizzle-orm';
 
 import type { FastifyInstance } from 'fastify';
 
@@ -6,6 +6,7 @@ import { z } from 'zod';
 
 import type { Db } from '../db/index.js';
 
+import { visibleInvoices } from '../lib/clientAccess.js';
 import { invoicePdfs, invoiceReminderPdfs, invoiceReminders, invoices } from '../db/schema.js';
 
 import { requireRole } from '../lib/auth.js';
@@ -26,15 +27,15 @@ export function registerDms(app: FastifyInstance, db: Db) {
   const chef = { preHandler: requireRole('chef') };
   type Cu = { name?: string; number?: string };
 
-  const docs = async () => {
+  const docs = async (role?: 'chef' | 'ma') => { // ohne Rolle: alle (Integritätsprüfung)
     const inv = await db.select({
       id: invoices.id, number: invoices.number, kind: invoices.kind, issueDate: invoices.issueDate, customer: invoices.customer, sha: invoices.pdfSha256, gross: invoices.grossCents,
       archivedAt: invoices.pdfArchivedAt, signedBy: invoices.pdfSignedBy, size: sql<number>`octet_length(${invoicePdfs.data})`,
-    }).from(invoices).innerJoin(invoicePdfs, eq(invoicePdfs.invoiceId, invoices.id)).where(isNotNull(invoices.number));
+    }).from(invoices).innerJoin(invoicePdfs, eq(invoicePdfs.invoiceId, invoices.id)).where(and(isNotNull(invoices.number), role ? visibleInvoices(role) : undefined));
     const rem = await db.select({
       id: invoiceReminders.id, level: invoiceReminders.level, issueDate: invoiceReminders.issueDate, createdAt: invoiceReminders.createdAt, invoiceId: invoices.id, number: invoices.number, customer: invoices.customer,
       sha: invoiceReminderPdfs.sha256, size: sql<number>`octet_length(${invoiceReminderPdfs.data})`,
-    }).from(invoiceReminders).innerJoin(invoices, eq(invoices.id, invoiceReminders.invoiceId)).innerJoin(invoiceReminderPdfs, eq(invoiceReminderPdfs.reminderId, invoiceReminders.id));
+    }).from(invoiceReminders).innerJoin(invoices, eq(invoices.id, invoiceReminders.invoiceId)).innerJoin(invoiceReminderPdfs, eq(invoiceReminderPdfs.reminderId, invoiceReminders.id)).where(role ? visibleInvoices(role) : undefined);
     const who = (c: unknown) => { const x = (c ?? {}) as Cu; return { customerNumber: x.number ?? '', customerName: x.name ?? '(ohne Kunde)' }; };
     return [
       ...inv.map((d) => ({ type: 'invoice' as const, id: d.id, kind: d.kind === 'storno' ? 'storno' : 'invoice', title: `${d.kind === 'storno' ? 'Stornorechnung' : 'Rechnung'} ${d.number}`, date: d.issueDate, year: d.issueDate.slice(0, 4), ...who(d.customer), invoiceId: d.id, invoiceNumber: d.number, sha256: d.sha, size: Number(d.size), grossCents: d.kind === 'storno' ? -Math.abs(d.gross) : d.gross, signed: !!d.signedBy, archivedAt: d.archivedAt })),
@@ -57,7 +58,7 @@ export function registerDms(app: FastifyInstance, db: Db) {
     throw new HttpError(404, 'Dokument nicht gefunden');
   };
 
-  app.get('/dms/documents', chef, async () => ({ documents: await docs() }));
+  app.get('/dms/documents', chef, async (req) => ({ documents: await docs(req.user!.role === 'chef' ? 'chef' : 'ma') }));
 
   app.get('/dms/documents/:type/:id/download', chef, async (req, reply) => {
     const { type, id } = z.object({ type: z.enum(['invoice', 'reminder']), id: uuid }).parse(req.params);

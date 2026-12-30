@@ -138,6 +138,12 @@ export const clientAccess = pgTable('client_access', {
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
 }, (t) => [primaryKey({ columns: [t.clientId, t.userId] }), index('client_access_user_idx').on(t.userId)]);
 
+/** Mandanten, die eine Rolle (Chef / MA) nicht sehen darf: keine Zeitbuchung, keine Rechnungen, keine Rechnungsansicht dazu */
+export const clientBlocks = pgTable('client_blocks', {
+  role: text('role').notNull(),
+  clientId: uuid('client_id').notNull().references(() => clients.id, { onDelete: 'cascade' }),
+}, (t) => [primaryKey({ columns: [t.role, t.clientId] })]);
+
 /**
  * API-Schlüssel für Automatisierungen (z. B. n8n, Skripte). Ein Schlüssel handelt als die Person, die ihn erstellt hat (Teamleitung).
  * Gespeichert wird nur der SHA-256-Hash; das Präfix dient zur Wiedererkennung in der Liste.

@@ -1,8 +1,8 @@
-import { eq } from 'drizzle-orm';
+import { and, asc, eq, ilike, inArray, or } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Db } from '../db/index.js';
-import { users } from '../db/schema.js';
+import { clientBlocks, clients, users } from '../db/schema.js';
 import { requireRole } from '../lib/auth.js';
 import { HttpError, uuid } from '../lib/http.js';
 import { effectivePermissions, PERMISSION_KEYS, PERMISSIONS } from '../lib/permissions.js';
@@ -32,6 +32,32 @@ export function permissionRoutes(db: Db) {
       const [u] = await db.update(users).set({ permissions: [...new Set(permissions)] }).where(eq(users.id, id)).returning({ id: users.id, role: users.role, granted: users.permissions });
       if (!u) throw new HttpError(404, 'Benutzer nicht gefunden');
       return { id: u.id, role: u.role, permissions: u.granted ?? [], effective: effectivePermissions(u.role, u.granted) };
+    });
+
+    /* Mandanten-Sperren je Rolle: gesperrte Mandanten sehen die Mitglieder der Rolle nicht, buchen keine Zeit darauf und haben keinen Zugriff auf Rechnungen dazu */
+    const role = z.enum(['chef', 'ma']);
+    app.get('/client-blocks', async () => {
+      const rows = await db.select({ role: clientBlocks.role, id: clients.id, number: clients.number, name: clients.name }).from(clientBlocks).innerJoin(clients, eq(clients.id, clientBlocks.clientId)).orderBy(asc(clients.name));
+      const pick = (r: string) => rows.filter((x) => x.role === r).map(({ id, number, name }) => ({ id, number, name }));
+      return { chef: pick('chef'), ma: pick('ma') };
+    });
+    /** Mandantensuche mit Sperrstatus (unabhängig davon, was die eigene Rolle sehen darf) */
+    app.get('/client-blocks/search', async (req) => {
+      const { q } = z.object({ q: z.string().trim().min(1).max(100) }).parse(req.query);
+      const found = await db.select({ id: clients.id, number: clients.number, name: clients.name }).from(clients)
+        .where(and(eq(clients.kind, 'client'), or(ilike(clients.name, `%${q}%`), ilike(clients.number, `%${q}%`)))).orderBy(asc(clients.name)).limit(30);
+      const bl = found.length ? await db.select().from(clientBlocks).where(inArray(clientBlocks.clientId, found.map((c) => c.id))) : [];
+      return found.map((c) => ({ ...c, chef: bl.some((b) => b.clientId === c.id && b.role === 'chef'), ma: bl.some((b) => b.clientId === c.id && b.role === 'ma') }));
+    });
+    app.put('/client-blocks/:role', async (req) => {
+      const r = role.parse((req.params as { role: string }).role);
+      const body = z.object({ add: z.array(uuid).max(500).default([]), remove: z.array(uuid).max(500).default([]) }).parse(req.body);
+      await db.transaction(async (tx) => {
+        if (body.remove.length) await tx.delete(clientBlocks).where(and(eq(clientBlocks.role, r), inArray(clientBlocks.clientId, body.remove)));
+        const valid = body.add.length ? await tx.select({ id: clients.id }).from(clients).where(and(inArray(clients.id, body.add), eq(clients.kind, 'client'))) : [];
+        if (valid.length) await tx.insert(clientBlocks).values(valid.map((c) => ({ role: r, clientId: c.id }))).onConflictDoNothing();
+      });
+      return { ok: true };
     });
   };
 }

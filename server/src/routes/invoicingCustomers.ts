@@ -8,7 +8,7 @@ import type { Db } from '../db/index.js';
 
 import { clients, clientServices, timeEntries, users, invoiceCustomers, invoices } from '../db/schema.js';
 
-import { assertClientAccess } from '../lib/clientAccess.js';
+import { assertClientAccess, visibleCustomers } from '../lib/clientAccess.js';
 import { HttpError } from '../lib/http.js';
 
 import { missingCustomer } from '../lib/invoiceSettings.js';
@@ -26,6 +26,7 @@ export function registerCustomers(app: FastifyInstance, db: Db) {
     app.get('/invoicing/customers', async (req) => {
       const q = z.object({ q: z.string().optional(), archived: z.enum(['true', 'false']).optional() }).parse(req.query);
       const where = and(
+        visibleCustomers(req.user!.role === 'chef' ? 'chef' : 'ma'),
         q.archived === 'true' ? undefined : eq(invoiceCustomers.archived, false),
         q.q ? or(ilike(invoiceCustomers.name, `%${q.q}%`), ilike(invoiceCustomers.number, `%${q.q}%`), ilike(invoiceCustomers.city, `%${q.q}%`)) : undefined,
       );

@@ -337,6 +337,13 @@
       "when": 1798481495824,
       "tag": "0047_drop_client_access_restricted",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1798644951561,
+      "tag": "0048_client_blocks",
+      "breakpoints": true
     }
   ]
 }

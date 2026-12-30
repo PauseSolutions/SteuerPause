@@ -43,6 +43,7 @@ import { registerCustomers } from './invoicingCustomers.js';
 import { registerCatalog } from './invoicingCatalog.js';
 
 import { registerDms } from './dms.js';
+import { assertCustomerAccess, assertInvoiceAccess, visibleInvoices } from '../lib/clientAccess.js';
 
 import { registerReminders, MAX_REMINDERS } from './invoicingReminders.js';
 
@@ -242,6 +243,18 @@ export function invoicingRoutes(db: Db) {
   return async (app: FastifyInstance) => {
     app.addHook('preHandler', requireRole());
     app.addHook('preHandler', requirePermission('invoices'));
+    // Rechnungen an Mandanten, die für die Rolle gesperrt sind (Rechteverwaltung), sind weder sichtbar noch bearbeitbar – egal über welchen Pfad
+    app.addHook('preHandler', async (req) => {
+      const route = req.routeOptions.url ?? '';
+      const p = (req.params ?? {}) as { id?: string; type?: string };
+      if (!req.user || !p.id) return;
+      if (route.includes('/invoicing/invoices/:id') || route.includes('/invoicing/templates/from-invoice/:id')) await assertInvoiceAccess(db, req.user, p.id);
+      else if (route.includes('/dms/documents/:type/:id') && p.type === 'invoice') await assertInvoiceAccess(db, req.user, p.id);
+      else if (route.includes('/dms/documents/:type/:id') && p.type === 'reminder') {
+        const [r] = await db.select({ invoiceId: invoiceReminders.invoiceId }).from(invoiceReminders).where(eq(invoiceReminders.id, p.id));
+        if (r) await assertInvoiceAccess(db, req.user, r.invoiceId);
+      }
+    });
     const chefOnly = { preHandler: requireRole('chef') };
     registerCustomers(app, db);
     registerCatalog(app, db, chefOnly);
@@ -279,9 +292,9 @@ export function invoicingRoutes(db: Db) {
     });
 
     /* ------------------------------------------------ Rechnungen */
-    app.get('/invoicing/summary', async () => {
+    app.get('/invoicing/summary', async (req) => {
       const t = today();
-      const all = await db.select({ status: invoices.status, gross: invoices.grossCents, net: invoices.netCents, due: invoices.dueDate, issue: invoices.issueDate, paidAt: invoices.paidAt }).from(invoices);
+      const all = await db.select({ status: invoices.status, gross: invoices.grossCents, net: invoices.netCents, due: invoices.dueDate, issue: invoices.issueDate, paidAt: invoices.paidAt }).from(invoices).where(visibleInvoices(req.user!.role === 'chef' ? 'chef' : 'ma'));
       const sum = (a: { gross: number }[]) => a.reduce((s, r) => s + r.gross, 0);
       const open = all.filter((r) => r.status === 'open');
       const overdue = open.filter((r) => r.due && r.due < t);
@@ -292,7 +305,7 @@ export function invoicingRoutes(db: Db) {
     const isReleased = (r: { status: string }) => r.status !== 'draft' && r.status !== 'review';
     app.get('/invoicing/invoices', async (req) => {
       const q = z.object({ status: z.enum(['draft', 'review', 'approved', 'sent', 'open', 'paid', 'cancelled', 'overdue', 'storno']).optional(), payment: z.enum(['open', 'overdue', 'paid', 'cancelled']).optional(), q: z.string().optional(), customerId: uuid.optional(), year: z.coerce.number().int().optional() }).parse(req.query);
-      const rows = await db.select().from(invoices).orderBy(desc(invoices.issueDate), desc(invoices.createdAt)).limit(1000);
+      const rows = await db.select().from(invoices).where(visibleInvoices(req.user!.role === 'chef' ? 'chef' : 'ma')).orderBy(desc(invoices.issueDate), desc(invoices.createdAt)).limit(1000);
       const t = today();
       const names = new Map((await db.select({ id: users.id, name: users.name }).from(users)).map((u) => [u.id, u.name]));
       // „Zurückgegeben“: Entwürfe, bei denen die letzte Ablauf-Station eine Rückgabe war
@@ -419,6 +432,7 @@ export function invoicingRoutes(db: Db) {
       const body = invoiceBody.parse({ title: settings.defaults.title, intro: settings.defaults.intro, outro: settings.defaults.outro, ...fromTpl, smallBusiness: settings.defaults.smallBusiness, dueDate: addDays(issue, settings.defaults.paymentDays), ...raw, issueDate: issue });
       const customer = body.customerId ? (await db.select().from(invoiceCustomers).where(eq(invoiceCustomers.id, body.customerId)))[0] : undefined;
       if (body.customerId && !customer) throw new HttpError(404, 'Kunde nicht gefunden');
+      if (body.customerId) await assertCustomerAccess(db, req.user!, body.customerId);
       if (customer) { const m = missingCustomer(customer); if (m.length) throw new HttpError(400, `Rechnung an „${customer.name}“ nicht möglich: Beim Kunden fehlen Angaben für die E-Rechnung: ${m.join(', ')}. Bitte zuerst beim Kunden ergänzen.`, 'customer_incomplete'); }
       const { rows, totals } = prepareItems(body.items, body.smallBusiness, (await getActive(db)).tables, { pct: body.discountPct, cents: body.discountCents });
       const id = await db.transaction(async (tx) => {
@@ -440,6 +454,7 @@ export function invoicingRoutes(db: Db) {
       const body = invoiceBody.parse(req.body);
       const customer = body.customerId ? (await db.select().from(invoiceCustomers).where(eq(invoiceCustomers.id, body.customerId)))[0] : undefined;
       if (body.customerId && !customer) throw new HttpError(404, 'Kunde nicht gefunden');
+      if (body.customerId) await assertCustomerAccess(db, req.user!, body.customerId);
       if (customer) { const m = missingCustomer(customer); if (m.length) throw new HttpError(400, `Rechnung an „${customer.name}“ nicht möglich: Beim Kunden fehlen Angaben für die E-Rechnung: ${m.join(', ')}. Bitte zuerst beim Kunden ergänzen.`, 'customer_incomplete'); }
       const sb = (await getInvoiceSettings(db)).defaults.smallBusiness;
       const { rows, totals } = prepareItems(body.items, sb, (await getActive(db)).tables, { pct: body.discountPct, cents: body.discountCents });
