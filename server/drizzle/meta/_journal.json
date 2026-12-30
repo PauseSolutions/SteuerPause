@@ -351,6 +351,13 @@
       "when": 1798645856170,
       "tag": "0049_client_block_ranges",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1798646401469,
+      "tag": "0050_rename_standard_services",
+      "breakpoints": true
     }
   ]
 }

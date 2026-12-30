@@ -102,7 +102,7 @@ describe('Mandanten, Leistungen & Zeiterfassung', () => {
     const m = (await app.inject({ method: 'POST', url: '/api/clients', headers: admin, payload: { name: 'Müller GmbH', number: '10001' } })).json();
     expect((await app.inject({ method: 'POST', url: '/api/clients', headers: admin, payload: { name: 'Doppelt', number: '10001' } })).statusCode).toBe(409);
     const ms = (await app.inject({ url: `/api/clients/${m.id}/services`, headers: emp })).json();
-    expect(ms.map((s: { name: string }) => s.name)).toEqual(['Buchhaltung', 'Jahresabschluss', 'Lohn & Gehalt', 'Steuererklärungen', 'Beratung']);
+    expect(ms.map((s: { name: string }) => s.name)).toEqual(['Finanzbuchhaltung', 'Lohnbuchhaltung', 'Jahresabschluss / Steuererklärung', 'Steuererklärung', 'Diverses']);
 
     let slot = 0; // jede Buchung bekommt ein eigenes 2-Stunden-Fenster (keine Doppelbuchung erlaubt)
     const mk = (payload: object) => { const h = 4 + 3 * slot++; const pad = (n: number) => String(n).padStart(2, '0'); return app.inject({ method: 'POST', url: '/api/time/entries', headers: emp, payload: { startedAt: `2027-03-01T${pad(h)}:00:00Z`, endedAt: `2027-03-01T${pad(h + 2)}:00:00Z`, ...payload } }); };
@@ -124,7 +124,7 @@ describe('Mandanten, Leistungen & Zeiterfassung', () => {
     expect(rep.totals).toEqual({ hours: 4 });
     expect(Object.fromEntries(rep.groups.map((g: { label: string; hours: number }) => [g.label, g.hours]))).toEqual({ '10001 · Müller GmbH': 2, Intern: 2 });
     const bySvc = (await app.inject({ url: '/api/reports/summary?from=2027-03-01&to=2027-03-31&groupBy=service', headers: admin })).json();
-    expect(Object.fromEntries(bySvc.groups.map((g: { label: string; hours: number }) => [g.label, g.hours]))).toEqual({ Jahresabschluss: 2, Schulung: 2 });
+    expect(Object.fromEntries(bySvc.groups.map((g: { label: string; hours: number }) => [g.label, g.hours]))).toEqual({ Lohnbuchhaltung: 2, Schulung: 2 });
     expect((await app.inject({ url: `/api/reports/summary?from=2027-03-01&to=2027-03-31&clientId=${m.id}`, headers: admin })).json().totals.hours).toBe(2);
 
     // Archivierte Leistung/Mandant ist nicht mehr buchbar, alte Zeiten bleiben

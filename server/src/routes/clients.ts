@@ -9,7 +9,7 @@ import { assertNotDatevManaged, clientsWithInvoices } from '../lib/clientGuard.j
 import { HttpError, uuid } from '../lib/http.js';
 
 /** Standard-Leistungen, die jeder neue Mandant bekommt (später aus dem DATEV-Sync) */
-export const DEFAULT_SERVICES = ['Buchhaltung', 'Jahresabschluss', 'Lohn & Gehalt', 'Steuererklärungen', 'Beratung'];
+export const DEFAULT_SERVICES = ['Finanzbuchhaltung', 'Lohnbuchhaltung', 'Jahresabschluss / Steuererklärung', 'Steuererklärung', 'Diverses'];
 
 const contactShape = { street: z.string().trim().max(120), zip: z.string().trim().max(10), city: z.string().trim().max(80), country: z.string().trim().max(60), email: z.string().trim().max(120), phone: z.string().trim().max(40) };
 const BRANCHES = ['Bäckerei', 'Elektro', 'Autohaus', 'Praxis', 'Tischlerei', 'Gasthaus', 'Metallbau', 'Friseursalon', 'Blumenhaus', 'Architekturbüro', 'IT-Service', 'Immobilien', 'Spedition', 'Gartenbau', 'Fahrschule'];
