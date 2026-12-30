@@ -34,7 +34,9 @@ export function RightsTab() {
     setDeleting(true); setDelError(null);
     try {
       await api(`/users/${del.id}`, { method: 'DELETE' });
+      const self = del.id === meId;
       setDel(null); done();
+      if (self) qc.setQueryData(['me'], null); // eigenes Konto gelöscht: abmelden
       for (const k of ['overview', 'team', 'workdays', 'client-blocks']) void qc.invalidateQueries({ queryKey: [k] });
     } catch (e) { setDelError(e); } finally { setDeleting(false); }
   };
@@ -43,7 +45,7 @@ export function RightsTab() {
     <>
     {del && (
       <ConfirmDialog title={`${del.name} löschen?`} confirmLabel="Endgültig löschen" pending={deleting} error={delError} onConfirm={() => void remove()} onCancel={() => setDel(null)}>
-        <p><strong>{del.name}</strong> ({roleLabel[del.role]}) wird mit allen Zeiten, Abwesenheiten, Sollzeiten und Urlaubsansprüchen gelöscht{del.role === 'chef' ? ', ebenso die API-Schlüssel und Aufgaben-Boards dieser Person' : ''}. Das lässt sich nicht rückgängig machen. Wer nur nicht mehr arbeitet, wird besser archiviert (Team → Stammdaten).</p>
+        <p><strong>{del.name}</strong> ({roleLabel[del.role]}) wird mit allen Zeiten, Abwesenheiten, Sollzeiten und Urlaubsansprüchen gelöscht{del.role === 'chef' ? ', ebenso die API-Schlüssel und Aufgaben-Boards dieser Person' : ''}. Das lässt sich nicht rückgängig machen. Wer nur nicht mehr arbeitet, wird besser archiviert (Team → Stammdaten). Es muss immer mindestens ein aktiver Chef bleiben.{del.id === meId ? ' Du löschst dein eigenes Konto und wirst danach abgemeldet.' : ''}</p>
       </ConfirmDialog>
     )}
     <Card title="Rollen und Rechte">
@@ -68,7 +70,7 @@ export function RightsTab() {
                   </td>
                 ))}
                 <td>
-                  {u.id !== meId && <button type="button" className="icon-btn" aria-label={`${u.name} löschen`} title="Benutzer löschen" onClick={() => { setDelError(null); setDel(u); }}><Trash2 size={17} /></button>}
+                  <button type="button" className="icon-btn" aria-label={`${u.name} löschen`} title="Benutzer löschen" onClick={() => { setDelError(null); setDel(u); }}><Trash2 size={17} /></button>
                 </td>
               </tr>
             ))}

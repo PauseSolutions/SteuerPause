@@ -598,14 +598,12 @@ describe('Krankmeldung & Krankschreibung', () => {
 });
 
 describe('Benutzer bearbeiten', () => {
-  it('Chef kann das eigene Bundesland ändern, aber sich nicht selbst deaktivieren oder herabstufen', async () => {
+  it('Chef kann das eigene Bundesland ändern', async () => {
     const chef = (await login('admin@t.de')).headers;
     const me = (await app.inject({ url: '/api/auth/me', headers: chef })).json();
     const ok = await app.inject({ method: 'PATCH', url: `/api/users/${me.id}`, headers: chef, payload: { state: 'BE', active: true, role: 'chef' } });
     expect(ok.statusCode).toBe(200);
     expect(ok.json().state).toBe('BE');
-    expect((await app.inject({ method: 'PATCH', url: `/api/users/${me.id}`, headers: chef, payload: { active: false } })).statusCode).toBe(400);
-    expect((await app.inject({ method: 'PATCH', url: `/api/users/${me.id}`, headers: chef, payload: { role: 'ma' } })).statusCode).toBe(400);
     await app.inject({ method: 'PATCH', url: `/api/users/${me.id}`, headers: chef, payload: { state: 'NW' } }); // zurück
   });
 });
@@ -1248,13 +1246,11 @@ describe('Urlaubsanspruch: neue Jahre automatisch, Resturlaub wird übernommen',
 });
 
 describe('Mitarbeiter löschen', () => {
-  it('löscht samt Daten, nicht sich selbst, nur Chef', async () => {
+  it('löscht samt Daten, nur Chef', async () => {
     const chef = (await login('admin@t.de')).headers;
     const u = (await app.inject({ method: 'POST', url: '/api/users', headers: chef, payload: { email: 'del@t.de', name: 'Del Me', role: 'ma', state: null, employmentStart: '2026-01-05', weeklyHours: 40, password: 'passwort-12345' } })).json();
     await app.inject({ method: 'POST', url: '/api/time/entries', headers: chef, payload: { userId: u.id, startedAt: '2026-01-12T07:00:00Z', endedAt: '2026-01-12T11:00:00Z' } });
     await app.inject({ method: 'POST', url: '/api/absences', headers: chef, payload: { userId: u.id, type: 'vacation', startDate: '2026-02-09', endDate: '2026-02-10' } });
-    const me = (await app.inject({ url: '/api/auth/me', headers: chef })).json();
-    expect((await app.inject({ method: 'DELETE', url: `/api/users/${me.id}`, headers: chef })).statusCode).toBe(409);
     const emp = (await login('emp@t.de')).headers;
     expect((await app.inject({ method: 'DELETE', url: `/api/users/${u.id}`, headers: emp })).statusCode).toBe(403);
     expect((await app.inject({ method: 'DELETE', url: `/api/users/${u.id}`, headers: chef })).statusCode).toBe(200);
@@ -1275,9 +1271,6 @@ describe('Inaktiv, archiviert, gelöscht', () => {
     await app.inject({ method: 'PATCH', url: `/api/users/${u.id}`, headers: chef, payload: { active: false } });
     expect(await attempt()).toBe(401);
     expect(await inTeam()).toBe(true); // inaktiv bleibt sichtbar und bearbeitbar
-
-    const me = (await app.inject({ url: '/api/auth/me', headers: chef })).json();
-    expect((await app.inject({ method: 'PATCH', url: `/api/users/${me.id}`, headers: chef, payload: { archived: true } })).statusCode).toBe(400);
 
     const a = await app.inject({ method: 'PATCH', url: `/api/users/${u.id}`, headers: chef, payload: { archived: true } });
     expect(a.json()).toMatchObject({ archived: true, active: false });

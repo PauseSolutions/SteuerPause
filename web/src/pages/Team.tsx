@@ -241,14 +241,14 @@ export function EmployeePage({ me }: { me: Me }) {
       {tab === 'master' && (
         <>
           <UserEditor key={user.id} me={me} user={user} onClose={() => setTab('overview')} />
-          {user.id !== me.id && (
+          {(
             <Card title={user.archived ? 'Archiviert' : 'Archivieren'}>
               <p className="muted" style={{ marginTop: 0 }}>{user.archived ? `${user.name} ist archiviert: nicht anmeldbar und aus Teamliste, Kalender und Kontrollen ausgeblendet. Alle Daten bleiben erhalten.` : `Archivieren blendet ${user.name} aus Teamliste, Kalender und Kontrollen aus und sperrt die Anmeldung. Alle Zeiten und Abwesenheiten bleiben erhalten; unter „Archivierte“ ist die Person jederzeit wieder herstellbar.`}</p>
               <button type="button" className="btn" disabled={arch.isPending} onClick={() => arch.mutate(!user.archived)}>{user.archived ? <><ArchiveRestore size={16} /> Wiederherstellen</> : <><Archive size={16} /> Archivieren</>}</button>
               <ErrorMsg error={arch.error} />
             </Card>
           )}
-          {user.id !== me.id && (
+          {(
             <Card title="Mitarbeiter löschen">
               <p className="muted" style={{ marginTop: 0 }}>Löscht {user.name} endgültig – mit allen Zeiten, Abwesenheiten, Sollzeiten und Urlaubsansprüchen. Das lässt sich nicht rückgängig machen. Wer nur nicht mehr arbeitet, wird besser über „Aktiv“ im Formular oben deaktiviert; dann bleiben die Daten erhalten.</p>
               <button type="button" className="btn danger" onClick={() => setConfirmDelete(true)}><Trash2 size={16} /> Mitarbeiter löschen</button>

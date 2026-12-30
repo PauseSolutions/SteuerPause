@@ -71,6 +71,18 @@ export function userRoutes(db: Db) {
     if (!u) throw new HttpError(404, 'Benutzer nicht gefunden');
   };
 
+  /**
+   * Es muss immer mindestens ein aktiver Chef bleiben: Wer als einziger aktiver Chef gelöscht, archiviert, deaktiviert oder
+   * zum Mitarbeiter gemacht würde, wird abgelehnt. Die Chef-Zeilen werden gesperrt, damit sich zwei gleichzeitige Änderungen nicht überholen.
+   */
+  const assertChefRemains = async (tx: Pick<Db, 'select'>, id: string, stillChef: (cur: { role: string; active: boolean; archived: boolean }) => boolean) => {
+    const chefs = await tx.select({ id: users.id }).from(users).where(and(eq(users.role, 'chef'), eq(users.active, true), eq(users.archived, false))).for('update');
+    const target = chefs.find((c) => c.id === id);
+    if (!target) return; // war kein aktiver Chef: nichts zu schützen
+    const [cur] = await tx.select({ role: users.role, active: users.active, archived: users.archived }).from(users).where(eq(users.id, id));
+    if (cur && !stillChef(cur) && chefs.length <= 1) throw new HttpError(409, 'Mindestens ein aktiver Chef muss bleiben. Mach zuerst jemand anderen zum Chef.', 'last_chef');
+  };
+
   return async (app: FastifyInstance) => {
     app.addHook('preHandler', requireRole());
 
@@ -160,8 +172,6 @@ export function userRoutes(db: Db) {
             .optional(),
         })
         .parse(req.body);
-      if (id === req.user!.id && (rest.active === false || rest.archived === true || (rest.role && rest.role !== 'chef')))
-        throw new HttpError(400, 'Du kannst dir nicht selbst Rechte oder Zugang entziehen', 'self_demotion');
 
       // Archivierte können sich nicht anmelden: archivieren setzt automatisch auf inaktiv
       if (rest.employmentEnd !== undefined || rest.employmentStart !== undefined) {
@@ -178,6 +188,7 @@ export function userRoutes(db: Db) {
         if (clash) throw new HttpError(409, 'Diese E-Mail-Adresse ist bereits vergeben', 'email_taken');
       }
       const u = await db.transaction(async (tx) => {
+        await assertChefRemains(tx, id, () => (rest.role ?? 'chef') === 'chef' && rest.active !== false && rest.archived !== true);
         const [row] = Object.keys(set).length
           ? await tx.update(users).set(set).where(eq(users.id, id)).returning(publicCols)
           : await tx.select(publicCols).from(users).where(eq(users.id, id));
@@ -229,13 +240,13 @@ export function userRoutes(db: Db) {
     /**
      * Mitarbeiter endgültig löschen – samt Zeiten, Abwesenheiten, Sollzeiten und Ansprüchen.
      * Wo der Mitarbeiter bei anderen als „erfasst/entschieden von“ steht, wird der Verweis entfernt.
-     * Sich selbst kann man nicht löschen. Wer nur nicht mehr arbeitet, wird besser deaktiviert.
+     * Auch sich selbst oder andere Chefs, solange mindestens ein aktiver Chef bleibt. Wer nur nicht mehr arbeitet, wird besser deaktiviert.
      */
     app.delete('/users/:id', { preHandler: requireRole('chef') }, async (req) => {
       const { id } = z.object({ id: uuid }).parse(req.params);
-      if (id === req.user!.id) throw new HttpError(409, 'Du kannst dich nicht selbst löschen', 'self_demotion');
       await ensureUser(id);
       await db.transaction(async (tx) => {
+        await assertChefRemains(tx, id, () => false);
         await tx.update(timeEntries).set({ createdBy: null }).where(eq(timeEntries.createdBy, id));
         await tx.update(timeEntries).set({ updatedBy: null }).where(eq(timeEntries.updatedBy, id));
         await tx.update(absences).set({ decidedBy: null }).where(eq(absences.decidedBy, id));
