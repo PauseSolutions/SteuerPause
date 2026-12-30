@@ -76,6 +76,28 @@ describe.each([['ma', () => ma], ['chef', () => chef]] as const)('Sperrliste der
   });
 });
 
+describe('Nummernbereiche', () => {
+  it('Bereich sperrt auch später neu dazukommende Mandanten, nur für diese Rolle; ungültige Bereiche werden abgelehnt', async () => {
+    expect((await call('PUT', '/api/client-blocks/ma', { addRanges: [{ from: 90005, to: 90002 }] }, chef)).statusCode).toBe(400);
+    expect((await call('PUT', '/api/client-blocks/ma', { addRanges: [{ from: 90002, to: 90005 }] }, chef)).statusCode).toBe(200);
+    const late = (await call('POST', '/api/clients', { name: 'Später AG', number: '90004' }, chef)).json().id;
+    const text = (await call('POST', '/api/clients', { name: 'Text AG', number: 'A-90003' }, chef)).json().id;
+    const names = await clientNames(ma);
+    expect(names).toContain('Offen AG'); expect(names).toContain('Text AG'); // außerhalb bzw. nicht numerisch
+    expect(names).not.toContain('Gesperrt AG'); expect(names).not.toContain('Später AG');
+    expect(await clientNames(chef)).toContain('Später AG');
+    expect((await call('GET', `/api/invoicing/invoices/${inv['90002']}`, undefined, ma)).statusCode).toBe(404);
+    expect((await call('GET', `/api/invoicing/invoices/${inv['90002']}`, undefined, chef)).statusCode).toBe(200);
+    const list = (await call('GET', '/api/client-blocks', undefined, chef)).json();
+    expect(list.ranges.ma).toEqual([{ from: 90002, to: 90005, clients: 2 }]); expect(list.ranges.chef).toEqual([]);
+    const found = (await call('GET', '/api/client-blocks/search?q=Gesperrt', undefined, chef)).json();
+    expect(found[0]).toMatchObject({ ma: false, maRange: true, chefRange: false });
+    await call('PUT', '/api/client-blocks/ma', { removeRanges: [{ from: 90002, to: 90005 }] }, chef);
+    expect(await clientNames(ma)).toContain('Gesperrt AG');
+    void late; void text;
+  });
+});
+
 describe('Verwaltung der Sperren', () => {
   it('nur die Teamleitung; Liste und Suche zeigen den Status je Rolle', async () => {
     expect((await call('PUT', '/api/client-blocks/ma', { add: [cl['90002']] }, ma)).statusCode).toBe(403);

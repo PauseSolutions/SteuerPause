@@ -1,6 +1,6 @@
 import { and, eq, not, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import type { Db } from '../db/index.js';
-import { clientAccess, clientBlocks, clients, datevIntegration, datevStaff, invoiceCustomers, invoices, users } from '../db/schema.js';
+import { clientAccess, clientBlockRanges, clientBlocks, clients, datevIntegration, datevStaff, invoiceCustomers, invoices, users } from '../db/schema.js';
 import type { AuthUser } from './auth.js';
 import { nameKey } from './datev.js';
 import { HttpError } from './http.js';
@@ -28,8 +28,14 @@ export async function clientScope(db: Db, user: Pick<AuthUser, 'id' | 'role'>): 
 export const isMine = (userId: string): SQL =>
   sql`(${clients.ownerId} = ${userId} or exists (select 1 from ${clientAccess} ca where ca.client_id = ${clients.id} and ca.user_id = ${userId}))`;
 
-/** Mandant (Spalte) ist für die Rolle gesperrt */
-const blocked = (role: Role, clientIdCol: SQL | AnyColumn): SQL => sql`exists (select 1 from ${clientBlocks} cb where cb.role = ${role} and cb.client_id = ${clientIdCol})`;
+/** Mandant (Spalte) ist für die Rolle gesperrt: einzeln oder über einen Nummernbereich (nur rein numerische Nummern) */
+const blocked = (role: Role, clientIdCol: SQL | AnyColumn): SQL => sql`(
+  exists (select 1 from ${clientBlocks} cb where cb.role = ${role} and cb.client_id = ${clientIdCol})
+  or exists (
+    select 1 from ${clients} bc join ${clientBlockRanges} br on br.role = ${role}
+    where bc.id = ${clientIdCol} and bc.number ~ '^[0-9]{1,15}$'
+      and (case when bc.number ~ '^[0-9]{1,15}$' then bc.number::bigint end) between br.from_nr and br.to_nr
+  ))`;
 
 /** Bedingung für Abfragen auf `clients` */
 export const visibleClients = (scope: ClientScope): SQL => (scope.kind === 'none' ? sql`false` : sql`not ${blocked(scope.role, clients.id)}`);

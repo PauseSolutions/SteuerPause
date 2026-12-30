@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   boolean,
   check,
   customType,
@@ -143,6 +144,13 @@ export const clientBlocks = pgTable('client_blocks', {
   role: text('role').notNull(),
   clientId: uuid('client_id').notNull().references(() => clients.id, { onDelete: 'cascade' }),
 }, (t) => [primaryKey({ columns: [t.role, t.clientId] })]);
+
+/** Nummernbereiche, die eine Rolle nicht sehen darf (gilt auch für später neu dazukommende Mandanten), z. B. 70000–80000 */
+export const clientBlockRanges = pgTable('client_block_ranges', {
+  role: text('role').notNull(),
+  fromNr: bigint('from_nr', { mode: 'number' }).notNull(),
+  toNr: bigint('to_nr', { mode: 'number' }).notNull(),
+}, (t) => [primaryKey({ columns: [t.role, t.fromNr, t.toNr] })]);
 
 /**
  * API-Schlüssel für Automatisierungen (z. B. n8n, Skripte). Ein Schlüssel handelt als die Person, die ihn erstellt hat (Teamleitung).
