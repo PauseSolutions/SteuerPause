@@ -1,6 +1,6 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Building2, Check, ChevronDown, Home, Loader2, Search } from 'lucide-react';
-import { Fragment, useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { api, type Client, type Service } from '../../api';
 
 export type PickedClient = Pick<Client, 'id' | 'kind' | 'number' | 'name'>;
@@ -21,6 +21,22 @@ export function ClientPicker({ value, onChange, autoFocus, label = 'Mandant' }: 
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  // Die Liste liegt „fixed“ über allem (auch über Dialogen, die sonst Überstehendes abschneiden) und sitzt am Eingabefeld
+  const [pos, setPos] = useState<CSSProperties>({});
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const r = root.current?.getBoundingClientRect();
+      if (!r) return;
+      const below = window.innerHeight - r.bottom - 12, above = r.top - 12;
+      const up = below < 240 && above > below; // zu wenig Platz unten: nach oben aufklappen
+      setPos({ left: r.left, width: r.width, ...(up ? { bottom: window.innerHeight - r.top + 4, maxHeight: Math.min(340, above) } : { top: r.bottom + 4, maxHeight: Math.min(340, below) }) });
+    };
+    place();
+    window.addEventListener('resize', place); window.addEventListener('scroll', place, true);
+    return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); };
+  }, [open]);
 
   useEffect(() => { const t = setTimeout(() => setTerm(q.trim()), 160); return () => clearTimeout(t); }, [q]);
   const quiet = useRef(false); // Fokus per Programm (Dialog öffnet): Liste bleibt zu, bis man klickt oder tippt
@@ -53,7 +69,7 @@ export function ClientPicker({ value, onChange, autoFocus, label = 'Mandant' }: 
   };
 
   return (
-    <div className="cpick" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false); }}>
+    <div className="cpick" ref={root} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false); }}>
       <div className={`cpick-box ${value ? 'has' : ''}`}>
         {value ? (value.kind === 'internal' ? <Home size={16} aria-hidden="true" /> : <Building2 size={16} aria-hidden="true" />) : <Search size={16} aria-hidden="true" />}
         <input
@@ -76,7 +92,7 @@ export function ClientPicker({ value, onChange, autoFocus, label = 'Mandant' }: 
         <button type="button" tabIndex={-1} className="cpick-toggle" aria-label="Liste öffnen" onMouseDown={(e) => e.preventDefault()} onClick={() => { setOpen((o) => !o); input.current?.focus(); }}><ChevronDown size={16} /></button>
       </div>
       {open && (
-        <div className="cpick-pop">
+        <div className="cpick-pop" style={pos}>
           <ul id={`${uid}-list`} ref={list} role="listbox" aria-label={`${label} auswählen`} className="cpick-list" onScroll={onScroll} onMouseDown={(e) => e.preventDefault()}>
             {items.map((c, i) => (
               <Fragment key={c.id}>

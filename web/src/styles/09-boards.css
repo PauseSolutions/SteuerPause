@@ -44,7 +44,7 @@
 .col-name-input { flex: 1; min-width: 0; font-weight: 650; }
 .col-count { font-size: 0.75rem; color: var(--muted); background: var(--surface); border-radius: 99px; padding: 0.05rem 0.55rem; }
 .col-menu { position: relative; }
-.menu-pop { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 170px; display: grid; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-lg); padding: 0.3rem; }
+.menu-pop { position: absolute; right: 0; top: calc(100% + 4px); z-index: 1000; min-width: 170px; display: grid; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-lg); padding: 0.3rem; }
 .menu-pop button { display: flex; align-items: center; gap: 0.35rem; text-align: left; border: 0; background: none; color: var(--text); padding: 0.45rem 0.6rem; border-radius: 8px; cursor: pointer; font: inherit; }
 .menu-pop button:hover:not(:disabled) { background: var(--surface-2); }
 .menu-pop button:disabled { color: var(--muted); cursor: default; opacity: 0.6; }
