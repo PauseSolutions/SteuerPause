@@ -35,6 +35,7 @@ import { counterKey, designSchema, formatNumber, getInvoiceSettings, hasMail, mi
 import { getActive } from '../lib/stbvvUpdate.js';
 
 import { feeCents } from '../lib/stbvv.js';
+import { assertPeriod, periodCount, periodSchema, periodUnitName } from '../lib/invoicePeriod.js';
 
 import { config } from '../config.js';
 
@@ -60,7 +61,7 @@ const itemBody = z.object({
   serviceId: uuid.nullish(), title: z.string().trim().min(1, 'Jede Position braucht eine Bezeichnung').max(300), description: txt(3000),
   quantity: z.number().min(0).max(1e9).default(1), unit: txt(30).default('Stk.'), unitPriceCents: z.number().int().min(-1_000_000_000).max(1_000_000_000).default(0),
   discountPct: z.number().min(0).max(100).default(0), taxRate: z.number().min(0).max(100).default(19),
-  stbvv: stbvvItem.nullish(), priceOverride: z.boolean().default(false),
+  stbvv: stbvvItem.nullish(), priceOverride: z.boolean().default(false), period: periodSchema.nullish(),
 });
 const invoiceBody = z.object({
   customerId: uuid.nullish(), issueDate: dateStr, serviceFrom: dateStr.nullish(), serviceTo: dateStr.nullish(), dueDate: dateStr.nullish(),
@@ -80,7 +81,13 @@ export function invoicingRoutes(db: Db) {
       let unitPriceCents = it.unitPriceCents;
       let quantity = it.quantity;
       if (it.stbvv && !it.priceOverride) { unitPriceCents = feeCents(it.stbvv.table, it.stbvv.value, it.stbvv.tenth, tables); quantity = 1; }
-      const row = { position: i, serviceId: it.serviceId ?? null, title: it.title, description: it.description, quantity, unit: it.unit, unitPriceCents, discountPct: it.discountPct, taxRate: it.taxRate, stbvv: it.stbvv ?? null };
+      let unit = it.unit;
+      if (it.period && !it.stbvv) { // Leistungszeitraum: Menge = Anzahl der Monate/Jahre
+        const bad = assertPeriod(it.period);
+        if (bad) throw new HttpError(400, `Position ${i + 1}: ${bad}`, 'validation');
+        quantity = periodCount(it.period); unit = periodUnitName(it.period);
+      }
+      const row = { position: i, serviceId: it.serviceId ?? null, title: it.title, description: it.description, quantity, unit, unitPriceCents, discountPct: it.discountPct, taxRate: it.taxRate, stbvv: it.stbvv ?? null, period: it.stbvv ? null : it.period ?? null };
       return { ...row, netCents: itemNetCents(row) };
     });
     return { rows, totals: invoiceTotals(rows, smallBusiness, discount) };
@@ -96,7 +103,7 @@ export function invoicingRoutes(db: Db) {
     id: inv.id, number: inv.number, status: inv.status, customerId: inv.customerId, customer: inv.customer, issueDate: inv.issueDate, serviceFrom: inv.serviceFrom, serviceTo: inv.serviceTo,
     dueDate: inv.dueDate, title: inv.title, reference: inv.reference, intro: inv.intro, outro: inv.outro, smallBusiness: inv.smallBusiness,
     delivery: hasMail(inv.customer as { email?: string }) ? 'email' : 'print', xmlAvailable: !!inv.xmlZugferd, xrechnungAvailable: !!inv.xmlXrechnung, discountPct: inv.discountPct, discountCents: inv.discountCents, discountAmountCents: inv.discountAmountCents, subtotalCents: inv.netCents + inv.discountAmountCents, netCents: inv.netCents, taxCents: inv.taxCents, grossCents: inv.grossCents, taxBreakdown: inv.taxBreakdown, paidAt: inv.paidAt, createdAt: inv.createdAt, updatedAt: inv.updatedAt,
-    items: items.map((i) => ({ id: i.id, serviceId: i.serviceId, title: i.title, description: i.description, quantity: i.quantity, unit: i.unit, unitPriceCents: i.unitPriceCents, discountPct: i.discountPct, taxRate: i.taxRate, netCents: i.netCents, stbvv: i.stbvv })),
+    items: items.map((i) => ({ id: i.id, serviceId: i.serviceId, title: i.title, description: i.description, quantity: i.quantity, unit: i.unit, unitPriceCents: i.unitPriceCents, discountPct: i.discountPct, taxRate: i.taxRate, netCents: i.netCents, stbvv: i.stbvv, period: i.period })),
   });
 
   async function docFor(inv: typeof invoices.$inferSelect, items: (typeof invoiceItems.$inferSelect)[], opts: { settings?: InvoiceSettings; storno?: { number: string; date: string; sha?: string | null } | null } = {}) {
@@ -106,7 +113,7 @@ export function invoicingRoutes(db: Db) {
     const doc: PdfInvoice = {
       number: inv.number, status: inv.status, storno: opts.storno ?? null, title: inv.title, reference: inv.reference, intro: inv.intro, outro: inv.outro, issueDate: inv.issueDate, serviceFrom: inv.serviceFrom,
       serviceTo: inv.serviceTo, dueDate: inv.dueDate, smallBusiness: inv.smallBusiness, customer: inv.customer as PdfInvoice['customer'],
-      items: items.map((i) => ({ title: i.title, description: i.description, quantity: i.quantity, unit: i.unit, unitPriceCents: i.unitPriceCents, discountPct: i.discountPct, taxRate: i.taxRate, netCents: i.netCents, stbvv: i.stbvv as PdfInvoice['items'][number]['stbvv'] })),
+      items: items.map((i) => ({ title: i.title, description: i.description, quantity: i.quantity, unit: i.unit, unitPriceCents: i.unitPriceCents, discountPct: i.discountPct, taxRate: i.taxRate, netCents: i.netCents, stbvv: i.stbvv as PdfInvoice['items'][number]['stbvv'], period: i.period as PdfInvoice['items'][number]['period'] })),
       totals: { subtotalCents: inv.netCents + inv.discountAmountCents, discountAmountCents: inv.discountAmountCents, discountPct: inv.discountPct, netCents: inv.netCents, taxCents: inv.taxCents, grossCents: inv.grossCents, breakdown: inv.taxBreakdown as PdfInvoice['totals']['breakdown'] },
     };
     return { s, doc };
@@ -415,7 +422,7 @@ export function invoicingRoutes(db: Db) {
       const { inv, items } = await loadInvoice(id);
       const [t] = await db.insert(invoiceTemplates).values({
         name, description, title: inv.title, intro: inv.intro, outro: inv.outro, discountPct: inv.discountPct, discountCents: inv.discountCents,
-        items: items.map((i) => ({ serviceId: i.serviceId, title: i.title, description: i.description, quantity: i.quantity, unit: i.unit, unitPriceCents: i.unitPriceCents, discountPct: i.discountPct, taxRate: i.taxRate, stbvv: i.stbvv, priceOverride: false })),
+        items: items.map((i) => ({ serviceId: i.serviceId, title: i.title, description: i.description, quantity: i.quantity, unit: i.unit, unitPriceCents: i.unitPriceCents, discountPct: i.discountPct, taxRate: i.taxRate, stbvv: i.stbvv, priceOverride: false, period: i.period })),
       }).returning();
       return reply.code(201).send(t);
     });
@@ -505,7 +512,7 @@ export function invoicingRoutes(db: Db) {
         const doc: PdfInvoice & { number: string } = {
           number, status: 'open', title: fresh!.title, reference: fresh!.reference, intro: fresh!.intro, outro: fresh!.outro, issueDate: fresh!.issueDate, serviceFrom: fresh!.serviceFrom, serviceTo: fresh!.serviceTo,
           dueDate: fresh!.dueDate ?? addDays(fresh!.issueDate, settings.defaults.paymentDays), smallBusiness: fresh!.smallBusiness, customer: customerNow as PdfInvoice['customer'],
-          items: items.map((i) => ({ title: i.title, description: i.description, quantity: i.quantity, unit: i.unit, unitPriceCents: i.unitPriceCents, discountPct: i.discountPct, taxRate: i.taxRate, netCents: i.netCents, stbvv: i.stbvv as PdfInvoice['items'][number]['stbvv'] })),
+          items: items.map((i) => ({ title: i.title, description: i.description, quantity: i.quantity, unit: i.unit, unitPriceCents: i.unitPriceCents, discountPct: i.discountPct, taxRate: i.taxRate, netCents: i.netCents, stbvv: i.stbvv as PdfInvoice['items'][number]['stbvv'], period: i.period as PdfInvoice['items'][number]['period'] })),
           totals: { subtotalCents: fresh!.netCents + fresh!.discountAmountCents, discountAmountCents: fresh!.discountAmountCents, discountPct: fresh!.discountPct, netCents: fresh!.netCents, taxCents: fresh!.taxCents, grossCents: fresh!.grossCents, breakdown: fresh!.taxBreakdown as PdfInvoice['totals']['breakdown'] },
         };
         const input = { settings: seller, invoice: doc, customerExtra: { email: customerNow.email, leitwegId: customerNow.leitwegId, vatId: customerNow.vatId } };

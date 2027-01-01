@@ -3,10 +3,13 @@ import { fileURLToPath } from 'node:url';
 import PDFDocument from 'pdfkit';
 import type { InvoiceDesign, InvoiceSettings } from './invoiceSettings.js';
 
+import { periodLabel, type ItemPeriod } from './invoicePeriod.js';
+
 export interface PdfCustomer { number?: string; name: string; contact?: string; street?: string; zip?: string; city?: string; country?: string; vatId?: string }
 export interface PdfItem {
   title: string; description: string; quantity: number; unit: string; unitPriceCents: number; discountPct: number; taxRate: number; netCents: number;
   stbvv?: { table: string; value: number; tenth: number; base?: 10 | 20; paragraph?: string; valueLabel?: string } | null;
+  period?: ItemPeriod | null;
 }
 export interface PdfInvoice {
   number: string | null; status: string; title: string; reference: string; intro: string; outro: string;
@@ -174,7 +177,7 @@ export function renderInvoicePdf(settings: InvoiceSettings, inv: PdfInvoice, des
   };
   header();
   inv.items.forEach((it, idx) => {
-    const sub = [it.description.trim(), it.stbvv ? [it.stbvv.paragraph, `Tabelle ${it.stbvv.table}`, rateText(it.stbvv.tenth, it.stbvv.base), `${it.stbvv.valueLabel || 'Gegenstandswert'} ${eur(Math.round(it.stbvv.value * 100))}`].filter(Boolean).join(' · ') : ''].filter(Boolean).join('\n');
+    const sub = [it.period ? periodLabel(it.period) : '', it.description.trim(), it.stbvv ? [it.stbvv.paragraph, `Tabelle ${it.stbvv.table}`, rateText(it.stbvv.tenth, it.stbvv.base), `${it.stbvv.valueLabel || 'Gegenstandswert'} ${eur(Math.round(it.stbvv.value * 100))}`].filter(Boolean).join(' · ') : ''].filter(Boolean).join('\n');
     doc.font(FB).fontSize(fs);
     const h1 = doc.heightOfString(it.title, { width: colW('desc') });
     doc.font(F).fontSize(fs - 1);

@@ -3,7 +3,7 @@ import { Calculator, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../api';
 import { Card, ConfirmDialog, ErrorMsg, Field, useToast } from '../../ui';
-import { centsFromInput, eur, fmtNum, feeCents, fullFeeCents, inputFromCents, numFromInput, rateTxt, tenthOptions, type Service, type ServiceKind, type StandardService, type Tables } from './shared';
+import { BILLING_LABEL, type Billing, centsFromInput, eur, fmtNum, feeCents, fullFeeCents, inputFromCents, numFromInput, rateTxt, tenthOptions, type Service, type ServiceKind, type StandardService, type Tables } from './shared';
 
 const KIND_LABEL: Record<ServiceKind, string> = { fixed: 'Festbetrag', hourly: 'Zeitgebühr / Stunden', stbvv: 'Gebühr nach Gegenstandswert (StBVV)' };
 export const useTables = () => useQuery({ queryKey: ['stbvv-tables'], queryFn: () => api<Tables>('/invoicing/stbvv/tables'), staleTime: Infinity });
@@ -14,7 +14,7 @@ function ServiceDialog({ service, onClose, onSaved }: { service?: Service; onClo
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { ref.current?.showModal(); }, []);
   const [f, setF] = useState({
-    name: service?.name ?? '', description: service?.description ?? '', area: service?.area ?? '', kind: (service?.kind ?? 'fixed') as ServiceKind, unit: service?.unit ?? 'Stk.',
+    name: service?.name ?? '', description: service?.description ?? '', area: service?.area ?? '', kind: (service?.kind ?? 'fixed') as ServiceKind, unit: service?.unit ?? 'Stk.', billing: (service?.billing ?? 'once') as Billing,
     price: inputFromCents(service?.unitPriceCents ?? 0), taxRate: String(service?.taxRate ?? 19), table: (service?.stbvvTable ?? 'A') as 'A' | 'B' | 'C',
     base: String(service?.rateBase ?? 10), from: inBase(service?.tenthFrom ?? 1, service?.rateBase ?? 10), to: inBase(service?.tenthTo ?? 10, service?.rateBase ?? 10), def: inBase(service?.tenthDefault ?? 5, service?.rateBase ?? 10), valueLabel: service?.valueLabel ?? '', valueMin: service?.valueMin != null ? String(service.valueMin) : '', paragraph: service?.paragraph ?? '',
   });
@@ -22,7 +22,7 @@ function ServiceDialog({ service, onClose, onSaved }: { service?: Service; onClo
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF((s) => ({ ...s, [k]: e.target.value }));
   const save = async (e: React.FormEvent) => {
     e.preventDefault(); setError(null);
-    const body = { name: f.name, description: f.description, area: f.area, kind: f.kind, unit: f.kind === 'stbvv' ? 'Stk.' : f.unit, unitPriceCents: f.kind === 'stbvv' ? 0 : centsFromInput(f.price), taxRate: numFromInput(f.taxRate, 19),
+    const body = { name: f.name, description: f.description, area: f.area, kind: f.kind, billing: f.kind === 'stbvv' ? 'once' : f.billing, unit: f.kind === 'stbvv' ? 'Stk.' : f.billing === 'monthly' ? 'Monat' : f.billing === 'yearly' ? 'Jahr' : f.unit, unitPriceCents: f.kind === 'stbvv' ? 0 : centsFromInput(f.price), taxRate: numFromInput(f.taxRate, 19),
       stbvvTable: f.kind === 'stbvv' ? f.table : null, rateBase: Number(f.base), tenthFrom: f.kind === 'stbvv' ? numFromInput(f.from, 1) * 10 / Number(f.base) : null, tenthTo: f.kind === 'stbvv' ? numFromInput(f.to, 10) * 10 / Number(f.base) : null, tenthDefault: f.kind === 'stbvv' ? numFromInput(f.def, 5) * 10 / Number(f.base) : null,
       valueLabel: f.valueLabel, valueMin: f.kind === 'stbvv' && f.valueMin ? numFromInput(f.valueMin) : null, paragraph: f.paragraph };
     try { await api(service ? `/invoicing/services/${service.id}` : '/invoicing/services', { method: service ? 'PATCH' : 'POST', body }); onSaved(); } catch (er) { setError(er); }
@@ -39,7 +39,9 @@ function ServiceDialog({ service, onClose, onSaved }: { service?: Service; onClo
         <Field label="USt.-Satz (%)"><input value={f.taxRate} onChange={set('taxRate')} inputMode="decimal" /></Field>
         {f.kind !== 'stbvv' ? <>
           <Field label={f.kind === 'hourly' ? 'Preis je Einheit (netto, €)' : 'Betrag (netto, €)'}><input value={f.price} onChange={set('price')} inputMode="decimal" /></Field>
-          <Field label="Einheit"><input value={f.unit} onChange={set('unit')} placeholder={f.kind === 'hourly' ? 'Std.' : 'Stk.'} maxLength={30} /></Field>
+          <Field label="Zeitraum der Leistung"><select value={f.billing} onChange={set('billing')}>{(Object.keys(BILLING_LABEL) as Billing[]).map((b) => <option key={b} value={b}>{BILLING_LABEL[b]}</option>)}</select></Field>
+          {f.billing === 'once' ? <Field label="Einheit"><input value={f.unit} onChange={set('unit')} placeholder={f.kind === 'hourly' ? 'Std.' : 'Stk.'} maxLength={30} /></Field>
+            : <p className="muted small" style={{ alignSelf: 'end' }}>Beim Erstellen der Rechnung gibst du den Zeitraum an (z. B. 4/27 bis 6/27). Die Menge ist dann die Anzahl der {f.billing === 'monthly' ? 'Monate' : 'Jahre'}; der Betrag oben gilt je {f.billing === 'monthly' ? 'Monat' : 'Jahr'}.</p>}
         </> : <>
           <Field label="Gebührentabelle"><select value={f.table} onChange={set('table')}><option value="A">Tabelle A (Beratung)</option><option value="B">Tabelle B (Abschluss)</option><option value="C">Tabelle C (Buchführung)</option></select></Field>
           <Field label="Fundstelle"><input value={f.paragraph} onChange={set('paragraph')} placeholder="§ 24 Abs. 1 Nr. 1 StBVV" maxLength={100} /></Field>
@@ -161,7 +163,7 @@ export function ServicesTab() {
               {items.map((s) => (
                 <tr key={s.id} className={s.active ? '' : 'dim'}>
                   <td><strong>{s.name}</strong>{s.source === 'standard' && <span className="badge brand" style={{ marginLeft: '0.4rem' }}>Standard</span>}{s.paragraph && <div className="muted small">{s.paragraph}</div>}</td>
-                  <td>{s.kind === 'stbvv' ? <span>Tabelle {s.stbvvTable} · {rate(s)}{s.valueMin ? <div className="muted small">ab {eur(s.valueMin * 100)} Gegenstandswert</div> : null}</span> : s.kind === 'hourly' ? `${eur(s.unitPriceCents)} / ${s.unit}` : eur(s.unitPriceCents)}</td>
+                  <td>{s.kind === 'stbvv' ? <span>Tabelle {s.stbvvTable} · {rate(s)}{s.valueMin ? <div className="muted small">ab {eur(s.valueMin * 100)} Gegenstandswert</div> : null}</span> : s.kind === 'hourly' ? `${eur(s.unitPriceCents)} / ${s.unit}` : s.billing === 'monthly' ? `${eur(s.unitPriceCents)} je Monat` : s.billing === 'yearly' ? `${eur(s.unitPriceCents)} je Jahr` : eur(s.unitPriceCents)}</td>
                   <td className="num nowrap"><button type="button" className="icon-btn" aria-label={`${s.name} bearbeiten`} onClick={() => setEdit(s)}><Pencil size={16} /></button><button type="button" className="icon-btn" aria-label={`${s.name} löschen`} onClick={() => setDel(s)}><Trash2 size={16} /></button></td>
                 </tr>
               ))}

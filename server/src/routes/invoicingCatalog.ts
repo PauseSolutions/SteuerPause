@@ -23,7 +23,7 @@ const tableEnum = z.enum(['A', 'B', 'C']);
 const txt = (max = 300) => z.string().max(max).default('');
 
 const serviceBody = z.object({
-  name: z.string().trim().min(1, 'Bitte eine Bezeichnung angeben').max(200), description: txt(2000), area: txt(100), kind: z.enum(['fixed', 'hourly', 'stbvv']).default('fixed'),
+  name: z.string().trim().min(1, 'Bitte eine Bezeichnung angeben').max(200), description: txt(2000), area: txt(100), kind: z.enum(['fixed', 'hourly', 'stbvv']).default('fixed'), billing: z.enum(['once', 'monthly', 'yearly']).default('once'),
   unit: txt(30).default('Stk.'), unitPriceCents: z.number().int().min(0).max(1_000_000_000).default(0), taxRate: z.number().min(0).max(100).default(19),
   stbvvTable: tableEnum.nullish(), tenthFrom: z.number().min(0).max(100).nullish(), tenthTo: z.number().min(0).max(100).nullish(), tenthDefault: z.number().min(0).max(100).nullish(),
   rateBase: z.union([z.literal(10), z.literal(20)]).default(10), valueLabel: txt(200), valueMin: z.number().min(0).nullish(), paragraph: txt(100), active: z.boolean().default(true),

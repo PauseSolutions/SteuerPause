@@ -478,6 +478,8 @@ export const invoiceServices = pgTable('invoice_services', {
   area: text('area').notNull().default(''),
   /** 'fixed' = Festpreis/Betrag, 'hourly' = Zeitgebühr (Stunden), 'stbvv' = Gebühr nach Gegenstandswert, Tabelle und Zehntelsatz */
   kind: text('kind').notNull().default('fixed'),
+  /** Abrechnungszeitraum: 'once' = einmalig, 'monthly' = je Monat (Leistungszeitraum in Monaten), 'yearly' = je Jahr */
+  billing: text('billing').notNull().default('once'),
   unit: text('unit').notNull().default('Stk.'),
   unitPriceCents: integer('unit_price_cents').notNull().default(0),
   taxRate: numeric('tax_rate', { precision: 7, scale: 3, mode: 'number' }).notNull().default(19),
@@ -573,6 +575,8 @@ export const invoiceItems = pgTable(
     netCents: integer('net_cents').notNull().default(0),
     /** StBVV-Angaben (Tabelle, Gegenstandswert, Zehntel, Fundstelle) – nur bei Gebühren nach Gegenstandswert */
     stbvv: jsonb('stbvv'),
+    /** Leistungszeitraum (Monate/Jahre von–bis); die Menge ist dann die Anzahl der Monate/Jahre */
+    period: jsonb('period'),
   },
   (t) => [index('invoice_items_invoice_idx').on(t.invoiceId)],
 );

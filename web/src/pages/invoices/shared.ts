@@ -2,10 +2,14 @@ export interface Customer {
   id: string; number: string; name: string; contact: string; street: string; zip: string; city: string; country: string; email: string; phone: string; vatId: string; leitwegId?: string; notes: string; archived: boolean; clientId?: string | null; missing?: string[];
 }
 export type ServiceKind = 'fixed' | 'hourly' | 'stbvv';
+export type Billing = 'once' | 'monthly' | 'yearly';
+export const BILLING_LABEL: Record<Billing, string> = { once: 'Einmalig', monthly: 'Je Monat (Leistungszeitraum in Monaten)', yearly: 'Je Jahr' };
+/** Leistungszeitraum einer Position: Monate („JJJJ-MM“) oder Jahre („JJJJ“), von–bis einschließlich */
+export interface ItemPeriod { unit: 'month' | 'year'; from: string; to: string }
 export interface Service {
   id: string; name: string; description: string; area: string; kind: ServiceKind; unit: string; unitPriceCents: number; taxRate: number;
   stbvvTable: 'A' | 'B' | 'C' | null; tenthFrom: number | null; tenthTo: number | null; tenthDefault: number | null; rateBase?: 10 | 20; valueLabel: string; valueMin: number | null; paragraph: string;
-  source: 'custom' | 'standard'; standardKey: string | null; active: boolean;
+  source: 'custom' | 'standard'; standardKey: string | null; active: boolean; billing?: Billing;
 }
 export interface StandardService {
   key: string; name: string; description: string; area: string; kind: ServiceKind; unit: string; unitPriceCents?: number; stbvvTable?: 'A' | 'B' | 'C';
@@ -14,7 +18,7 @@ export interface StandardService {
 export interface StbvvInfo { table: 'A' | 'B' | 'C'; value: number; tenth: number; base?: 10 | 20; paragraph: string; valueLabel: string }
 export interface ItemDto {
   id?: string; serviceId: string | null; title: string; description: string; quantity: number; unit: string; unitPriceCents: number; discountPct: number; taxRate: number; netCents?: number;
-  stbvv: StbvvInfo | null;
+  stbvv: StbvvInfo | null; period?: ItemPeriod | null;
 }
 export interface InvoiceTemplate {
   id: string; name: string; description: string; title: string; intro: string; outro: string; discountPct: number; discountCents: number;
@@ -115,3 +119,32 @@ export function tenthOptions(from: number | null, to: number | null, current: nu
 
 /** Gebührensatz als Bruch wie in der Verordnung: gespeichert in Zehnteln, angezeigt als /10 oder /20 (z. B. 3,25 Zehntel = 6,5/20) */
 export const rateTxt = (tenth: number, base: 10 | 20 = 10) => `${fmtNum(Math.round(tenth * base / 10 * 100) / 100)}/${base}`;
+
+/** Monatseingabe „4/27“, „04/2027“, „4.27“, „4-2027“ oder „2027-04“ → „2027-04“ (sonst null) */
+export function parseMonthInput(s: string): string | null {
+  const t = s.trim();
+  let m = /^(\d{4})-(\d{1,2})$/.exec(t); let mo: number, yr: number;
+  if (m) { yr = Number(m[1]); mo = Number(m[2]); } else {
+    m = /^(\d{1,2})\s*[/.\-]\s*(\d{2}|\d{4})$/.exec(t);
+    if (!m) return null;
+    mo = Number(m[1]); yr = m[2]!.length === 2 ? 2000 + Number(m[2]) : Number(m[2]);
+  }
+  return mo >= 1 && mo <= 12 && yr >= 1990 && yr <= 2100 ? `${yr}-${String(mo).padStart(2, '0')}` : null;
+}
+/** Jahreseingabe „27“ oder „2027“ → „2027“ */
+export function parseYearInput(s: string): string | null {
+  const t = s.trim();
+  if (!/^(\d{2}|\d{4})$/.test(t)) return null;
+  const y = t.length === 2 ? 2000 + Number(t) : Number(t);
+  return y >= 1990 && y <= 2100 ? String(y) : null;
+}
+const pIdx = (p: ItemPeriod, v: string) => (p.unit === 'month' ? Number(v.slice(0, 4)) * 12 + Number(v.slice(5, 7)) - 1 : Number(v));
+export const periodCount = (p: ItemPeriod) => Math.max(0, pIdx(p, p.to) - pIdx(p, p.from) + 1);
+export const periodUnitName = (p: ItemPeriod, n = periodCount(p)) => (p.unit === 'month' ? (n === 1 ? 'Monat' : 'Monate') : n === 1 ? 'Jahr' : 'Jahre');
+export const periodShow = (p: ItemPeriod, v: string) => (p.unit === 'month' ? `${v.slice(5, 7)}/${v.slice(0, 4)}` : v);
+/** „Monat 11/2026“ · „Zeitraum 04/2027 – 06/2027 (3 Monate)“ · „Jahr 2026“ – wie auf der Rechnung */
+export function periodLabel(p: ItemPeriod): string {
+  const n = periodCount(p);
+  if (n <= 1) return `${p.unit === 'month' ? 'Monat' : 'Jahr'} ${periodShow(p, p.from)}`;
+  return `Zeitraum ${periodShow(p, p.from)} – ${periodShow(p, p.to)} (${n} ${periodUnitName(p, n)})`;
+}

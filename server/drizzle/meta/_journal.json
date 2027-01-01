@@ -365,6 +365,13 @@
       "when": 1798833574311,
       "tag": "0051_overtime_start",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1798834912257,
+      "tag": "0052_invoice_periods",
+      "breakpoints": true
     }
   ]
 }
