@@ -62,12 +62,14 @@ export const settingsSchema = z.object({
     printMail: z.string().max(320).default(''),
     /** Kunde ohne E-Mail: Rechnung beim Freigeben automatisch ans Druck-Postfach schicken (sonst manuell über „Senden“) */
     autoPrintMail: z.boolean().default(true),
+    /** Jede Rechnungs-/Mahn-Mail geht zusätzlich als Blindkopie (BCC) an diese Adresse – als Nachweis, was wirklich rausgegangen ist */
+    bccMail: z.string().trim().max(320).refine((v) => v === '' || z.string().email().safeParse(v).success, 'Bitte eine gültige E-Mail-Adresse für die Blindkopie angeben').default(''),
     /** Vier-Augen-Prinzip: Auch wer freigeben darf, kann die eigene Rechnung nicht selbst freigeben */
     fourEyes: z.boolean().default(false),
     /** Vorlage für den Versand an Kunden; Platzhalter: {Rechnungsnummer}, {Datum}, {Fälligkeit}, {Kunde}, {Betrag}, {Firma}, {Ansprechperson} */
     mailSubject: str(200).default('Rechnung {Rechnungsnummer} – {Firma}'),
     mailBody: z.string().max(5000).default('Sehr geehrte Damen und Herren,\n\nanbei erhalten Sie unsere Rechnung {Rechnungsnummer} über {Betrag}. Bitte überweisen Sie den Betrag bis zum {Fälligkeit}.\n\nMit freundlichen Grüßen\n{Ansprechperson}\n{Firma}'),
-  }).default({ eInvoice: true, printMail: '', autoPrintMail: true, fourEyes: false, mailSubject: 'Rechnung {Rechnungsnummer} – {Firma}', mailBody: 'Sehr geehrte Damen und Herren,\n\nanbei erhalten Sie unsere Rechnung {Rechnungsnummer} über {Betrag}. Bitte überweisen Sie den Betrag bis zum {Fälligkeit}.\n\nMit freundlichen Grüßen\n{Ansprechperson}\n{Firma}' }),
+  }).default({ eInvoice: true, printMail: '', autoPrintMail: true, bccMail: '', fourEyes: false, mailSubject: 'Rechnung {Rechnungsnummer} – {Firma}', mailBody: 'Sehr geehrte Damen und Herren,\n\nanbei erhalten Sie unsere Rechnung {Rechnungsnummer} über {Betrag}. Bitte überweisen Sie den Betrag bis zum {Fälligkeit}.\n\nMit freundlichen Grüßen\n{Ansprechperson}\n{Firma}' }),
   design: designSchema.default(designSchema.parse({})),
 });
 export type InvoiceSettings = z.infer<typeof settingsSchema>;

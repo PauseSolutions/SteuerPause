@@ -145,7 +145,7 @@ export function registerReminders(app: FastifyInstance, db: Db) {
     const subject = print ? `Bitte ausdrucken und verschicken: ${name} zu Rechnung ${inv.number} – ${cu.name ?? ''}`.slice(0, 200) : body.subject || `${name} zu Rechnung ${inv.number}`;
     const text = print ? `Bitte ausdrucken und verschicken.\n\n${name} zu Rechnung ${inv.number}. Der Kunde hat keine E-Mail-Adresse, die Mahnung geht deshalb per Post.\n\nAnschrift:\n${anschrift}\n\nDas PDF hängt an.` : body.body || `Guten Tag,\n\nanbei erhalten Sie die ${name} zu unserer Rechnung ${inv.number}. Bitte überweisen Sie den offenen Betrag bis zum ${dateDE(r.dueDate)}.\n\nMit freundlichen Grüßen\n${company?.name ?? ''}`;
     try {
-      await sendMailNow(db, customerInvoiceMail(to, subject, text, { cc: [], replyTo: company?.email || undefined, attachments: [{ name: `${level}-Mahnung_${(inv.number ?? '').replace(/[^\w.-]+/g, '_')}.pdf`, contentType: 'application/pdf', contentBase64: pdf.toString('base64') }] }));
+      await sendMailNow(db, customerInvoiceMail(to, subject, text, { cc: [], bcc: settings0.workflow.bccMail, replyTo: company?.email || undefined, attachments: [{ name: `${level}-Mahnung_${(inv.number ?? '').replace(/[^\w.-]+/g, '_')}.pdf`, contentType: 'application/pdf', contentBase64: pdf.toString('base64') }] }));
     } catch (e) {
       const err = e as GraphError;
       throw new HttpError(502, `Die E-Mail konnte nicht gesendet werden: ${err.message}${err instanceof GraphError ? mailHint(err) : ''}`, 'upstream');

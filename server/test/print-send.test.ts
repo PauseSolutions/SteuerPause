@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 /* Rechnung an Kunden ohne E-Mail: wirklich per (simuliertem) Microsoft Graph ans Druck-Postfach */
-const sent: { sender: string; message: { subject: string; body: { content: string }; toRecipients: { emailAddress: { address: string } }[]; attachments: { name: string }[] } }[] = [];
+const sent: { sender: string; message: { subject: string; body: { content: string }; toRecipients: { emailAddress: { address: string } }[]; bccRecipients?: { emailAddress: { address: string } }[]; attachments: { name: string }[] } }[] = [];
 let fake: { url: string; close: () => void };
 let app: Awaited<ReturnType<typeof import('../src/app.js').buildApp>>, handle: { close: () => Promise<void> }, chef: Record<string, string>;
 const call = (method: 'GET' | 'POST' | 'PUT', url: string, payload?: unknown) => app.inject({ method, url, headers: chef, payload: payload as never });
@@ -67,5 +67,25 @@ describe('Papierrechnung wird ans Druck-Postfach gesendet', () => {
     const r = await call('POST', `/api/invoicing/invoices/${inv.id}/send`, { subject: d.subject, body: d.body });
     expect(r.statusCode).toBe(200);
     expect(sent).toHaveLength(1); expect(sent[0]!.message.toRecipients[0]!.emailAddress.address).toBe('druck@firma.de');
+  });
+});
+
+describe('Blindkopie', () => {
+  it('jede Rechnungs-Mail geht zusätzlich per BCC an die Archiv-Adresse', async () => {
+    const s = (await call('GET', '/api/invoicing/settings')).json(); s.workflow.bccMail = 'archiv@firma.de'; s.workflow.autoPrintMail = true;
+    expect((await call('PUT', '/api/invoicing/settings', s)).statusCode).toBe(200);
+    sent.length = 0;
+    await invoiceFor({ name: 'Bcc Papier GmbH' }); // automatische Papier-Mail
+    expect(sent[0]!.message.bccRecipients?.map((r) => r.emailAddress.address)).toEqual(['archiv@firma.de']);
+    const inv = await invoiceFor({ name: 'Bcc Digital GmbH', email: 'k@kunde.example' });
+    const d = (await call('GET', `/api/invoicing/invoices/${inv.id}/mail-draft`)).json();
+    sent.length = 0;
+    expect((await call('POST', `/api/invoicing/invoices/${inv.id}/send`, { to: 'k@kunde.example', subject: d.subject, body: d.body })).statusCode).toBe(200);
+    expect(sent[0]!.message.toRecipients[0]!.emailAddress.address).toBe('k@kunde.example');
+    expect(sent[0]!.message.bccRecipients?.map((r) => r.emailAddress.address)).toEqual(['archiv@firma.de']);
+    s.workflow.bccMail = ''; await call('PUT', '/api/invoicing/settings', s); sent.length = 0;
+    await call('POST', `/api/invoicing/invoices/${inv.id}/send`, { to: 'k@kunde.example', subject: d.subject, body: d.body });
+    expect(sent[0]!.message.bccRecipients).toBeUndefined();
+    s.workflow.bccMail = 'kein-mail'; expect((await call('PUT', '/api/invoicing/settings', s)).statusCode).toBe(400);
   });
 });

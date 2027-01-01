@@ -240,7 +240,7 @@ export function invoicingRoutes(db: Db) {
       const pdf = await storedPdf(inv);
       const nm = (inv.number ?? 'Rechnung').replace(/[^\w.-]+/g, '_');
       const company = (inv.seller as { company: InvoiceSettings['company'] } | null)?.company;
-      await sendMailNow(db, customerInvoiceMail(to, d.subject, d.body, { replyTo: company?.email || undefined, attachments: [{ name: `Rechnung_${nm}.pdf`, contentType: 'application/pdf', contentBase64: pdf.toString('base64') }] }));
+      await sendMailNow(db, customerInvoiceMail(to, d.subject, d.body, { bcc: settings.workflow.bccMail, replyTo: company?.email || undefined, attachments: [{ name: `Rechnung_${nm}.pdf`, contentType: 'application/pdf', contentBase64: pdf.toString('base64') }] }));
       await db.update(invoices).set({ sentAt: new Date(), sentTo: to, updatedAt: new Date() }).where(eq(invoices.id, inv.id));
       await logEvent(db, inv.id, who, 'sent', `Automatisch zum Ausdrucken an ${to}`);
     } catch (e) {
@@ -720,7 +720,7 @@ export function invoicingRoutes(db: Db) {
       if (body.attachXml && inv.xmlXrechnung) attachments.push({ name: `XRechnung_${nm}.xml`, contentType: 'application/xml', contentBase64: Buffer.from(inv.xmlXrechnung, 'utf8').toString('base64') });
       const company = (inv.seller as { company: InvoiceSettings['company'] } | null)?.company;
       try {
-        await sendMailNow(db, customerInvoiceMail(body.to, body.subject, body.body, { cc: body.cc, replyTo: company?.email || undefined, attachments }));
+        await sendMailNow(db, customerInvoiceMail(body.to, body.subject, body.body, { cc: body.cc, bcc: (await getInvoiceSettings(db)).workflow.bccMail, replyTo: company?.email || undefined, attachments }));
       } catch (e) {
         const err = e as GraphError;
         throw new HttpError(502, `Die E-Mail konnte nicht gesendet werden: ${err.message}${err instanceof GraphError ? mailHint(err) : ''}`, 'upstream');

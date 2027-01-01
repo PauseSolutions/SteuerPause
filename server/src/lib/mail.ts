@@ -13,7 +13,7 @@ import { getSettings, invalidateSettings } from './settings.js';
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 export interface MailAttachment { name: string; contentType: string; contentBase64: string }
-export interface MailMessage { to: string; subject: string; html: string; cc?: string[]; replyTo?: string; attachments?: MailAttachment[]; /** ohne Logo und ohne Portal-Fußzeile (Mails an Kunden) */ plain?: boolean }
+export interface MailMessage { to: string; subject: string; html: string; cc?: string[]; /** Blindkopie (z. B. Archiv-Postfach der Kanzlei) */ bcc?: string[]; replyTo?: string; attachments?: MailAttachment[]; /** ohne Logo und ohne Portal-Fußzeile (Mails an Kunden) */ plain?: boolean }
 
 /** Ist alles für den Versand vorhanden? (Zugangsdaten + Absender) */
 export async function mailReady(db: Db) {
@@ -43,6 +43,7 @@ export async function sendMailNow(db: Db, m: MailMessage) {
       body: { contentType: 'HTML', content: m.html },
       toRecipients: [{ emailAddress: { address: m.to } }],
       ...(m.cc?.length ? { ccRecipients: m.cc.map((address) => ({ emailAddress: { address } })) } : {}),
+      ...(m.bcc?.length ? { bccRecipients: m.bcc.map((address) => ({ emailAddress: { address } })) } : {}),
       ...(m.replyTo ? { replyTo: [{ emailAddress: { address: m.replyTo } }] } : {}),
       // Logo als eingebettetes Bild (cid:logo): erscheint auch, wenn der Empfänger externe Bilder blockiert
       attachments: [
@@ -214,8 +215,8 @@ export const testMail = (to: string): MailMessage => ({
 });
 
 /** Mail an Kunden (Rechnungsversand): schlichter Text, Absender-Anschrift steht im Text, PDF/XML hängen an */
-export const customerInvoiceMail = (to: string, subject: string, text: string, opts: { cc?: string[]; replyTo?: string; attachments: MailAttachment[] }): MailMessage => ({
-  to, subject, cc: opts.cc, replyTo: opts.replyTo, attachments: opts.attachments, plain: true,
+export const customerInvoiceMail = (to: string, subject: string, text: string, opts: { cc?: string[]; bcc?: string | string[]; replyTo?: string; attachments: MailAttachment[] }): MailMessage => ({
+  to, subject, cc: opts.cc, bcc: [opts.bcc ?? []].flat().map((a) => a.trim()).filter((a) => a && a.toLowerCase() !== to.toLowerCase()), replyTo: opts.replyTo, attachments: opts.attachments, plain: true,
   html: `<div style="font-family:${FONT};font-size:15px;line-height:1.6;color:#1c1917">${esc(text).replace(/\r?\n/g, '<br>')}</div>`,
 });
 
