@@ -130,7 +130,7 @@ export function TimePage({ me }: { me: Me }) {
   const schedQ = useQuery({ queryKey: ['schedules', viewUser], queryFn: () => api<Schedule[]>(`/users/${viewUser}/schedules`) });
   const wdEntry = useMemo(() => ({ userId: viewUser, schedule: (schedQ.data ?? []).map((s) => ({ validFrom: s.validFrom, workdays: s.workdays })) }), [schedQ.data, viewUser]);
   /** Freie Wochentage sind nur leicht getönt: Zeit darf dort trotzdem erfasst werden (andere Einträge, Urlaub, Feiertage bleiben Sperre) */
-  const allowOverOffDay = (ev: { classNames: string[] }) => ev.classNames.includes('off-bg');
+  const allowOverOffDay = (ev: { classNames: string[] }) => ev.classNames.includes('off-bg') || ev.classNames.includes('bg-free');
   const isOffDay = (date: string) => { const d = new Date(`${date}T00:00:00`); return d.getDay() !== 0 && d.getDay() !== 6 && !workdaysOn(wdEntry, date).has(isoWeekday(d)); };
 
   /* Kalender-Events */
@@ -158,10 +158,20 @@ export function TimePage({ me }: { me: Me }) {
       }
     }
     for (const hd of holidays.data ?? []) {
-      list.push({ id: `h-${hd.date}-${hd.name}`, start: `${hd.date}T00:00:00`, end: `${nextDay(hd.date)}T00:00:00`, display: 'background', classNames: ['hol-bg'], extendedProps: { bgLabel: hd.name } });
+      list.push({ id: `h-${hd.date}-${hd.name}`, start: `${hd.date}T00:00:00`, end: `${nextDay(hd.date)}T00:00:00`, display: 'background', classNames: ['hol-bg', ...(isOffDay(hd.date) ? ['bg-free'] : [])], extendedProps: { bgLabel: hd.name } });
     }
     for (const a of (absences.data ?? []).filter((x) => x.userId === viewUser)) {
-      list.push({ id: `a-${a.id}`, start: `${a.startDate}T00:00:00`, end: `${nextDay(a.endDate)}T00:00:00`, display: 'background', classNames: [`abs-bg-${a.type}`], extendedProps: { bgLabel: `${typeLabel[a.type]}${a.status === 'pending' ? ' (beantragt)' : ''}` } });
+      // Tage, an denen die Person laut Sollzeit ohnehin nicht arbeitet, bleiben buchbar (z. B. Urlaub Mo–Do bei einer Person, die nur freitags arbeitet)
+      const label = { bgLabel: `${typeLabel[a.type]}${a.status === 'pending' ? ' (beantragt)' : ''}` };
+      let segStart = a.startDate, segFree = isOffDay(a.startDate);
+      const flush = (from: string, toInclusive: string, free: boolean) => list.push({ id: `a-${a.id}-${from}`, start: `${from}T00:00:00`, end: `${nextDay(toInclusive)}T00:00:00`, display: 'background', classNames: [`abs-bg-${a.type}`, ...(free ? ['bg-free'] : [])], extendedProps: label });
+      let prev = a.startDate;
+      for (let d = nextDay(a.startDate); d <= a.endDate; d = nextDay(d)) {
+        const f = isOffDay(d);
+        if (f !== segFree) { flush(segStart, prev, segFree); segStart = d; segFree = f; }
+        prev = d;
+      }
+      flush(segStart, prev, segFree);
     }
     if (lockDate && range && !bypass) {
       const end = nextDay(lockDate);
