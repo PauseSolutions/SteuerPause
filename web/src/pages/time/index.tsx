@@ -79,7 +79,8 @@ export function TimePage({ me }: { me: Me }) {
   const bypass = isChef && !!settings.data?.chefBypassLock;
   /** Einträge bleiben innerhalb eines Kalendertags (Ende 00:00 zählt noch zum Vortag) */
   const sameDay = (a: Date, b: Date | null) => !b || localISODate(a) === localISODate(new Date(b.getTime() - 1));
-  const isLockedDay = (d: Date) => !!lockDate && !bypass && localISODate(d) <= lockDate;
+  const futureLimit = settings.data?.effectiveFutureUntil ?? null;
+  const isLockedDay = (d: Date) => !bypass && ((!!lockDate && localISODate(d) <= lockDate) || (!!futureLimit && localISODate(d) > futureLimit));
 
   /* Tagessummen (netto) für die Kopfzeile */
   const dayHours = useMemo(() => {
@@ -177,9 +178,13 @@ export function TimePage({ me }: { me: Me }) {
       const end = nextDay(lockDate);
       if (end > localISODate(range.from)) list.push({ id: 'lock', start: range.from, end: new Date(Math.min(range.to.getTime(), new Date(end + 'T00:00:00').getTime())), display: 'background', classNames: ['lock-bg'] });
     }
+    if (futureLimit && range && !bypass) {
+      const from = nextDay(futureLimit);
+      if (from < localISODate(range.to)) list.push({ id: 'future-lock', start: `${from}T00:00:00`, end: range.to, display: 'background', classNames: ['lock-bg'] });
+    }
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- isOffDay/titleOf leiten sich aus den aufgeführten Werten ab
-  }, [entries.data, holidays.data, absences.data, viewUser, lockDate, bypass, range, company, wdEntry]);
+  }, [entries.data, holidays.data, absences.data, viewUser, lockDate, futureLimit, bypass, range, company, wdEntry]);
 
   /* Handler */
   const onDatesSet = (a: DatesSetArg) => {

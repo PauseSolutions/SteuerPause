@@ -31,8 +31,8 @@ export const scheduleSchema = z.object({ userId: z.string(), validFrom: z.string
 export const userWorkdaysSchema = z.object({ userId: z.string(), schedule: z.array(z.object({ validFrom: z.string(), workdays: z.string(), vacationWeekdays: z.string().nullable().optional() })) });
 
 export const settingsSchema = z.object({
-  lockedUntil: z.string().nullable(), overtimeStart: z.string().nullable(), pastDaysLimit: z.number().nullable(), chefBypassLock: z.boolean(), sickNoteAfterDays: z.number().nullable(),
-  companyName: z.string(), companyState: z.string(), defaultDay: dayTemplateSchema.optional(), effectiveLockedUntil: z.string().nullable(),
+  lockedUntil: z.string().nullable(), overtimeStart: z.string().nullable(), pastDaysLimit: z.number().nullable(), futureDaysLimit: z.number().nullable(), chefBypassLock: z.boolean(), sickNoteAfterDays: z.number().nullable(),
+  companyName: z.string(), companyState: z.string(), defaultDay: dayTemplateSchema.optional(), effectiveLockedUntil: z.string().nullable(), effectiveFutureUntil: z.string().nullable(),
 });
 
 export const overtimeMonthSchema = z.object({ month: z.string(), workingDays: z.number(), absenceDays: z.number(), targetHours: z.number(), actualHours: z.number(), balanceHours: z.number(), cumulativeHours: z.number() });

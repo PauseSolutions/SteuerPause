@@ -8,13 +8,13 @@ import { STATE_CODES } from '../lib/holidays.js';
 import { dayTemplateBody } from '../lib/dayTemplate.js';
 import { dateStr } from '../lib/http.js';
 import { recalcAbsenceDays } from '../lib/services.js';
-import { effectiveLock, getSettings, invalidateSettings } from '../lib/settings.js';
+import { effectiveFutureLimit, effectiveLock, getSettings, invalidateSettings } from '../lib/settings.js';
 
 export function settingsRoutes(db: Db) {
   // Mail-Einstellungen gehören zur Benachrichtigungs-Seite (nur Chef) und werden hier nicht ausgeliefert
   const view = (s: Awaited<ReturnType<typeof getSettings>>) => {
     const { notifyNewRequest: _a, notifyDecision: _b, mailSender: _c, appUrl: _d, mailLastError: _e, mailLastAt: _f, ...rest } = s;
-    return { ...rest, effectiveLockedUntil: effectiveLock(s) };
+    return { ...rest, effectiveLockedUntil: effectiveLock(s), effectiveFutureUntil: effectiveFutureLimit(s) };
   };
 
   return async (app: FastifyInstance) => {
@@ -29,6 +29,7 @@ export function settingsRoutes(db: Db) {
           lockedUntil: dateStr.nullable(),
           overtimeStart: dateStr.nullable(),
           pastDaysLimit: z.number().int().min(0).max(3650).nullable(),
+          futureDaysLimit: z.number().int().min(0).max(3650).nullable(),
           chefBypassLock: z.boolean(),
           companyState: z.enum(STATE_CODES as [string, ...string[]]),
           defaultDay: dayTemplateBody,

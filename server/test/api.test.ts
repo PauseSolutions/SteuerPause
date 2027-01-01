@@ -785,6 +785,28 @@ describe('Sperren von Zeiträumen', () => {
 });
 
 
+describe('Im Voraus erfassen', () => {
+  it('Vorausgrenze: 0 = nur heute, N = heute + N Tage, null = unbegrenzt', async () => {
+    const chef = (await login('admin@t.de')).headers;
+    const ma = (await login('emp@t.de')).headers;
+    const inDays = (n: number) => { const d = new Date(); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+    let k = 0;
+    const mk = (n: number) => { const h = String(6 + k++).padStart(2, '0'); return app.inject({ method: 'POST', url: '/api/time/entries', headers: ma, payload: { startedAt: `${inDays(n)}T${h}:00:00Z`, endedAt: `${inDays(n)}T${h}:30:00Z` } }); };
+    const put = (p: object) => app.inject({ method: 'PUT', url: '/api/settings', headers: chef, payload: p });
+    const st = (await put({ futureDaysLimit: 0 })).json();
+    expect(st.futureDaysLimit).toBe(0); expect(st.effectiveFutureUntil).toBe(inDays(0));
+    const tomorrow = await mk(1);
+    expect(tomorrow.statusCode).toBe(423); expect(tomorrow.json().error).toContain('im Voraus');
+    expect((await mk(0)).statusCode).not.toBe(423);
+    await put({ futureDaysLimit: 2 });
+    expect((await mk(2)).statusCode).not.toBe(423);
+    expect((await mk(3)).statusCode).toBe(423);
+    await put({ futureDaysLimit: null });
+    expect((await mk(30)).statusCode).not.toBe(423);
+    expect((await put({ futureDaysLimit: -1 })).statusCode).toBe(400);
+  });
+});
+
 describe('Bundesland der Firma als Standard', () => {
   it('Mitarbeiter ohne eigenes Bundesland folgen der Firma, eigene Werte bleiben', async () => {
     const chef = (await login('admin@t.de')).headers;

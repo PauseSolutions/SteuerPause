@@ -379,6 +379,13 @@
       "when": 1798921312000,
       "tag": "0053_service_favorites",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1799007712000,
+      "tag": "0054_future_days_limit",
+      "breakpoints": true
     }
   ]
 }

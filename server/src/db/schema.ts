@@ -114,6 +114,8 @@ export const settings = pgTable('settings', {
   overtimeStart: date('overtime_start', { mode: 'string' }),
   /** Rückwirkend erlaubt: höchstens so viele Tage in die Vergangenheit (null = unbegrenzt) */
   pastDaysLimit: integer('past_days_limit'),
+  /** Höchstens so viele Tage im Voraus dürfen Zeiten erfasst werden (0 = nur heute); null = keine Begrenzung */
+  futureDaysLimit: integer('future_days_limit'),
   /** Darf der Chef gesperrte Zeiträume trotzdem bearbeiten? */
   chefBypassLock: boolean('chef_bypass_lock').notNull().default(false),
   /** Name der eigenen Firma (immer der „Kunde“) */

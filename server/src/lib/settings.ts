@@ -42,16 +42,27 @@ export function effectiveLock(s: Settings, today = localDate(new Date(), config.
   return candidates.length ? candidates.sort().at(-1)! : null;
 }
 
+/** Spätester Tag, für den schon Zeit erfasst werden darf (heute + futureDaysLimit); null = keine Begrenzung nach vorn */
+export function effectiveFutureLimit(s: Pick<Settings, 'futureDaysLimit'>, today = localDate(new Date(), config.timezone)): string | null {
+  if (s.futureDaysLimit === null || s.futureDaysLimit === undefined) return null;
+  const [y, m, d] = today.split('-').map(Number) as [number, number, number];
+  return fmt(new Date(Date.UTC(y, m - 1, d + s.futureDaysLimit)));
+}
+
 export const isLocked = (s: Settings, actor: Pick<AuthUser, 'role'>, date: string) => {
-  const lock = effectiveLock(s);
-  return !!lock && date <= lock && !(actor.role === 'chef' && s.chefBypassLock);
+  const lock = effectiveLock(s), future = effectiveFutureLimit(s);
+  return ((!!lock && date <= lock) || (!!future && date > future)) && !(actor.role === 'chef' && s.chefBypassLock);
 };
 
 /** Wirft 423, wenn eines der Daten im gesperrten Zeitraum liegt */
 export async function assertUnlocked(db: Db, actor: AuthUser, ...dates: string[]) {
   const s = await getSettings(db);
   const lock = effectiveLock(s);
-  for (const d of dates)
+  const future = effectiveFutureLimit(s);
+  for (const d of dates) {
+    if (future && d > future && isLocked(s, actor, d))
+      throw new HttpError(423, `Zeiten dürfen nur bis ${future.split('-').reverse().join('.')} im Voraus erfasst werden (Eintrag vom ${d.split('-').reverse().join('.')})`, 'period_locked');
     if (isLocked(s, actor, d))
       throw new HttpError(423, `Der Zeitraum bis ${lock!.split('-').reverse().join('.')} ist gesperrt (Eintrag vom ${d.split('-').reverse().join('.')})`, 'period_locked');
+  }
 }

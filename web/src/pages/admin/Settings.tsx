@@ -18,6 +18,7 @@ function SettingsForm({ st }: { st: Settings }) {
   const init = {
     companyName: st.companyName, companyState: st.companyState, defaultDay: st.defaultDay ?? FALLBACK_DAY,
     limitOn: st.pastDaysLimit !== null, limitDays: String(st.pastDaysLimit ?? 7),
+    futureOn: st.futureDaysLimit !== null, futureDays: String(st.futureDaysLimit ?? 0),
     lockedUntil: st.lockedUntil ?? '', overtimeStart: st.overtimeStart ?? '', bypass: st.chefBypassLock,
     sickOn: st.sickNoteAfterDays !== null, sickDays: String(st.sickNoteAfterDays ?? 3),
   };
@@ -40,6 +41,7 @@ function SettingsForm({ st }: { st: Settings }) {
           defaultDay: d.defaultDay,
           companyState: d.companyState,
           pastDaysLimit: d.limitOn ? Number(d.limitDays) : null,
+          futureDaysLimit: d.futureOn ? Number(d.futureDays) : null,
           lockedUntil: d.lockedUntil || null,
           overtimeStart: d.overtimeStart || null,
           chefBypassLock: d.bypass,
@@ -82,6 +84,17 @@ function SettingsForm({ st }: { st: Settings }) {
             <input type="number" min={0} max={3650} required={d.limitOn} value={d.limitDays} disabled={!d.limitOn} onChange={(e) => upd({ limitDays: e.target.value })} style={{ width: 120 }} />
           </Field>
           <p className="muted small">Beispiel „7“: Heute und die 7 Tage davor sind bearbeitbar, alles davor ist gesperrt.</p>
+        </div>
+        <div className="settings-block">
+          <h3>Im Voraus erfassen</h3>
+          <label className="switch">
+            <input type="checkbox" checked={d.futureOn} onChange={(e) => upd({ futureOn: e.target.checked })} />
+            <span>Zeiten nur begrenzt im Voraus erlauben<small>Spätere Tage sind gesperrt – die Grenze wandert jeden Tag mit.</small></span>
+          </label>
+          <Field label="Höchstens … Tage im Voraus (0 = nur heute)">
+            <input type="number" min={0} max={3650} required={d.futureOn} value={d.futureDays} disabled={!d.futureOn} onChange={(e) => upd({ futureDays: e.target.value })} style={{ width: 120 }} />
+          </Field>
+          <p className="muted small">Beispiel „0“: Zeit lässt sich nur für heute und früher eintragen. Gilt für Zeiten, nicht für Abwesenheiten.</p>
         </div>
         <div className="settings-block">
           <h3>Überstundenkonto</h3>
