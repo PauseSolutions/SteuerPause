@@ -15,7 +15,7 @@ interface Settings {
   bank: { holder: string; iban: string; bic: string; bankName: string };
   numbering: { pattern: string; counters: Record<string, number> };
   defaults: { paymentDays: number; taxRate: number; smallBusiness: boolean; title: string; intro: string; outro: string };
-  workflow: { eInvoice: boolean; printMail: string; fourEyes: boolean; mailSubject: string; mailBody: string };
+  workflow: { eInvoice: boolean; printMail: string; autoPrintMail: boolean; fourEyes: boolean; mailSubject: string; mailBody: string };
   design: Design;
 }
 const COLORS = ['#8a100f', '#1d4ed8', '#0f766e', '#7c3aed', '#c2410c', '#111827'];
@@ -128,6 +128,7 @@ export function InvoiceSettingsTab() {
           <label className="switch"><input type="checkbox" checked={s.workflow.eInvoice} onChange={(e) => upd((x) => { x.workflow.eInvoice = e.target.checked; return x; })} /><span>E-Rechnung (ZUGFeRD/XRechnung) erzeugen<small>Nur für Kunden mit E-Mail-Adresse. Kunden ohne E-Mail bekommen immer eine Papierrechnung (normales PDF). Aus = nie E-Rechnung.</small></span></label>
           <div className="form">
             <Field label="E-Mail-Adresse zum Ausdrucken (für Kunden ohne E-Mail)"><input type="email" value={s.workflow.printMail} onChange={(e) => upd((x) => { x.workflow.printMail = e.target.value; return x; })} maxLength={320} placeholder="z. B. sekretariat@ihre-kanzlei.de" /></Field>
+            <label className="switch" style={{ gridColumn: '1 / -1' }}><input type="checkbox" checked={s.workflow.autoPrintMail} onChange={(e) => upd((x) => { x.workflow.autoPrintMail = e.target.checked; return x; })} /><span>Papierrechnungen beim Freigeben automatisch an diese Adresse senden<small>Für Kunden ohne E-Mail: PDF mit „Bitte ausdrucken und verschicken“ und der Anschrift. Aus: manuell über „Senden“.</small></span></label>
             <p className="muted small">Beim Versand einer Rechnung an einen Kunden ohne E-Mail-Adresse geht die Mail mit dem PDF und der Anschrift an diese Adresse – Betreff „Bitte ausdrucken und verschicken: …“.</p>
             <Field label="E-Mail an Kunden: Betreff"><input value={s.workflow.mailSubject} onChange={(e) => upd((x) => { x.workflow.mailSubject = e.target.value; return x; })} maxLength={200} /></Field>
             <Field label="E-Mail an Kunden: Text"><textarea rows={7} value={s.workflow.mailBody} onChange={(e) => upd((x) => { x.workflow.mailBody = e.target.value; return x; })} maxLength={5000} /></Field>

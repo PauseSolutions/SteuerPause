@@ -60,12 +60,14 @@ export const settingsSchema = z.object({
     eInvoice: z.boolean().default(true),
     /** Postfach (z. B. Sekretariat/Drucker), an das Rechnungen von Kunden OHNE E-Mail-Adresse zum Ausdrucken und Verschicken gehen */
     printMail: z.string().max(320).default(''),
+    /** Kunde ohne E-Mail: Rechnung beim Freigeben automatisch ans Druck-Postfach schicken (sonst manuell über „Senden“) */
+    autoPrintMail: z.boolean().default(true),
     /** Vier-Augen-Prinzip: Auch wer freigeben darf, kann die eigene Rechnung nicht selbst freigeben */
     fourEyes: z.boolean().default(false),
     /** Vorlage für den Versand an Kunden; Platzhalter: {Rechnungsnummer}, {Datum}, {Fälligkeit}, {Kunde}, {Betrag}, {Firma}, {Ansprechperson} */
     mailSubject: str(200).default('Rechnung {Rechnungsnummer} – {Firma}'),
     mailBody: z.string().max(5000).default('Sehr geehrte Damen und Herren,\n\nanbei erhalten Sie unsere Rechnung {Rechnungsnummer} über {Betrag}. Bitte überweisen Sie den Betrag bis zum {Fälligkeit}.\n\nMit freundlichen Grüßen\n{Ansprechperson}\n{Firma}'),
-  }).default({ eInvoice: true, printMail: '', fourEyes: false, mailSubject: 'Rechnung {Rechnungsnummer} – {Firma}', mailBody: 'Sehr geehrte Damen und Herren,\n\nanbei erhalten Sie unsere Rechnung {Rechnungsnummer} über {Betrag}. Bitte überweisen Sie den Betrag bis zum {Fälligkeit}.\n\nMit freundlichen Grüßen\n{Ansprechperson}\n{Firma}' }),
+  }).default({ eInvoice: true, printMail: '', autoPrintMail: true, fourEyes: false, mailSubject: 'Rechnung {Rechnungsnummer} – {Firma}', mailBody: 'Sehr geehrte Damen und Herren,\n\nanbei erhalten Sie unsere Rechnung {Rechnungsnummer} über {Betrag}. Bitte überweisen Sie den Betrag bis zum {Fälligkeit}.\n\nMit freundlichen Grüßen\n{Ansprechperson}\n{Firma}' }),
   design: designSchema.default(designSchema.parse({})),
 });
 export type InvoiceSettings = z.infer<typeof settingsSchema>;

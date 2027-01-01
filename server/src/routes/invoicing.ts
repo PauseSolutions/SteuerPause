@@ -227,6 +227,28 @@ export function invoicingRoutes(db: Db) {
     };
   };
 
+  /** Nach dem Freigeben: Kunde ohne E-Mail → PDF automatisch ans Druck-Postfach (Fehler stoppen die Freigabe nicht, stehen aber im Verlauf) */
+  async function autoPrint(req: FastifyRequest, inv: typeof invoices.$inferSelect) {
+    const settings = await getInvoiceSettings(db);
+    if (!settings.workflow.autoPrintMail || hasMail(inv.customer as { email?: string })) return;
+    const to = settings.workflow.printMail.trim();
+    const who = req.user ?? undefined;
+    if (!to) { await logEvent(db, inv.id, who, 'comment', 'Papierrechnung: nicht automatisch gesendet – es ist keine „E-Mail-Adresse zum Ausdrucken“ eingetragen.'); return; }
+    if (!(await mailReady(db))) { await logEvent(db, inv.id, who, 'comment', 'Papierrechnung: nicht automatisch gesendet – der E-Mail-Versand (Office 365) ist nicht eingerichtet. Bitte PDF ausdrucken oder später „Senden“.'); return; }
+    try {
+      const d = printDraft(inv);
+      const pdf = await storedPdf(inv);
+      const nm = (inv.number ?? 'Rechnung').replace(/[^\w.-]+/g, '_');
+      const company = (inv.seller as { company: InvoiceSettings['company'] } | null)?.company;
+      await sendMailNow(db, customerInvoiceMail(to, d.subject, d.body, { replyTo: company?.email || undefined, attachments: [{ name: `Rechnung_${nm}.pdf`, contentType: 'application/pdf', contentBase64: pdf.toString('base64') }] }));
+      await db.update(invoices).set({ sentAt: new Date(), sentTo: to, updatedAt: new Date() }).where(eq(invoices.id, inv.id));
+      await logEvent(db, inv.id, who, 'sent', `Automatisch zum Ausdrucken an ${to}`);
+    } catch (e) {
+      req.log.warn({ err: e }, 'automatischer Druck-Versand fehlgeschlagen');
+      await logEvent(db, inv.id, who, 'comment', `Papierrechnung: automatischer Versand an ${to} fehlgeschlagen (${(e as Error).message}). Bitte über „Senden“ erneut versuchen.`);
+    }
+  }
+
   /** Alles, was eine Rechnung zum Abgeben/Freigeben braucht: Pflichtangaben der Einstellungen, Kundenanschrift, Positionen – gibt den aktuellen Kundenstand zurück */
   async function assertIssuable(exec: Pick<Db, 'select'>, cur: typeof invoices.$inferSelect, items: (typeof invoiceItems.$inferSelect)[], settings: InvoiceSettings) {
     if (!(cur.customer as { name?: string }).name) throw new HttpError(400, 'Bitte zuerst einen Kunden auswählen.', 'validation');
@@ -527,6 +549,7 @@ export function invoicingRoutes(db: Db) {
         await logEvent(tx, id, req.user ?? undefined, 'approved', `Rechnungsnummer ${number}`);
       });
       const { inv, items } = await loadInvoice(id);
+      await autoPrint(req, inv);
       if (inv.createdBy && inv.createdBy !== req.user!.id) await notify(req, 'approved', inv, (await usersWith('invoices')).filter((u) => u.id === inv.createdBy));
       return viewFor(req, inv, items);
     });
