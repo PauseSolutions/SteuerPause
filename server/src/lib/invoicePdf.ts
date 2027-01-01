@@ -66,12 +66,22 @@ export function fillText(t: string, inv: PdfInvoice): string {
     .replace(/\{Betrag\}/g, eur(inv.totals.grossCents));
 }
 
+export function footerColumnsForTest(s: InvoiceSettings): string[] { return footerColumns(s); }
 function footerColumns(s: InvoiceSettings): string[] {
   const c = s.company, b = s.bank;
   const reg = [c.registerCourt, c.registerNumber].filter(Boolean).join(', ') || c.register;
   const vars: Record<string, string> = { Handelsregister: reg, HRB: c.registerNumber, Registergericht: c.registerCourt, Firma: c.name, Strasse: c.street, PLZ: c.zip, Ort: c.city, IBAN: b.iban, BIC: b.bic, Bank: b.bankName, 'USt-IdNr': c.vatId, Steuernummer: c.taxNumber, Telefon: c.phone, 'E-Mail': c.email, Web: c.website };
   const fill = (t: string) => t.replace(/\{([^}]+)\}/g, (_, k: string) => vars[k] ?? '');
-  if (!s.design.footerAuto && s.design.footerTexts.length) return s.design.footerTexts.map(fill);
+  if (!s.design.footerAuto && s.design.footerTexts.length) {
+    const cols = s.design.footerTexts.map(fill);
+    // Registergericht/HRB sind Pflichtangaben: fehlen sie im eigenen Fußzeilentext, kommen sie unter die Spalte mit der USt-IdNr. (sonst in die letzte)
+    const mentioned = cols.some((t) => (c.registerNumber && t.includes(c.registerNumber)) || (c.registerCourt && t.includes(c.registerCourt)) || (!c.registerNumber && !c.registerCourt && c.register && t.includes(c.register)));
+    if (reg && !mentioned) {
+      const k = Math.max(0, cols.findIndex((t) => /USt|Steuer/i.test(t)));
+      cols[k] = `${cols[k] ?? ''}${cols[k] ? '\n' : ''}${reg}`;
+    }
+    return cols;
+  }
   const l = (label: string, v: string) => (v ? `${label} ${v}` : '');
   const join = (...a: string[]) => a.filter(Boolean).join('\n');
   return [

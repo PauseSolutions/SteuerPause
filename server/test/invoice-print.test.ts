@@ -107,3 +107,17 @@ describe('Kunde ohne Anschrift', () => {
     expect((await call('GET', `/api/invoicing/invoices/${inv.json().id}/pdf`)).statusCode).toBe(200);
   });
 });
+
+describe('Fußzeile mit Registergericht und HRB', () => {
+  it('erscheint im automatischen und im eigenen Fußzeilentext', async () => {
+    const { footerColumnsForTest } = await import('../src/lib/invoicePdf.js');
+    const s = (await call('GET', '/api/invoicing/settings')).json();
+    s.company.registerCourt = 'Amtsgericht Charlottenburg'; s.company.registerNumber = 'HRB 123456 B';
+    s.design.footerAuto = true;
+    expect(footerColumnsForTest(s).join('\n')).toContain('Amtsgericht Charlottenburg, HRB 123456 B');
+    s.design.footerAuto = false; s.design.footerTexts = ['{Firma}', 'USt-IdNr. {USt-IdNr}', '{IBAN}'];
+    expect(footerColumnsForTest(s).join('\n')).toContain('Amtsgericht Charlottenburg, HRB 123456 B');
+    s.design.footerTexts = ['{Firma}', '{Handelsregister}'];
+    expect(footerColumnsForTest(s).join('\n').match(/HRB 123456 B/g)).toHaveLength(1);
+  });
+});
