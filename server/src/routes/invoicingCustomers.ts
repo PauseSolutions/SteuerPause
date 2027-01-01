@@ -88,15 +88,19 @@ export function registerCustomers(app: FastifyInstance, db: Db) {
       );
       const minutes = sql<number>`round(extract(epoch from (${timeEntries.endedAt} - ${timeEntries.startedAt})) / 60)::int`;
       const [entries, byService, byUser] = await Promise.all([
-        db.select({ id: timeEntries.id, startedAt: timeEntries.startedAt, endedAt: timeEntries.endedAt, userName: users.name, serviceName: clientServices.name, description: timeEntries.description, minutes })
+        db.select({ id: timeEntries.id, startedAt: timeEntries.startedAt, endedAt: timeEntries.endedAt, userName: users.name, serviceName: clientServices.name, extra: clientServices.extra, description: timeEntries.description, minutes })
           .from(timeEntries).innerJoin(users, eq(users.id, timeEntries.userId)).leftJoin(clientServices, eq(clientServices.id, timeEntries.serviceId)).where(where).orderBy(desc(timeEntries.startedAt)).limit(500),
         db.select({ serviceName: sql<string>`coalesce(${clientServices.name}, 'Ohne Leistung')`, minutes: sql<number>`coalesce(sum(round(extract(epoch from (${timeEntries.endedAt} - ${timeEntries.startedAt})) / 60)), 0)::int`, count: sql<number>`count(*)::int` })
           .from(timeEntries).leftJoin(clientServices, eq(clientServices.id, timeEntries.serviceId)).where(where).groupBy(clientServices.name).orderBy(desc(sql`3`)),
         db.select({ userName: users.name, minutes: sql<number>`coalesce(sum(round(extract(epoch from (${timeEntries.endedAt} - ${timeEntries.startedAt})) / 60)), 0)::int`, count: sql<number>`count(*)::int` })
           .from(timeEntries).innerJoin(users, eq(users.id, timeEntries.userId)).where(where).groupBy(users.id, users.name).orderBy(desc(sql`2`)),
       ]);
+      // „Extra Arbeit“ (später gesondert abzurechnen): vollständig und chronologisch, zusätzlich zur normalen Liste
+      const extraEntries = await db.select({ id: timeEntries.id, startedAt: timeEntries.startedAt, endedAt: timeEntries.endedAt, userName: users.name, serviceName: clientServices.name, extra: clientServices.extra, description: timeEntries.description, minutes })
+        .from(timeEntries).innerJoin(users, eq(users.id, timeEntries.userId)).innerJoin(clientServices, eq(clientServices.id, timeEntries.serviceId)).where(and(where, eq(clientServices.extra, true))).orderBy(asc(timeEntries.startedAt));
+      const extraMinutes = extraEntries.reduce((n, r) => n + r.minutes, 0);
       const totalMinutes = byService.reduce((n, r) => n + r.minutes, 0);
-      return { linked: true, client: cl ?? null, totalMinutes, count: byService.reduce((n, r) => n + r.count, 0), byService, byUser, entries };
+      return { linked: true, client: cl ?? null, totalMinutes, count: byService.reduce((n, r) => n + r.count, 0), byService, byUser, entries, extraEntries, extraMinutes };
     });
     app.patch('/invoicing/customers/:id', async (req) => {
       const { id } = z.object({ id: uuid }).parse(req.params);

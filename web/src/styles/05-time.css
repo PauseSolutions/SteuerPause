@@ -243,3 +243,13 @@ dialog.tt-wide { width: min(720px, 96vw); max-height: 94vh; overflow-y: auto; }
 .ev-multi::before { content: ''; position: absolute; inset: 0; z-index: 0; opacity: 0.38; background: var(--stripes); pointer-events: none; border-radius: inherit; }
 .ev-multi > * { position: relative; z-index: 1; }
 .act-about { margin-top: 0.35rem; width: 100%; font-size: 0.85rem; padding: 0.35rem 0.5rem; border: 1px dashed var(--border); border-radius: 8px; background: var(--surface); color: var(--text); }
+
+/* Extra Arbeit: dezent rot – wird später gesondert abgerechnet */
+.svc-chip.extra { border-color: #d9908f; background: color-mix(in srgb, #e0605f 10%, var(--surface)); color: color-mix(in srgb, #a33a39 85%, var(--text)); }
+.svc-chip.extra.on { background: #c95a59; border-color: #b84847; color: #fff; }
+.svc-chip.extra kbd { border-color: #d9908f; }
+.fc .fc-event.extra-work { background: color-mix(in srgb, #e0605f 20%, var(--surface)) !important; border-color: #c95a59 !important; border-left-width: 4px; }
+.extra-tag { display: inline-block; margin-left: 0.35rem; padding: 0 0.35rem; border-radius: 999px; background: #c95a59; color: #fff; font-size: 0.62rem; font-weight: 700; line-height: 1.4; letter-spacing: 0.03em; text-transform: uppercase; vertical-align: middle; }
+.ctimes-extra { margin: 0.6rem 0; padding: 0.6rem 0.8rem; border: 1px solid #d9908f; border-left: 4px solid #c95a59; border-radius: 10px; background: color-mix(in srgb, #e0605f 8%, var(--surface)); }
+.ctimes-extra-head { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.4rem; color: color-mix(in srgb, #a33a39 85%, var(--text)); }
+tr.extra-row td { background: color-mix(in srgb, #e0605f 7%, transparent); }

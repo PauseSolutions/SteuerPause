@@ -102,7 +102,7 @@ describe('Mandanten, Leistungen & Zeiterfassung', () => {
     const m = (await app.inject({ method: 'POST', url: '/api/clients', headers: admin, payload: { name: 'Müller GmbH', number: '10001' } })).json();
     expect((await app.inject({ method: 'POST', url: '/api/clients', headers: admin, payload: { name: 'Doppelt', number: '10001' } })).statusCode).toBe(409);
     const ms = (await app.inject({ url: `/api/clients/${m.id}/services`, headers: emp })).json();
-    expect(ms.map((s: { name: string }) => s.name)).toEqual(['Finanzbuchhaltung', 'Lohnbuchhaltung', 'Jahresabschluss / Steuererklärung', 'Steuererklärung', 'Diverses']);
+    expect(ms.map((s: { name: string }) => s.name)).toEqual(['Finanzbuchhaltung', 'Lohnbuchhaltung', 'Jahresabschluss / Steuererklärung', 'Steuererklärung', 'Diverses', 'Extra Arbeit']);
 
     let slot = 0; // jede Buchung bekommt ein eigenes 2-Stunden-Fenster (keine Doppelbuchung erlaubt)
     const mk = (payload: object) => { const h = 4 + 3 * slot++; const pad = (n: number) => String(n).padStart(2, '0'); return app.inject({ method: 'POST', url: '/api/time/entries', headers: emp, payload: { startedAt: `2027-03-01T${pad(h)}:00:00Z`, endedAt: `2027-03-01T${pad(h + 2)}:00:00Z`, ...payload } }); };
@@ -168,7 +168,7 @@ describe('Mandanten, Leistungen & Zeiterfassung', () => {
     // Zuletzt verwendet
     const c = byNo.items[0];
     const svc = (await app.inject({ url: `/api/clients/${c.id}/services`, headers: emp })).json();
-    expect(svc).toHaveLength(5);
+    expect(svc).toHaveLength(6);
     await app.inject({ method: 'POST', url: '/api/time/entries', headers: emp, payload: { clientId: c.id, serviceId: svc[2].id, startedAt: '2027-05-03T08:00:00Z', endedAt: '2027-05-03T10:00:00Z' } });
     const recent = (await app.inject({ url: '/api/clients/recent', headers: emp })).json();
     expect(recent[0]).toMatchObject({ clientId: c.id, serviceId: svc[2].id });
@@ -2166,5 +2166,27 @@ describe('Zeit auf Mitarbeiter buchen (nur Chef)', () => {
     expect((await mk(ma, empId, 8)).statusCode).toBe(403);
     expect((await mk(chef, '00000000-0000-4000-8000-000000000000', 10)).statusCode).toBe(400);
     expect((await mk(ma, null, 12)).statusCode).toBe(201);
+  });
+});
+
+describe('Extra Arbeit', () => {
+  it('jeder Mandant hat „Extra Arbeit“ (extra=true); die Rechnungsstellung listet sie zusätzlich oben', async () => {
+    const chef = (await login('admin@t.de')).headers;
+    const m = (await app.inject({ method: 'POST', url: '/api/clients', headers: chef, payload: { name: 'Extra GmbH', number: '88431' } })).json();
+    expect(m.id, JSON.stringify(m)).toBeTruthy();
+    const svcs = (await app.inject({ url: `/api/clients/${m.id}/services`, headers: chef })).json() as { id: string; name: string; extra: boolean }[];
+    const extra = svcs.find((s) => s.name === 'Extra Arbeit')!; const fibu = svcs.find((s) => s.name === 'Finanzbuchhaltung')!;
+    expect(extra.extra, JSON.stringify(svcs)).toBe(true); expect(fibu.extra).toBe(false);
+    const book = (svc: string, h: number) => app.inject({ method: 'POST', url: '/api/time/entries', headers: chef, payload: { startedAt: `2027-07-05T${String(h).padStart(2, '0')}:00:00Z`, endedAt: `2027-07-05T${String(h).padStart(2, '0')}:30:00Z`, clientId: m.id, serviceId: svc, description: svc === extra.id ? 'Sonderwunsch' : '' } });
+    const e1 = await book(fibu.id, 6); const e2 = await book(extra.id, 8);
+    expect(e1.statusCode).toBe(201); expect(e2.statusCode).toBe(201);
+    const list = (await app.inject({ url: '/api/time/entries?from=2027-07-05T00:00:00Z&to=2027-07-05T23:59:59Z', headers: chef })).json() as { serviceExtra: boolean; description: string }[];
+    expect(list.find((x) => x.description === 'Sonderwunsch')?.serviceExtra).toBe(true);
+    const cust = (await app.inject({ method: 'POST', url: '/api/invoicing/customers/from-client', headers: chef, payload: { clientId: m.id } })).json();
+    const t = (await app.inject({ url: `/api/invoicing/customers/${cust.id}/times`, headers: chef })).json();
+    expect(t.entries).toHaveLength(2); // vollständige Liste enthält beide
+    expect(t.extraEntries).toHaveLength(1); expect(t.extraEntries[0].description).toBe('Sonderwunsch');
+    expect(t.extraMinutes).toBe(30);
+    expect(t.entries.find((x: { extra: boolean }) => x.extra)).toBeTruthy();
   });
 });

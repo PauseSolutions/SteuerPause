@@ -28,6 +28,7 @@ const entryCols = {
   clientKind: clients.kind,
   serviceId: timeEntries.serviceId,
   serviceName: clientServices.name,
+  serviceExtra: clientServices.extra,
   description: timeEntries.description,
   startedAt: timeEntries.startedAt,
   endedAt: timeEntries.endedAt,

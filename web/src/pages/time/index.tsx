@@ -173,7 +173,7 @@ export function TimePage({ me }: { me: Me }) {
         backgroundColor: `color-mix(in srgb, hsl(${h} 70% 55%) 30%, var(--surface))`,
         borderColor: `hsl(${h} 60% 42%)`,
         textColor: 'var(--text)',
-        classNames: e.locked ? ['locked'] : [],
+        classNames: [...(e.locked ? ['locked'] : []), ...(e.serviceExtra ? ['extra-work'] : [])],
         extendedProps: { entry: e },
       });
     }
@@ -263,7 +263,7 @@ export function TimePage({ me }: { me: Me }) {
       );
     return (
       <div className="ev">
-        <div className="ev-head"><span className="ev-title">{e.locked && <Lock size={11} />}{titleOf(e)}</span><span className="ev-dur">{hm(netHours(e))} h</span></div>
+        <div className="ev-head"><span className="ev-title">{e.locked && <Lock size={11} />}{titleOf(e)}{e.serviceExtra && <span className="extra-tag">Extra</span>}</span><span className="ev-dur">{hm(netHours(e))} h</span></div>
         {e.description && <div className="ev-desc">{e.description}</div>}
       </div>
     );

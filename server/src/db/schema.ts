@@ -229,6 +229,8 @@ export const clientServices = pgTable(
     name: text('name').notNull(),
     sort: integer('sort').notNull().default(0),
     active: boolean('active').notNull().default(true),
+    /** „Extra Arbeit“: wird rot markiert und später gesondert abgerechnet (in der Rechnungsstellung oben gelistet) */
+    extra: boolean('extra').notNull().default(false),
   },
   (t) => [index('client_services_client_idx').on(t.clientId), uniqueIndex('client_services_name_uidx').on(t.clientId, t.name)],
 );

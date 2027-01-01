@@ -6,9 +6,8 @@ import { clientAccess, clients, clientServices, datevIntegration, datevStaff, us
 import { clientsWithInvoices } from './clientGuard.js';
 import { decryptSecret } from './crypto.js';
 import { HttpError } from './http.js';
+import { defaultServiceRows } from './defaultServices.js';
 
-/** Standard-Leistungen, die jeder neue Mandant bekommt (gleiche Liste wie beim manuellen Anlegen) */
-const DEFAULT_SERVICES = ['Finanzbuchhaltung', 'Lohnbuchhaltung', 'Jahresabschluss / Steuererklärung', 'Steuererklärung', 'Diverses'];
 
 export interface DatevConfig { baseUrl: string; username: string | null; password: string | null; verifyTls: boolean; clientsPath: string; employeesPath: string; responsibleField: string | null; responsibilitiesPath: string }
 export interface ClientRec { datevId: string | null; number: string; name: string; responsible: { key: string; name: string } | null; /** alle in DATEV zuständigen Mitarbeiter (der erste ist der Betreuer); undefined = nicht abgerufen */ access?: { key: string; name: string }[]; /** false = in DATEV nicht (mehr) aktiv */ active?: boolean }
@@ -274,7 +273,7 @@ export async function ingest(db: Db, input: { clients: ClientRec[]; employees: E
     }
     for (const part of chunk(fresh)) {
       const ins = await tx.insert(clients).values(part).returning({ id: clients.id });
-      for (const sp of chunk(ins.flatMap((c) => DEFAULT_SERVICES.map((name, i) => ({ clientId: c.id, name, sort: i }))), 500)) await tx.insert(clientServices).values(sp);
+      for (const sp of chunk(ins.flatMap((c) => defaultServiceRows(c.id)), 500)) await tx.insert(clientServices).values(sp);
       sum.clientsCreated += ins.length;
     }
     // 2b. Zugriff: wer in DATEV für einen Mandanten zuständig ist, darf ihn sehen (ersetzt die bisherige Freigabe dieser Mandanten)

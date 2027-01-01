@@ -121,7 +121,9 @@ export function ClientPicker({ value, onChange, autoFocus, label = 'Mandant' }: 
 export function ServiceChips({ clientId, value, onChange, focusFirst, onFocused, includeId }: { clientId: string; value: string; onChange: (id: string) => void; focusFirst?: boolean; onFocused?: () => void; includeId?: string }) {
   const q = useQuery({ queryKey: ['client-services', clientId], queryFn: () => api<Service[]>(`/clients/${clientId}/services`), staleTime: 60_000 });
   const ref = useRef<HTMLDivElement>(null);
-  const list = (q.data ?? []).filter((s) => s.active || s.id === includeId);
+  const list = (q.data ?? []).filter((s) => s.active || s.id === includeId).sort((a, b) => Number(!!a.extra) - Number(!!b.extra)); // „Extra Arbeit“ immer zuletzt
+  /** Tastenkürzel: Ziffern 1–8 der Reihe nach, „Extra Arbeit“ immer auf der 9 */
+  const keyOf = (s: Service, i: number) => (s.extra ? 9 : i + 1);
   useEffect(() => {
     if (focusFirst && list.length) { ref.current?.querySelector<HTMLButtonElement>('button')?.focus(); onFocused?.(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- nur beim Wechsel/Laden
@@ -134,11 +136,11 @@ export function ServiceChips({ clientId, value, onChange, focusFirst, onFocused,
       className={`svc-chips ${value ? '' : 'need'}`}
       role="radiogroup"
       aria-label="Leistung"
-      onKeyDown={(e) => { const n = Number(e.key); if (n >= 1 && n <= list.length) { e.preventDefault(); onChange(list[n - 1]!.id); } }}
+      onKeyDown={(e) => { const n = Number(e.key); const hit = list.find((s, i) => keyOf(s, i) === n); if (n >= 1 && hit) { e.preventDefault(); onChange(hit.id); } }}
     >
       {list.map((s, i) => (
-        <button key={s.id} type="button" role="radio" aria-checked={value === s.id} className={`svc-chip ${value === s.id ? 'on' : ''}`} onClick={() => onChange(s.id)}>
-          <kbd aria-hidden="true">{i + 1}</kbd>{s.name}{!s.active && ' (archiviert)'}
+        <button key={s.id} type="button" role="radio" aria-checked={value === s.id} className={`svc-chip ${value === s.id ? 'on' : ''} ${s.extra ? 'extra' : ''}`} title={s.extra ? 'Extra Arbeit – wird später gesondert abgerechnet' : undefined} onClick={() => onChange(s.id)}>
+          <kbd aria-hidden="true">{keyOf(s, i)}</kbd>{s.name}{!s.active && ' (archiviert)'}
         </button>
       ))}
     </div>

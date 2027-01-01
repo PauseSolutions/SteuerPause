@@ -1,3 +1,4 @@
+import { DEFAULT_SERVICES, defaultServiceRows } from '../lib/defaultServices.js';
 import { and, asc, desc, eq, ilike, inArray, ne, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -9,7 +10,7 @@ import { assertNotDatevManaged, clientsWithInvoices } from '../lib/clientGuard.j
 import { HttpError, uuid } from '../lib/http.js';
 
 /** Standard-Leistungen, die jeder neue Mandant bekommt (später aus dem DATEV-Sync) */
-export const DEFAULT_SERVICES = ['Finanzbuchhaltung', 'Lohnbuchhaltung', 'Jahresabschluss / Steuererklärung', 'Steuererklärung', 'Diverses'];
+export { DEFAULT_SERVICES };
 
 const contactShape = { street: z.string().trim().max(120), zip: z.string().trim().max(10), city: z.string().trim().max(80), country: z.string().trim().max(60), email: z.string().trim().max(120), phone: z.string().trim().max(40) };
 const BRANCHES = ['Bäckerei', 'Elektro', 'Autohaus', 'Praxis', 'Tischlerei', 'Gasthaus', 'Metallbau', 'Friseursalon', 'Blumenhaus', 'Architekturbüro', 'IT-Service', 'Immobilien', 'Spedition', 'Gartenbau', 'Fahrschule'];
@@ -103,7 +104,7 @@ export function clientRoutes(db: Db) {
       const [c] = await db.select().from(clients).where(eq(clients.id, id));
       if (!c) throw new HttpError(404, 'Mandant nicht gefunden');
       return db
-        .select({ id: clientServices.id, name: clientServices.name, sort: clientServices.sort, active: clientServices.active, entryCount: sql<number>`(select count(*)::int from time_entries te where te.service_id = client_services.id)` })
+        .select({ id: clientServices.id, name: clientServices.name, sort: clientServices.sort, active: clientServices.active, extra: clientServices.extra, entryCount: sql<number>`(select count(*)::int from time_entries te where te.service_id = client_services.id)` })
         .from(clientServices)
         .where(and(eq(clientServices.clientId, id), all ? undefined : eq(clientServices.active, true)))
         .orderBy(asc(clientServices.sort), asc(clientServices.name));
@@ -115,7 +116,7 @@ export function clientRoutes(db: Db) {
       if (body.number && (await db.select({ id: clients.id }).from(clients).where(eq(clients.number, body.number))).length) throw dupeNumber();
       const created = await db.transaction(async (tx) => {
         const [c] = await tx.insert(clients).values({ kind: 'client', name: body.name, number: body.number, ownerId: body.ownerId, street: body.street, zip: body.zip, city: body.city, country: body.country, email: body.email, phone: body.phone }).returning();
-        await tx.insert(clientServices).values(DEFAULT_SERVICES.map((name, i) => ({ clientId: c!.id, name, sort: i })));
+        await tx.insert(clientServices).values(defaultServiceRows(c!.id));
         return c!;
       });
       return reply.code(201).send(created);
@@ -196,7 +197,7 @@ export function clientRoutes(db: Db) {
         for (let k = 0; k < rows.length; k += 200) {
           const chunk = rows.slice(k, k + 200);
           const ins = await tx.insert(clients).values(chunk).returning({ id: clients.id });
-          await tx.insert(clientServices).values(ins.flatMap((c) => DEFAULT_SERVICES.map((name, i) => ({ clientId: c.id, name, sort: i }))));
+          await tx.insert(clientServices).values(ins.flatMap((c) => defaultServiceRows(c.id)));
           created += ins.length;
         }
         return { created };

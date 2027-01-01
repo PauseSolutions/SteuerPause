@@ -10,8 +10,9 @@ interface Times {
   linked: boolean; client: { id: string; name: string; number: string | null } | null; totalMinutes: number; count: number;
   byService: { serviceName: string; minutes: number; count: number }[];
   byUser: { userName: string; minutes: number; count: number }[];
-  entries: { id: string; startedAt: string; endedAt: string; userName: string; serviceName: string | null; description: string; minutes: number }[];
+  entries: TimeRow[]; extraEntries?: TimeRow[]; extraMinutes?: number;
 }
+interface TimeRow { id: string; startedAt: string; endedAt: string; userName: string; serviceName: string | null; extra?: boolean | null; description: string; minutes: number }
 const hm = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
 const dec = (m: number) => (m / 60).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -85,13 +86,22 @@ export function CustomerTimes({ customer, serviceFrom, serviceTo }: { customer: 
                 <span className="muted small" style={{ alignSelf: 'center' }}>Gearbeitet haben:</span>
                 {d.byUser.map((u) => <span key={u.userName} className="ctimes-chip"><b>{u.userName}</b> {hm(u.minutes)} Std. ({dec(u.minutes)} h)</span>)}
               </div>
+              {!!d.extraEntries?.length && (
+                <div className="ctimes-extra" role="region" aria-label="Extra Arbeit">
+                  <div className="ctimes-extra-head"><strong>Extra Arbeit – gesondert abzurechnen</strong><span>{d.extraEntries.length} {d.extraEntries.length === 1 ? 'Eintrag' : 'Einträge'} · <b>{hm(d.extraMinutes ?? 0)} Std.</b> ({dec(d.extraMinutes ?? 0)} h)</span></div>
+                  <table className="abs-table">
+                    <thead><tr><th>Datum</th><th>Mitarbeiter</th><th>Beschreibung</th><th className="num">Dauer</th></tr></thead>
+                    <tbody>{d.extraEntries.map((e) => <tr key={e.id}><td className="nowrap">{dateDE(e.startedAt.slice(0, 10))}</td><td>{e.userName}</td><td className="muted">{e.description || '–'}</td><td className="num nowrap">{hm(e.minutes)}</td></tr>)}</tbody>
+                  </table>
+                </div>
+              )}
               <div className="ctimes-sum">{d.byService.map((s) => <span key={s.serviceName} className="ctimes-chip"><b>{s.serviceName}</b> {hm(s.minutes)} Std.</span>)}</div>
               <div className="table-wrap" style={{ maxHeight: 280, overflow: 'auto' }}>
                 <table className="abs-table">
                   <thead><tr><th>Datum</th><th>Mitarbeiter</th><th>Leistung</th><th>Beschreibung</th><th className="num">Dauer</th></tr></thead>
                   <tbody>
                     {d.entries.map((e) => (
-                      <tr key={e.id}><td className="nowrap">{dateDE(e.startedAt.slice(0, 10))}</td><td>{e.userName}</td><td>{e.serviceName ?? '–'}</td><td className="muted">{e.description || '–'}</td><td className="num nowrap">{hm(e.minutes)}</td></tr>
+                      <tr key={e.id} className={e.extra ? 'extra-row' : ''}><td className="nowrap">{dateDE(e.startedAt.slice(0, 10))}</td><td>{e.userName}</td><td>{e.serviceName ?? '–'}{e.extra && <span className="extra-tag">Extra</span>}</td><td className="muted">{e.description || '–'}</td><td className="num nowrap">{hm(e.minutes)}</td></tr>
                     ))}
                   </tbody>
                 </table>

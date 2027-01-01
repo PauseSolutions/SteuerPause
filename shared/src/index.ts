@@ -39,12 +39,12 @@ export const overtimeMonthSchema = z.object({ month: z.string(), workingDays: z.
 export const overtimeSchema = z.object({ userName: z.string(), timeBinding: z.boolean(), openingHours: z.number(), months: z.array(overtimeMonthSchema), balanceHours: z.number(), through: z.string() });
 
 export const clientSchema = z.object({ id: z.string(), kind: z.enum(['internal', 'client']), number: z.string().nullable(), name: z.string(), active: z.boolean(), source: z.string().optional(), ownerId: z.string().nullable().optional(), ownerName: z.string().nullable().optional(), street: z.string().optional(), zip: z.string().optional(), city: z.string().optional(), email: z.string().optional(), phone: z.string().optional(), mine: z.boolean().optional(), serviceCount: z.number().optional() });
-export const serviceSchema = z.object({ id: z.string(), name: z.string(), sort: z.number(), active: z.boolean(), entryCount: z.number().optional() });
+export const serviceSchema = z.object({ id: z.string(), name: z.string(), sort: z.number(), active: z.boolean(), extra: z.boolean().optional(), entryCount: z.number().optional() });
 export const recentTargetSchema = z.object({ clientId: z.string(), serviceId: z.string(), clientName: z.string(), clientNumber: z.string().nullable(), kind: z.string(), serviceName: z.string(), reason: z.enum(['recent', 'own']).optional() });
 
 export const entrySchema = z.object({
   id: z.string(), userId: z.string(), userName: z.string(), clientId: z.string().nullable(), clientName: z.string().nullable(), clientNumber: z.string().nullable(), clientKind: z.string().nullable(), serviceId: z.string().nullable(), serviceName: z.string().nullable(),
-  description: z.string(), externalId: z.string().nullable().optional(), blockId: z.string().nullable().optional(), aboutUserId: z.string().nullable().optional(), startedAt: z.string(), endedAt: z.string().nullable(), locked: z.boolean().optional(),
+  description: z.string(), externalId: z.string().nullable().optional(), blockId: z.string().nullable().optional(), serviceExtra: z.boolean().nullable().optional(), aboutUserId: z.string().nullable().optional(), startedAt: z.string(), endedAt: z.string().nullable(), locked: z.boolean().optional(),
   createdAt: z.string(), createdByName: z.string().nullable(), updatedAt: z.string(), updatedByName: z.string().nullable(),
 });
 
