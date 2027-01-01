@@ -124,7 +124,6 @@ export async function buildSheet(db: Db, userId: string, month: string): Promise
 }
 
 /* ------------------------------------------------------------------ PDF */
-const MM = 72 / 25.4;
 const ACCENT = '#8a100f', INK = '#1b1415', GRAY = '#6b6163', LINE = '#d9d3d4';
 const logoPath = fileURLToPath(new URL('../../assets/logo.png', import.meta.url));
 const num = (n: number) => n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
