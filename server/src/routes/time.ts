@@ -37,6 +37,7 @@ const entryCols = {
   updatedByName: editor.name,
   externalId: timeEntries.externalId,
   blockId: timeEntries.blockId,
+  aboutUserId: timeEntries.aboutUserId,
 };
 
 const MAX_HOURS = 24;
@@ -140,6 +141,15 @@ export function timeRoutes(db: Db) {
   }
   const warningsFor = (spans: Parameters<typeof dayIssues>[0]) => dayIssues(spans).map((i) => i.message);
 
+  /** „Zeit auf Mitarbeiter“: nur Chefs; die Person muss existieren und aktiv sein */
+  async function checkAbout(actor: AuthUser, ids: (string | null | undefined)[]) {
+    const list = [...new Set(ids.filter((x): x is string => !!x))];
+    if (!list.length) return;
+    if (actor.role !== 'chef') throw new HttpError(403, 'Nur der Chef darf Zeit auf einen Mitarbeiter buchen');
+    const found = await db.select({ id: users.id }).from(users).where(and(inArray(users.id, list), eq(users.archived, false)));
+    if (found.length !== list.length) throw new HttpError(400, 'Mitarbeiter nicht gefunden', 'validation');
+  }
+
   /** Mandant (bzw. „Intern“) und Leistung (bzw. Kategorie) müssen existieren, die Leistung gehört zum Mandanten, beides ist aktiv (außer unverändert beim Bearbeiten) */
   async function checkTarget(actor: AuthUser, clientId: string, serviceId: string, current?: { clientId: string | null; serviceId: string | null }) {
     const [row] = await db
@@ -155,7 +165,7 @@ export function timeRoutes(db: Db) {
   }
 
   /** Eine Tätigkeit innerhalb der Arbeitszeit: Mandant + Leistung + Dauer + Beschreibung */
-  const activitySchema = z.object({ clientId: uuid, serviceId: uuid, minutes: z.number().int().min(1).max(24 * 60).optional(), description: z.string().max(1000).default('') });
+  const activitySchema = z.object({ clientId: uuid, serviceId: uuid, aboutUserId: uuid.nullable().optional(), minutes: z.number().int().min(1).max(24 * 60).optional(), description: z.string().max(1000).default('') });
 
   /**
    * Verteilt die Tätigkeiten nacheinander auf die Arbeitsabschnitte (Zeit ohne Pausen). Alle außer der letzten brauchen `minutes`,
@@ -297,14 +307,15 @@ export function timeRoutes(db: Db) {
      */
     app.post('/time/entries', async (req, reply) => {
       const body = z
-        .object({ clientId: uuid.optional(), serviceId: uuid.optional(), description: z.string().max(1000).default(''), activities: z.array(activitySchema).min(1).max(12).optional(), userId: uuid.optional() })
+        .object({ clientId: uuid.optional(), serviceId: uuid.optional(), aboutUserId: uuid.nullable().optional(), description: z.string().max(1000).default(''), activities: z.array(activitySchema).min(1).max(12).optional(), userId: uuid.optional() })
         .and(timing)
         .and(pause)
         .parse(req.body);
       if (body.userId && body.userId !== req.user!.id && req.user!.role !== 'chef')
         throw new HttpError(403, 'Nur der Chef darf für andere Zeit erfassen');
       const uid = body.userId ?? req.user!.id;
-      const acts = body.activities ?? (body.clientId && body.serviceId ? [{ clientId: body.clientId, serviceId: body.serviceId, description: body.description }] : []);
+      const acts = body.activities ?? (body.clientId && body.serviceId ? [{ clientId: body.clientId, serviceId: body.serviceId, aboutUserId: body.aboutUserId, description: body.description }] : []);
+      await checkAbout(req.user!, acts.map((a) => a.aboutUserId));
       if (!acts.length) throw new HttpError(400, 'Bitte Mandant und Leistung wählen', 'validation');
       for (const a of acts) await checkTarget(req.user!, a.clientId, a.serviceId);
       const parts = splitAroundBreak(body.startedAt, body.endedAt, body);
@@ -317,7 +328,7 @@ export function timeRoutes(db: Db) {
         tx
           .insert(timeEntries)
           .values(slices.map((p) => ({
-            userId: uid, blockId, clientId: p.act.clientId, serviceId: p.act.serviceId, description: p.act.description, startedAt: p.startedAt, endedAt: p.endedAt,
+            userId: uid, blockId, aboutUserId: p.act.aboutUserId ?? null, clientId: p.act.clientId, serviceId: p.act.serviceId, description: p.act.description, startedAt: p.startedAt, endedAt: p.endedAt,
             createdBy: req.user!.id, updatedBy: req.user!.id,
           })))
           .returning(),
@@ -332,6 +343,7 @@ export function timeRoutes(db: Db) {
         .object({
           clientId: uuid,
           serviceId: uuid,
+          aboutUserId: uuid.nullable(),
           description: z.string().max(1000),
           startedAt: z.coerce.date(),
           endedAt: z.coerce.date(),
@@ -356,6 +368,7 @@ export function timeRoutes(db: Db) {
       await assertNoOverlap(existing.userId, parts, ignore);
       const spans = await checkBreaks(existing.userId, parts, ignore);
 
+      await checkAbout(req.user!, [body.aboutUserId, ...(body.activities ?? []).map((a) => a.aboutUserId)]);
       if (body.activities) for (const a of body.activities) await checkTarget(req.user!, a.clientId, a.serviceId, existing);
       if (!!body.clientId !== !!body.serviceId) throw new HttpError(400, 'Mandant und Leistung immer zusammen angeben', 'validation');
       if (body.clientId && body.serviceId) await checkTarget(req.user!, body.clientId, body.serviceId, existing);
@@ -370,10 +383,10 @@ export function timeRoutes(db: Db) {
           if (others.length) await tx.delete(timeEntries).where(inArray(timeEntries.id, others.map((o) => o.id)));
           const f = slices[0]!;
           const [first] = await tx.update(timeEntries)
-            .set({ blockId, clientId: f.act.clientId, serviceId: f.act.serviceId, description: f.act.description, startedAt: f.startedAt, endedAt: f.endedAt, updatedAt: now, updatedBy: req.user!.id })
+            .set({ blockId, aboutUserId: f.act.aboutUserId ?? null, clientId: f.act.clientId, serviceId: f.act.serviceId, description: f.act.description, startedAt: f.startedAt, endedAt: f.endedAt, updatedAt: now, updatedBy: req.user!.id })
             .where(eq(timeEntries.id, id)).returning();
           const more = await tx.insert(timeEntries)
-            .values(slices.slice(1).map((p) => ({ userId: existing.userId, blockId, clientId: p.act.clientId, serviceId: p.act.serviceId, description: p.act.description, startedAt: p.startedAt, endedAt: p.endedAt, createdBy: req.user!.id, updatedBy: req.user!.id })))
+            .values(slices.slice(1).map((p) => ({ userId: existing.userId, blockId, aboutUserId: p.act.aboutUserId ?? null, clientId: p.act.clientId, serviceId: p.act.serviceId, description: p.act.description, startedAt: p.startedAt, endedAt: p.endedAt, createdBy: req.user!.id, updatedBy: req.user!.id })))
             .returning();
           return { ...first!, parts: [first!, ...more], warnings: warningsFor(spans) };
         });
@@ -383,7 +396,7 @@ export function timeRoutes(db: Db) {
         const blockId = body.replaceBlock ? null : existing.blockId; // Einzeltätigkeit nach „Block ersetzen“: kein Block mehr
         const [first] = await tx
           .update(timeEntries)
-          .set({ blockId, clientId, serviceId, description, startedAt: parts[0]!.startedAt, endedAt: parts[0]!.endedAt, updatedAt: now, updatedBy: req.user!.id })
+          .set({ blockId, ...(body.aboutUserId !== undefined || body.replaceBlock ? { aboutUserId: body.aboutUserId ?? null } : {}), clientId, serviceId, description, startedAt: parts[0]!.startedAt, endedAt: parts[0]!.endedAt, updatedAt: now, updatedBy: req.user!.id })
           .where(eq(timeEntries.id, id))
           .returning();
         // Pausen beim Bearbeiten: der Eintrag wird geteilt, die weiteren Teile werden neu angelegt
@@ -391,7 +404,7 @@ export function timeRoutes(db: Db) {
           ? await tx
               .insert(timeEntries)
               .values(parts.slice(1).map((pt) => ({
-                userId: existing.userId, blockId, clientId, serviceId, description, startedAt: pt.startedAt, endedAt: pt.endedAt,
+                userId: existing.userId, blockId, aboutUserId: body.aboutUserId !== undefined ? body.aboutUserId : existing.aboutUserId, clientId, serviceId, description, startedAt: pt.startedAt, endedAt: pt.endedAt,
                 createdBy: req.user!.id, updatedBy: req.user!.id,
               })))
               .returning()

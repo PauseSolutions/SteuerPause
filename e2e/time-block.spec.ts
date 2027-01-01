@@ -27,3 +27,21 @@ test('Arbeitsblock mit zwei Mandanten wird geriffelt als ein Block angezeigt und
   await page.getByRole('button', { name: 'Löschen' }).click();
   await expect(blocks).toHaveCount(0);
 });
+
+test('Chef bucht Zeit auf einen Mitarbeiter: Titel zeigt „für Name“, Auswahl im Dialog vorhanden', async ({ page }) => {
+  await login(page, ADMIN.email, ADMIN.password);
+  const api = page.request;
+  const me = (await (await api.get('/api/auth/me')).json()) as { id: string; name: string };
+  const cl = (await (await api.get('/api/clients')).json()) as { items?: { id: string; kind: string }[] };
+  const internal = (Array.isArray(cl) ? cl : cl.items!).find((c) => c.kind === 'internal')!;
+  const svc = ((await (await api.get(`/api/clients/${internal.id}/services`)).json()) as { id: string }[])[0]!;
+  const d = new Date(); d.setDate(d.getDate() - 3); while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() - 1);
+  const day = d.toLocaleDateString('sv-SE');
+  const res = await api.post('/api/time/entries', { data: { startedAt: new Date(`${day}T10:00`).toISOString(), endedAt: new Date(`${day}T11:00`).toISOString(), clientId: internal.id, serviceId: svc.id, aboutUserId: me.id } });
+  expect(res.status(), await res.text()).toBe(201);
+  await page.goto(`/zeit?datum=${day}`);
+  const ev = page.locator('.fc-event', { hasText: `für ${me.name}` });
+  await expect(ev.first()).toBeVisible();
+  await ev.first().click();
+  await expect(page.getByLabel('Betrifft Mitarbeiter 1')).toHaveValue(me.id);
+});

@@ -38,7 +38,8 @@ export function TimePage({ me }: { me: Me }) {
   const settings = useQuery({ queryKey: ['settings'], queryFn: () => api<Settings>('/settings') });
   const company = settings.data?.companyName ?? 'Steuer-Pause';
   /** Titel eines Termins: „Mandant · Leistung“ (Intern: nur die Kategorie), sonst die eigene Firma */
-  const titleOf = (e: Entry) => (e.clientName ? (e.clientKind === 'internal' ? `Intern · ${e.serviceName ?? ''}` : `${e.clientName}${e.serviceName ? ` · ${e.serviceName}` : ''}`) : company);
+  const aboutName = (e: Entry) => (e.aboutUserId ? users.data?.find((u) => u.id === e.aboutUserId)?.name : undefined);
+  const titleOf = (e: Entry) => (e.clientName ? (e.clientKind === 'internal' ? `Intern · ${e.serviceName ?? ''}` : `${e.clientName}${e.serviceName ? ` · ${e.serviceName}` : ''}`) + (aboutName(e) ? ` · für ${aboutName(e)}` : '') : company);
   const users = useQuery({ queryKey: ['users'], queryFn: () => api<User[]>('/users'), enabled: isChef });
   const viewState = isChef ? users.data?.find((u) => u.id === viewUser)?.effectiveState ?? me.state : me.state;
 
@@ -146,13 +147,17 @@ export function TimePage({ me }: { me: Me }) {
       if (new Set(all.map((x) => `${x.clientId}|${x.serviceId}`)).size < 2) continue; // nur eine Tätigkeit: normal anzeigen
       const segs: Entry[][] = [];
       for (const x of all) { const cur = segs[segs.length - 1]; if (cur && cur[cur.length - 1]!.endedAt === x.startedAt) cur.push(x); else segs.push([x]); }
+      // Alle Teile des Blocks zeigen dieselben Tätigkeiten (mit ihrer Gesamtdauer im Block) – egal, ob sie vor oder nach der Pause liegen
+      const keyOf = (y: Entry) => `${y.clientId}|${y.serviceId}|${y.description}|${y.aboutUserId ?? ''}`;
+      const keys = [...new Set(all.map(keyOf))];
+      const colors = keys.map((k) => { const x = all.find((y) => keyOf(y) === k)!; return `hsl(${(hue(x.clientKind === 'internal' ? x.serviceId : x.clientId) + keys.indexOf(k) * 47) % 360} 62% 50%)`; });
+      const acts = keys.map((k) => { const mine = all.filter((y) => keyOf(y) === k); return { title: titleOf(mine[0]!), hours: mine.reduce((m, y) => m + netHours(y), 0) }; });
       segs.forEach((seg, n) => {
         for (const x of seg) merged.add(x.id);
-        const colors = seg.map((x) => `hsl(${hue(x.clientKind === 'internal' ? x.serviceId : x.clientId)} 62% 50%)`); // Intern: je Kategorie eine Farbe
         list.push({
           id: `blk-${bid}-${n}`, start: seg[0]!.startedAt, end: seg[seg.length - 1]!.endedAt!, title: 'Mehrere Tätigkeiten', editable: false,
           backgroundColor: 'var(--surface)', borderColor: colors[0], textColor: 'var(--text)', classNames: ['multi-block', ...(seg.some((x) => x.locked) ? ['locked'] : [])],
-          extendedProps: { entry: seg[0], block: all, seg, stripes: [...new Set(colors)].map((c, k) => `${c} ${k * 9}px ${(k + 1) * 9}px`) },
+          extendedProps: { entry: seg[0], block: all, seg, acts, stripes: colors.map((c, k) => `${c} ${k * 9}px ${(k + 1) * 9}px`) },
         });
       });
     }
@@ -234,20 +239,17 @@ export function TimePage({ me }: { me: Me }) {
   };
 
   const eventContent = (arg: EventContentArg) => {
-    const x = arg.event.extendedProps as { entry?: Entry; bgLabel?: string; seg?: Entry[]; stripes?: string[] };
+    const x = arg.event.extendedProps as { entry?: Entry; bgLabel?: string; seg?: Entry[]; acts?: { title: string; hours: number }[]; stripes?: string[] };
     if (arg.event.display === 'background') return x.bgLabel ? <div className="bg-label">{x.bgLabel}</div> : undefined;
     const e = x.entry;
     if (!e) return undefined;
-    if (x.seg) {
-      const total = x.seg.reduce((m, s) => m + netHours(s), 0);
-      // gleiche Tätigkeit zusammenfassen: „Mandant · Leistung – Dauer“
-      const lines = new Map<string, number>();
-      for (const s of x.seg) lines.set(titleOf(s), (lines.get(titleOf(s)) ?? 0) + netHours(s));
-      if (arg.view.type.startsWith('list')) return <span><strong>{[...lines].map(([t, h]) => `${t} (${hm(h)} h)`).join(' + ')}</strong> <strong>· {hm(total)} h</strong></span>;
+    if (x.seg && x.acts) {
+      const total = x.seg.reduce((m, q) => m + netHours(q), 0);
+      if (arg.view.type.startsWith('list')) return <span><strong>{x.acts.map((a) => `${a.title} (${hm(a.hours)} h)`).join(' + ')}</strong> <strong>· {hm(total)} h</strong></span>;
       return (
         <div className="ev ev-multi" style={{ ['--stripes' as string]: `repeating-linear-gradient(135deg, ${(x.stripes ?? []).join(', ')})` }}>
-          <div className="ev-head"><span className="ev-title">{lines.size} Tätigkeiten</span><span className="ev-dur">{hm(total)} h</span></div>
-          {[...lines].map(([t, h]) => <div key={t} className="ev-desc">{t} · {hm(h)} h</div>)}
+          <div className="ev-head"><span className="ev-title">{x.acts.length} Tätigkeiten</span><span className="ev-dur">{hm(total)} h</span></div>
+          {x.acts.map((a) => <div key={a.title} className="ev-desc">{a.title} · {hm(a.hours)} h</div>)}
         </div>
       );
     }
@@ -384,6 +386,7 @@ export function TimePage({ me }: { me: Me }) {
         <EntryDialog
           key={dialog.entry?.id ?? dialog.start.getTime()}
           init={dialog}
+          people={isChef ? (users.data ?? []).filter((u) => !u.archived).map((u) => ({ id: u.id, name: u.name })) : undefined}
           offDay={isOffDay}
           standardDay={(date) => standardDayFor(me.dayTemplates, settings.data?.defaultDay, date)}
           onClose={() => setDialog(null)}

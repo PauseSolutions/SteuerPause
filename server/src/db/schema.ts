@@ -255,6 +255,8 @@ export const timeEntries = pgTable(
     externalId: text('external_id'),
     /** Gehören mehrere Einträge zu einem gemeinsamen Arbeitsblock (ein Block, mehrere Tätigkeiten), tragen sie dieselbe blockId */
     blockId: uuid('block_id'),
+    /** Zeit „auf einen Mitarbeiter“ gebucht (z. B. Gespräch, Einarbeitung): nur Chefs setzen das, zusätzlich zu Mandant/Leistung (meist Intern) */
+    aboutUserId: uuid('about_user_id'),
   },
   (t) => [
     index('time_entries_block_idx').on(t.blockId),

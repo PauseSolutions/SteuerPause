@@ -44,7 +44,7 @@ export const recentTargetSchema = z.object({ clientId: z.string(), serviceId: z.
 
 export const entrySchema = z.object({
   id: z.string(), userId: z.string(), userName: z.string(), clientId: z.string().nullable(), clientName: z.string().nullable(), clientNumber: z.string().nullable(), clientKind: z.string().nullable(), serviceId: z.string().nullable(), serviceName: z.string().nullable(),
-  description: z.string(), externalId: z.string().nullable().optional(), blockId: z.string().nullable().optional(), startedAt: z.string(), endedAt: z.string().nullable(), locked: z.boolean().optional(),
+  description: z.string(), externalId: z.string().nullable().optional(), blockId: z.string().nullable().optional(), aboutUserId: z.string().nullable().optional(), startedAt: z.string(), endedAt: z.string().nullable(), locked: z.boolean().optional(),
   createdAt: z.string(), createdByName: z.string().nullable(), updatedAt: z.string(), updatedByName: z.string().nullable(),
 });
 

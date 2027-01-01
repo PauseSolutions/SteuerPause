@@ -242,3 +242,4 @@ dialog.tt-wide { width: min(720px, 96vw); max-height: 94vh; overflow-y: auto; }
 .ev-multi { position: relative; }
 .ev-multi::before { content: ''; position: absolute; inset: 0; z-index: 0; opacity: 0.38; background: var(--stripes); pointer-events: none; border-radius: inherit; }
 .ev-multi > * { position: relative; z-index: 1; }
+.act-about { margin-top: 0.35rem; width: 100%; font-size: 0.85rem; padding: 0.35rem 0.5rem; border: 1px dashed var(--border); border-radius: 8px; background: var(--surface); color: var(--text); }

@@ -2149,3 +2149,22 @@ describe('Arbeitsblock mit mehreren Tätigkeiten', () => {
     expect(gone.length).toBe(after.length - mine.length);
   });
 });
+
+describe('Zeit auf Mitarbeiter buchen (nur Chef)', () => {
+  it('Chef setzt aboutUserId, Mitarbeiter bekommen 403, unbekannte Person 400', async () => {
+    const chef = (await login('admin@t.de')).headers;
+    const ma = (await login('emp@t.de')).headers;
+    const list = ((await app.inject({ url: '/api/clients', headers: chef })).json().items ?? []) as { id: string; kind: string }[];
+    const internal = list.find((c) => c.kind === 'internal')!;
+    const svc = (await app.inject({ url: `/api/clients/${internal.id}/services`, headers: chef })).json()[0] as { id: string };
+    const users = (await app.inject({ url: '/api/users', headers: chef })).json() as { id: string; email: string }[];
+    const empId = users.find((u) => u.email === 'emp@t.de')!.id;
+    const day = '2027-06-08';
+    const mk = (headers: object, about: string | null, h: number) => app.inject({ method: 'POST', url: '/api/time/entries', headers: headers as never, payload: { startedAt: `${day}T${String(h).padStart(2, '0')}:00:00Z`, endedAt: `${day}T${String(h).padStart(2, '0')}:45:00Z`, clientId: internal.id, serviceId: svc.id, aboutUserId: about } });
+    const ok = await mk(chef, empId, 6); expect(ok.statusCode, ok.body).toBe(201);
+    expect(ok.json().aboutUserId).toBe(empId);
+    expect((await mk(ma, empId, 8)).statusCode).toBe(403);
+    expect((await mk(chef, '00000000-0000-4000-8000-000000000000', 10)).statusCode).toBe(400);
+    expect((await mk(ma, null, 12)).statusCode).toBe(201);
+  });
+});

@@ -13,20 +13,20 @@ import { ClientPicker, ServiceChips, clientText, type PickedClient } from './Cli
 export interface DialogState { entry?: Entry; /** alle Einträge eines Arbeitsblocks mit mehreren Tätigkeiten (zeitlich sortiert) */ block?: Entry[]; start: Date; end: Date }
 
 /** Eine Tätigkeit innerhalb der Arbeitszeit */
-interface Row { key: number; client: PickedClient | null; serviceId: string; minutes: number; desc: string }
+interface Row { key: number; client: PickedClient | null; serviceId: string; minutes: number; desc: string; aboutUserId: string }
 let rowKey = 1;
 /** Tätigkeiten eines Arbeitsblocks: gleiche Mandant/Leistung/Beschreibung zusammengefasst, Dauer = Summe der Teile */
 function blockRows(block: Entry[]): Row[] {
   const out: Row[] = [];
   for (const x of block) {
     const min = Math.round((new Date(x.endedAt!).getTime() - new Date(x.startedAt).getTime()) / 60_000);
-    const hit = out.find((r) => r.client?.id === x.clientId && r.serviceId === (x.serviceId ?? '') && r.desc === x.description);
+    const hit = out.find((r) => r.client?.id === x.clientId && r.serviceId === (x.serviceId ?? '') && r.desc === x.description && r.aboutUserId === (x.aboutUserId ?? ''));
     if (hit) hit.minutes += min;
-    else out.push({ key: rowKey++, client: x.clientId ? { id: x.clientId, kind: (x.clientKind as 'internal' | 'client') ?? 'client', number: x.clientNumber, name: x.clientName ?? '' } : null, serviceId: x.serviceId ?? '', minutes: min, desc: x.description });
+    else out.push({ key: rowKey++, client: x.clientId ? { id: x.clientId, kind: (x.clientKind as 'internal' | 'client') ?? 'client', number: x.clientNumber, name: x.clientName ?? '' } : null, serviceId: x.serviceId ?? '', minutes: min, desc: x.description, aboutUserId: x.aboutUserId ?? '' });
   }
   return out;
 }
-const newRow = (p: Partial<Row> = {}): Row => ({ key: rowKey++, client: null, serviceId: '', minutes: 0, desc: '', ...p });
+const newRow = (p: Partial<Row> = {}): Row => ({ key: rowKey++, client: null, serviceId: '', minutes: 0, desc: '', aboutUserId: '', ...p });
 
 const hm = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
 /** „1:30“, „1,5“ (Stunden) oder „90“ (Minuten) → Minuten; sonst null */
@@ -38,8 +38,8 @@ function parseDur(s: string): number | null {
   return null;
 }
 
-export function EntryDialog({ init, offDay, standardDay, onClose, onSave, onDelete, pending, error }: {
-  init: DialogState; offDay?: (date: string) => boolean; standardDay?: (date: string) => DayTemplate; onClose: () => void;
+export function EntryDialog({ init, people, offDay, standardDay, onClose, onSave, onDelete, pending, error }: {
+  init: DialogState; /** nur Chefs: Mitarbeiter, auf die sich eine Tätigkeit beziehen kann */ people?: { id: string; name: string }[]; offDay?: (date: string) => boolean; standardDay?: (date: string) => DayTemplate; onClose: () => void;
   onSave: (body: Record<string, unknown>, createMore: boolean) => void; onDelete?: () => void; pending: boolean; error: unknown;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -61,7 +61,7 @@ export function EntryDialog({ init, offDay, standardDay, onClose, onSave, onDele
   const [localErr, setLocalErr] = useState('');
 
   // Tätigkeiten: beim Bearbeiten genau eine (der Eintrag selbst)
-  const [rows, setRows] = useState<Row[]>(() => init.block ? blockRows(init.block) : [e?.clientId ? newRow({ client: { id: e.clientId, kind: (e.clientKind as 'internal' | 'client') ?? 'client', number: e.clientNumber, name: e.clientName ?? '' }, serviceId: e.serviceId ?? '', desc: e.description }) : newRow({ desc: e?.description ?? '' })]);
+  const [rows, setRows] = useState<Row[]>(() => init.block ? blockRows(init.block) : [e?.clientId ? newRow({ client: { id: e.clientId, kind: (e.clientKind as 'internal' | 'client') ?? 'client', number: e.clientNumber, name: e.clientName ?? '' }, serviceId: e.serviceId ?? '', desc: e.description, aboutUserId: e.aboutUserId ?? '' }) : newRow({ desc: e?.description ?? '' })]);
   const [focusSvc, setFocusSvc] = useState<number | null>(null);
 
   const netMin = Math.max(0, toMin(end) - toMin(start) - brk);
@@ -189,8 +189,8 @@ export function EntryDialog({ init, offDay, standardDay, onClose, onSave, onDele
     const breaks = used.map((b) => ({ at: new Date(`${date}T${b.at}`).toISOString(), minutes: b.min }));
     const times = { startedAt: s.toISOString(), endedAt: en.toISOString(), ...(breaks.length ? { breaks } : {}) };
     const first = rows[0]!;
-    if (!multi) return onSave({ ...times, clientId: first.client!.id, serviceId: first.serviceId, description: first.desc }, more);
-    onSave({ ...times, activities: rows.map((r, i) => ({ clientId: r.client!.id, serviceId: r.serviceId, description: r.desc, ...(i < rows.length - 1 ? { minutes: r.minutes } : {}) })) }, more);
+    if (!multi) return onSave({ ...times, clientId: first.client!.id, serviceId: first.serviceId, description: first.desc, ...(people ? { aboutUserId: first.aboutUserId || null } : {}) }, more);
+    onSave({ ...times, activities: rows.map((r, i) => ({ clientId: r.client!.id, serviceId: r.serviceId, description: r.desc, ...(people ? { aboutUserId: r.aboutUserId || null } : {}), ...(i < rows.length - 1 ? { minutes: r.minutes } : {}) })) }, more);
   };
 
   const blocked = todo.length > 0;
@@ -300,6 +300,12 @@ export function EntryDialog({ init, offDay, standardDay, onClose, onSave, onDele
                 <div className="act-top">
                   <div className="act-client">
                     <ClientPicker value={r.client} autoFocus={i === 0 && !e} onChange={(c) => { setRow(r.key, { client: c, serviceId: c.id === r.client?.id ? r.serviceId : '' }); setFocusSvc(r.key); }} />
+                    {people && (
+                      <select className="act-about" aria-label={`Betrifft Mitarbeiter ${i + 1}`} value={r.aboutUserId} onChange={(ev) => setRow(r.key, { aboutUserId: ev.target.value })}>
+                        <option value="">Auf Mitarbeiter buchen (optional)</option>
+                        {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                      </select>
+                    )}
                   </div>
                   {multi && spanTexts.get(r.key) && <span className="act-span muted small nowrap" title="Uhrzeit dieser Tätigkeit (Pausen ausgenommen)">{spanTexts.get(r.key)}</span>}
                   {multi && (
