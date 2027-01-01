@@ -11,7 +11,7 @@ import { clients, clientServices, timeEntries, users, invoiceCustomers, invoices
 import { assertClientAccess, visibleCustomers } from '../lib/clientAccess.js';
 import { HttpError } from '../lib/http.js';
 
-import { missingCustomer } from '../lib/invoiceSettings.js';
+import { getInvoiceSettings, missingCustomer } from '../lib/invoiceSettings.js';
 
 const uuid = z.string().uuid();
 const txt = (max = 300) => z.string().max(max).default('');
@@ -30,7 +30,8 @@ export function registerCustomers(app: FastifyInstance, db: Db) {
         q.archived === 'true' ? undefined : eq(invoiceCustomers.archived, false),
         q.q ? or(ilike(invoiceCustomers.name, `%${q.q}%`), ilike(invoiceCustomers.number, `%${q.q}%`), ilike(invoiceCustomers.city, `%${q.q}%`)) : undefined,
       );
-      return (await db.select().from(invoiceCustomers).where(where).orderBy(asc(invoiceCustomers.name))).map((c) => ({ ...c, missing: missingCustomer(c) }));
+      const eInv = (await getInvoiceSettings(db)).workflow.eInvoice;
+      return (await db.select().from(invoiceCustomers).where(where).orderBy(asc(invoiceCustomers.name))).map((c) => ({ ...c, missing: missingCustomer(c, eInv) }));
     });
     app.post('/invoicing/customers', async (req, reply) => {
       const body = customerBody.parse(req.body);

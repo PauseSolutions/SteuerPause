@@ -7,7 +7,7 @@ import { DocSecurityCard } from './DocSecurity';
 import { Card, ConfirmDialog, ErrorMsg, Field, SaveBar, useToast } from '../../ui';
 
 interface Design {
-  accent: string; font: 'Helvetica' | 'Times-Roman' | 'Courier'; fontSize: number; logo: string | null; logoAlign: 'left' | 'right'; logoWidthMm: number; showHeaderText: boolean; showSenderLine: boolean;
+  accent: string; font: 'Helvetica' | 'Times-Roman' | 'Courier'; fontSize: number; logo: string | null; logoAlign: 'left' | 'center' | 'right'; logoWidthMm: number; showHeaderText: boolean; showSenderLine: boolean;
   tableStyle: 'lines' | 'zebra' | 'minimal'; headerBand: boolean; marginsMm: { top: number; bottom: number; left: number; right: number }; titleSize: number; footerAuto: boolean; footerTexts: string[]; showPageNumbers: boolean; draftWatermark: boolean;
 }
 interface Settings {
@@ -152,7 +152,7 @@ export function InvoiceSettingsTab() {
               </span>
             </div>
             {D.logo && <>
-              <Field label="Logo-Position"><select value={D.logoAlign} onChange={(e) => ds('logoAlign', e.target.value as 'left' | 'right')}><option value="right">rechts</option><option value="left">links</option></select></Field>
+              <Field label="Logo-Position"><select value={D.logoAlign} onChange={(e) => ds('logoAlign', e.target.value as 'left' | 'center' | 'right')}><option value="left">links</option><option value="center">Mitte</option><option value="right">rechts</option></select></Field>
               <Field label={`Logo-Breite: ${D.logoWidthMm} mm`}><input type="range" min={15} max={90} value={D.logoWidthMm} onChange={(e) => ds('logoWidthMm', Number(e.target.value))} /></Field>
             </>}
             <label className="switch"><input type="checkbox" checked={D.showHeaderText} onChange={(e) => ds('showHeaderText', e.target.checked)} /><span>Firmenname und Anschrift im Briefkopf</span></label>

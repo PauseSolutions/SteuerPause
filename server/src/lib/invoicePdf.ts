@@ -107,17 +107,18 @@ export function renderInvoicePdf(settings: InvoiceSettings, inv: PdfInvoice, des
   if (d.logo) {
     try {
       const buf = Buffer.from(d.logo.split(',')[1]!, 'base64');
-      const x = d.logoAlign === 'right' ? R - logoW : L;
-      doc.image(buf, x, m.top * MM, { fit: [logoW, 28 * MM] });
+      const x = d.logoAlign === 'right' ? R - logoW : d.logoAlign === 'center' ? L + (W - logoW) / 2 : L;
+      doc.image(buf, x, m.top * MM, { fit: [logoW, 28 * MM], align: d.logoAlign === 'left' ? undefined : d.logoAlign });
       headerBottom = m.top * MM + 28 * MM;
     } catch { /* ungültiges Logo ignorieren */ }
   }
   if (d.showHeaderText) {
     const lines = [c.name + (c.legalForm ? ` ${c.legalForm}` : ''), c.street, [c.zip, c.city].filter(Boolean).join(' ')].filter(Boolean);
-    const tw = W - (d.logo ? logoW + 10 * MM : 0);
+    const centered = !!d.logo && d.logoAlign === 'center'; // Logo in der Mitte: Firmenangaben darunter, mittig
+    const tw = centered ? W : W - (d.logo ? logoW + 10 * MM : 0);
     const tx = d.logo && d.logoAlign === 'left' ? L + logoW + 10 * MM : L;
-    const talign = d.logo && d.logoAlign === 'left' ? 'left' : 'left';
-    let ty = m.top * MM;
+    const talign = centered ? 'center' : 'left';
+    let ty = centered ? headerBottom + 2 * MM : m.top * MM;
     if (lines[0]) { doc.font(FB).fontSize(fs + 4).fillColor(accent).text(lines[0], tx, ty, { width: tw, align: talign }); ty = doc.y + 2; }
     doc.font(F).fontSize(fs - 1).fillColor(gray);
     for (const l of lines.slice(1)) { doc.text(l, tx, ty, { width: tw, align: talign }); ty = doc.y; }

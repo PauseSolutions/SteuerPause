@@ -14,7 +14,7 @@ export const designSchema = z.object({
   fontSize: z.number().min(8).max(12).default(10),
   /** Logo als Data-URL (PNG oder JPEG), höchstens ~1 MB */
   logo: z.string().max(1_500_000).regex(/^data:image\/(png|jpeg);base64,/, 'Logo: PNG oder JPEG').nullable().default(null),
-  logoAlign: z.enum(['left', 'right']).default('right'),
+  logoAlign: z.enum(['left', 'center', 'right']).default('right'),
   logoWidthMm: z.number().min(15).max(90).default(45),
   /** Briefkopf: Firmenname und Anschrift neben/unter dem Logo anzeigen */
   showHeaderText: z.boolean().default(true),
@@ -133,13 +133,18 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Hat der Kunde eine (gültige) E-Mail-Adresse? Sonst geht die Rechnung auf Papier raus (Druck-Postfach, keine E-Rechnung) */
 export const hasMail = (c: { email?: string | null }) => EMAIL_RE.test(c.email?.trim() ?? '');
 
-/** Angaben, die der Kunde für eine Rechnung braucht (die E-Mail ist freiwillig – ohne sie gibt es eine Papierrechnung) */
-export function missingCustomer(c: { name?: string; street?: string; zip?: string; city?: string; country?: string; email?: string }): string[] {
+/**
+ * Angaben, die der Kunde für eine Rechnung braucht. Nur der Name ist immer Pflicht; Straße, PLZ und Ort verlangt nur die E-Rechnung
+ * (`eInvoice` an UND der Kunde hat eine E-Mail). Die E-Mail selbst ist freiwillig – ohne sie gibt es eine Papierrechnung.
+ */
+export function missingCustomer(c: { name?: string; street?: string; zip?: string; city?: string; country?: string; email?: string }, eInvoice = false): string[] {
   const out: string[] = [];
   if (!c.name?.trim()) out.push('Name');
-  if (!c.street?.trim()) out.push('Straße');
-  if (!c.zip?.trim()) out.push('PLZ');
-  if (!c.city?.trim()) out.push('Ort');
+  if (eInvoice && hasMail(c)) {
+    if (!c.street?.trim()) out.push('Straße');
+    if (!c.zip?.trim()) out.push('PLZ');
+    if (!c.city?.trim()) out.push('Ort');
+  }
   if (!countryCode(c.country ?? 'Deutschland')) out.push('Land');
   if (c.email?.trim() && !hasMail(c)) out.push('E-Mail (ungültig)');
   return out;

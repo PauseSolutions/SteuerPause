@@ -236,7 +236,7 @@ export function invoicingRoutes(db: Db) {
     // Kundendaten aktuell übernehmen (der Kunde kann seit dem Speichern ergänzt worden sein)
     const [cust] = cur.customerId ? await exec.select().from(invoiceCustomers).where(eq(invoiceCustomers.id, cur.customerId)) : [];
     const customerNow = cust ? customerSnap(cust) : (cur.customer as ReturnType<typeof customerSnap>);
-    const missC = missingCustomer(customerNow);
+    const missC = missingCustomer(customerNow, settings.workflow.eInvoice);
     if (missC.length) throw new HttpError(400, `Beim Kunden fehlen Angaben: ${missC.join(', ')}. Bitte beim Kunden ergänzen und die Rechnung neu speichern.`, 'validation');
     return customerNow;
   }
@@ -440,7 +440,7 @@ export function invoicingRoutes(db: Db) {
       const customer = body.customerId ? (await db.select().from(invoiceCustomers).where(eq(invoiceCustomers.id, body.customerId)))[0] : undefined;
       if (body.customerId && !customer) throw new HttpError(404, 'Kunde nicht gefunden');
       if (body.customerId) await assertCustomerAccess(db, req.user!, body.customerId);
-      if (customer) { const m = missingCustomer(customer); if (m.length) throw new HttpError(400, `Rechnung an „${customer.name}“ nicht möglich: Beim Kunden fehlen Angaben für die E-Rechnung: ${m.join(', ')}. Bitte zuerst beim Kunden ergänzen.`, 'customer_incomplete'); }
+      if (customer) { const m = missingCustomer(customer, (await getInvoiceSettings(db)).workflow.eInvoice); if (m.length) throw new HttpError(400, `Rechnung an „${customer.name}“ nicht möglich: Beim Kunden fehlen Angaben für die E-Rechnung: ${m.join(', ')}. Bitte zuerst beim Kunden ergänzen.`, 'customer_incomplete'); }
       const { rows, totals } = prepareItems(body.items, body.smallBusiness, (await getActive(db)).tables, { pct: body.discountPct, cents: body.discountCents });
       const id = await db.transaction(async (tx) => {
         const [inv] = await tx.insert(invoices).values({ customerId: customer?.id ?? null, customer: customer ? customerSnap(customer) : { name: '' }, issueDate: body.issueDate, serviceFrom: body.serviceFrom ?? null, serviceTo: body.serviceTo ?? null, dueDate: body.dueDate ?? null, title: body.title, reference: body.reference, intro: body.intro, outro: body.outro, smallBusiness: body.smallBusiness, discountPct: body.discountPct, discountCents: body.discountCents, discountAmountCents: totals.discountAmountCents, netCents: totals.netCents, taxCents: totals.taxCents, grossCents: totals.grossCents, taxBreakdown: totals.breakdown, createdBy: req.user!.id }).returning({ id: invoices.id });
@@ -462,7 +462,7 @@ export function invoicingRoutes(db: Db) {
       const customer = body.customerId ? (await db.select().from(invoiceCustomers).where(eq(invoiceCustomers.id, body.customerId)))[0] : undefined;
       if (body.customerId && !customer) throw new HttpError(404, 'Kunde nicht gefunden');
       if (body.customerId) await assertCustomerAccess(db, req.user!, body.customerId);
-      if (customer) { const m = missingCustomer(customer); if (m.length) throw new HttpError(400, `Rechnung an „${customer.name}“ nicht möglich: Beim Kunden fehlen Angaben für die E-Rechnung: ${m.join(', ')}. Bitte zuerst beim Kunden ergänzen.`, 'customer_incomplete'); }
+      if (customer) { const m = missingCustomer(customer, (await getInvoiceSettings(db)).workflow.eInvoice); if (m.length) throw new HttpError(400, `Rechnung an „${customer.name}“ nicht möglich: Beim Kunden fehlen Angaben für die E-Rechnung: ${m.join(', ')}. Bitte zuerst beim Kunden ergänzen.`, 'customer_incomplete'); }
       const sb = (await getInvoiceSettings(db)).defaults.smallBusiness;
       const { rows, totals } = prepareItems(body.items, sb, (await getActive(db)).tables, { pct: body.discountPct, cents: body.discountCents });
       await db.transaction(async (tx) => {

@@ -78,3 +78,32 @@ describe('Papierrechnung (Kunde ohne E-Mail)', () => {
     expect(r.statusCode).toBe(400);
   });
 });
+
+describe('Kunde ohne Anschrift', () => {
+  it('ohne E-Rechnung (Schalter aus) reicht der Name; mit E-Rechnung und E-Mail braucht es Straße, PLZ, Ort', async () => {
+    const s = (await call('GET', '/api/invoicing/settings')).json();
+    const mk = async (email: string) => { const c = (await call('POST', '/api/invoicing/customers', { name: `Ohne Anschrift ${email || 'x'}`, email })).json(); return (await call('GET', '/api/invoicing/customers')).json().find((x: { id: string }) => x.id === c.id) as { id: string; missing: string[] }; };
+    const draft = (customerId: string) => call('POST', '/api/invoicing/invoices', { customerId, issueDate: '2026-12-15', items: [{ title: 'X', unitPriceCents: 10000, taxRate: 19 }] });
+    s.workflow.eInvoice = false; await call('PUT', '/api/invoicing/settings', s);
+    const a = await mk('a@ohne.example');
+    expect(a.missing).toEqual([]);
+    const r = await draft(a.id); expect(r.statusCode).toBe(201);
+    expect((await call('POST', `/api/invoicing/invoices/${r.json().id}/finalize`)).statusCode).toBe(200);
+    expect((await call('GET', `/api/invoicing/invoices/${r.json().id}/pdf`)).statusCode).toBe(200);
+    s.workflow.eInvoice = true; await call('PUT', '/api/invoicing/settings', s);
+    const b = await mk('b@ohne.example');
+    expect(b.missing).toEqual(['Straße', 'PLZ', 'Ort']);
+    expect((await draft(b.id)).statusCode).toBe(400);
+    const c = await mk(''); // ohne E-Mail = Papierrechnung, keine E-Rechnung
+    expect((await draft(c.id)).statusCode).toBe(201);
+  });
+  it('Logo in der Mitte wird gespeichert und die PDF entsteht', async () => {
+    const s = (await call('GET', '/api/invoicing/settings')).json();
+    s.design.logoAlign = 'center';
+    s.design.logo = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const put = await call('PUT', '/api/invoicing/settings', s);
+    expect(put.statusCode).toBe(200); expect(put.json().design.logoAlign).toBe('center');
+    const inv = await call('POST', '/api/invoicing/invoices', { customerId: (await call('POST', '/api/invoicing/customers', { name: 'Logo GmbH', street: 'W 1', zip: '1', city: 'K' })).json().id, issueDate: '2026-12-15', items: [{ title: 'X', unitPriceCents: 100, taxRate: 19 }] });
+    expect((await call('GET', `/api/invoicing/invoices/${inv.json().id}/pdf`)).statusCode).toBe(200);
+  });
+});
