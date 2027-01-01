@@ -18,6 +18,8 @@ import { boardRoutes } from './routes/boards.js';
 import { apiKeyRoutes } from './routes/apiKeys.js';
 import { backupRoutes } from './routes/backup.js';
 import { dangerZoneRoutes } from './routes/dangerZone.js';
+import { auditRoutes } from './routes/audit.js';
+import { registerAudit } from './lib/audit.js';
 import { datevRoutes } from './routes/datev.js';
 import { invoicingRoutes } from './routes/invoicing.js';
 import { permissionRoutes } from './routes/permissions.js';
@@ -60,6 +62,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean | { level: strin
     if (req.user?.mustChangePassword && req.url.startsWith('/api/') && !ALLOWED_WHILE_PASSWORD_PENDING.has(req.url.split('?')[0]!))
       return reply.code(403).send({ error: 'Bitte zuerst das Startpasswort ändern.', code: 'password_change_required' });
   });
+  registerAudit(app, db);
 
   app.setErrorHandler((err: Error & { statusCode?: number }, req, reply) => {
     if (err instanceof ZodError) {
@@ -93,6 +96,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean | { level: strin
       await api.register(apiKeyRoutes(db));
       await api.register(backupRoutes(db));
       await api.register(dangerZoneRoutes(db));
+      await api.register(auditRoutes(db));
       await api.register(datevRoutes(db));
       await api.register(invoicingRoutes(db));
       await api.register(boardRoutes(db));

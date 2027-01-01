@@ -671,3 +671,32 @@ export const datevStaff = pgTable(
   },
   (t) => [uniqueIndex('datev_staff_key_uidx').on(t.datevKey)],
 );
+
+/** Aktivitätsprotokoll: wer hat wann was geändert (nur Chefs lesen es; Einträge werden nie geändert). Bewusst ohne Fremdschlüssel – bleibt auch nach dem Löschen von Personen erhalten. */
+export const auditLog = pgTable(
+  'audit_log',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+    actorId: uuid('actor_id'),
+    actorName: text('actor_name').notNull().default(''),
+    actorRole: text('actor_role').notNull().default(''),
+    /** 'session' | 'token' | 'api-key' | 'anonym' */
+    via: text('via').notNull().default('session'),
+    /** kurzer Schlüssel, z. B. 'time.create' */
+    action: text('action').notNull(),
+    entity: text('entity').notNull().default(''),
+    entityId: text('entity_id').notNull().default(''),
+    targetUserId: uuid('target_user_id'),
+    targetUserName: text('target_user_name').notNull().default(''),
+    /** lesbare Zeile: „Zeitbuchung geändert – Finn Muster: 12.03. 08:00–16:00“ */
+    summary: text('summary').notNull(),
+    /** gesendete Felder (ohne Passwörter/Schlüssel) und bei Änderungen alt → neu */
+    details: jsonb('details').$type<Record<string, unknown>>(),
+    method: text('method').notNull().default(''),
+    path: text('path').notNull().default(''),
+    status: integer('status').notNull().default(200),
+    ip: text('ip').notNull().default(''),
+  },
+  (t) => [index('audit_log_at_idx').on(t.at), index('audit_log_actor_idx').on(t.actorId), index('audit_log_target_idx').on(t.targetUserId)],
+);

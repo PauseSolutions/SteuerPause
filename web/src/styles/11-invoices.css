@@ -168,3 +168,6 @@
 .icon-btn.fav.on { color: #d49a00; } .icon-btn.fav.on svg { fill: currentColor; }
 .att-export { position: relative; }
 .att-pop { position: fixed; z-index: 60; width: min(320px, 86vw); display: grid; gap: 0.5rem; padding: 0.9rem; box-shadow: 0 10px 30px rgb(0 0 0 / 0.18); }
+.audit-filter { gap: 0.8rem; margin-bottom: 0.8rem; align-items: flex-end; }
+.audit-pre { margin: 0.3rem 0; padding: 0.5rem 0.7rem; background: color-mix(in srgb, var(--border) 25%, transparent); border-radius: 8px; font-size: 0.75rem; overflow: auto; max-height: 260px; white-space: pre-wrap; word-break: break-word; }
+.audit-table td { vertical-align: top; }

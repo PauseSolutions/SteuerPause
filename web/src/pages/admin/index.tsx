@@ -1,4 +1,4 @@
-import { Archive, Bell, TriangleAlert, CalendarDays, Cloud, Database, FolderKanban, KeyRound, KeySquare, LayoutTemplate, Receipt, Wrench, Settings as SettingsIcon } from 'lucide-react';
+import { Archive, Bell, History, TriangleAlert, CalendarDays, Cloud, Database, FolderKanban, KeyRound, KeySquare, LayoutTemplate, Receipt, Wrench, Settings as SettingsIcon } from 'lucide-react';
 import { Navigate, Route, Routes } from 'react-router';
 import { SubNav } from '../../ui';
 import { Holidays } from './Holidays';
@@ -8,6 +8,7 @@ import { Clients } from './Clients';
 import { ApiKeysTab } from './ApiKeys';
 import { BackupTab } from './Backup';
 import { DangerZoneTab } from './DangerZone';
+import { AuditLogTab } from './AuditLog';
 import { DatevTab } from './Datev';
 import { InvoiceSettingsTab } from './InvoiceSettings';
 import { RightsTab } from './Rights';
@@ -28,6 +29,7 @@ const tabs = [
   { to: '/einstellungen/mandanten', label: 'Mandanten', icon: FolderKanban },
   { to: '/einstellungen/datev', label: 'DATEV', icon: Database },
   { to: '/einstellungen/export', label: 'Export / Import', icon: Archive },
+  { to: '/einstellungen/aktivitaeten', label: 'Aktivitäten', icon: History },
   { to: '/einstellungen/danger-zone', label: 'Danger Zone', icon: TriangleAlert },
 ];
 
@@ -49,6 +51,7 @@ export function AdminPage() {
         <Route path="mandanten" element={<Clients />} />
         <Route path="datev" element={<DatevTab />} />
         <Route path="export" element={<BackupTab />} />
+        <Route path="aktivitaeten" element={<AuditLogTab />} />
         <Route path="danger-zone" element={<DangerZoneTab />} />
         <Route path="projekte" element={<Navigate to="/einstellungen/mandanten" replace />} />
         <Route path="*" element={<Navigate to="/einstellungen/allgemein" replace />} />
