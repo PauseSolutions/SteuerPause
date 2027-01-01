@@ -163,3 +163,5 @@
 .ctimes-chip { background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 0.15rem 0.75rem; font-size: 0.85rem; }
 .inv-period { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: end; padding: 0.5rem 0; }
 .inv-period .field { min-width: 9rem; }
+.danger-list { display: grid; gap: 0.6rem; }
+.danger-row { display: flex; gap: 1rem; align-items: center; padding: 0.7rem 0.9rem; border: 1px solid var(--border); border-radius: 10px; }

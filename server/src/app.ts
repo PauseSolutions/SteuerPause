@@ -17,6 +17,7 @@ import { notificationRoutes } from './routes/notifications.js';
 import { boardRoutes } from './routes/boards.js';
 import { apiKeyRoutes } from './routes/apiKeys.js';
 import { backupRoutes } from './routes/backup.js';
+import { dangerZoneRoutes } from './routes/dangerZone.js';
 import { datevRoutes } from './routes/datev.js';
 import { invoicingRoutes } from './routes/invoicing.js';
 import { permissionRoutes } from './routes/permissions.js';
@@ -91,6 +92,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean | { level: strin
       await api.register(permissionRoutes(db));
       await api.register(apiKeyRoutes(db));
       await api.register(backupRoutes(db));
+      await api.register(dangerZoneRoutes(db));
       await api.register(datevRoutes(db));
       await api.register(invoicingRoutes(db));
       await api.register(boardRoutes(db));

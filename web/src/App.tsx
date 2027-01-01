@@ -43,6 +43,7 @@ const titles: Record<string, [string, string]> = {
   '/einstellungen/vorlagen': ['Einstellungen', 'Standard-Rechnungen mit Texten und Positionen anlegen'],
   '/einstellungen/rechnungen': ['Einstellungen', 'Firmendaten, Nummernkreis, Texte und Design der Rechnungen'],
   '/einstellungen/datev': ['Einstellungen', 'DATEV-Server verbinden: Mandanten mit zuständigem Mitarbeiter, Mitarbeiter-Abgleich'],
+  '/einstellungen/danger-zone': ['Einstellungen', 'Bereiche komplett zurücksetzen – Team und Stammdaten bleiben'],
   '/einstellungen/export': ['Einstellungen', 'Personen, Zugänge, Stammdaten und Office 365 zwischen Installationen übertragen'],
   '/einstellungen/api': ['Einstellungen', 'API-Schlüssel für Automatisierungen (z. B. n8n)'],
   '/einstellungen/office365': ['Einstellungen', 'Abwesenheiten in den Office-365-Kalender schreiben'],
