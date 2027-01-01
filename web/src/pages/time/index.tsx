@@ -129,6 +129,8 @@ export function TimePage({ me }: { me: Me }) {
   /* Teilzeit: freie Wochentage der angezeigten Person (Mo–Fr, an denen sie laut Sollzeit nicht arbeitet) */
   const schedQ = useQuery({ queryKey: ['schedules', viewUser], queryFn: () => api<Schedule[]>(`/users/${viewUser}/schedules`) });
   const wdEntry = useMemo(() => ({ userId: viewUser, schedule: (schedQ.data ?? []).map((s) => ({ validFrom: s.validFrom, workdays: s.workdays })) }), [schedQ.data, viewUser]);
+  /** Freie Wochentage sind nur leicht getönt: Zeit darf dort trotzdem erfasst werden (andere Einträge, Urlaub, Feiertage bleiben Sperre) */
+  const allowOverOffDay = (ev: { classNames: string[] }) => ev.classNames.includes('off-bg');
   const isOffDay = (date: string) => { const d = new Date(`${date}T00:00:00`); return d.getDay() !== 0 && d.getDay() !== 6 && !workdaysOn(wdEntry, date).has(isoWeekday(d)); };
 
   /* Kalender-Events */
@@ -278,8 +280,8 @@ export function TimePage({ me }: { me: Me }) {
           selectMirror
           unselectAuto={false}
           editable
-          eventOverlap={false}
-          selectOverlap={false}
+          eventOverlap={allowOverOffDay}
+          selectOverlap={allowOverOffDay}
           longPressDelay={350}
           selectLongPressDelay={350}
           eventMinHeight={22}
