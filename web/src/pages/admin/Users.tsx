@@ -100,7 +100,7 @@ export function UserForm({ me, user, schedules, entitlements, onClose }: { me: M
             <Field label="Sollzeit">
               <div className="row" style={{ margin: 0 }}>
                 <select name="hoursKind" value={newKind} onChange={(e) => setNewKind(e.target.value)} style={{ flex: 1 }}><option value="weekly">pro Woche</option><option value="monthly">pro Monat (Kontingent)</option><option value="none">keine Sollzeit (arbeitet nie / Freelancer)</option></select>
-                {newKind !== 'none' && <input name="hours" type="number" step="0.5" min="0" max="300" required defaultValue={40} style={{ width: 100 }} aria-label="Sollstunden" />}
+                {newKind !== 'none' && <input name="hours" type="number" step="0.01" min="0" max="300" required defaultValue={40} style={{ width: 100 }} aria-label="Sollstunden" />}
               </div>
             </Field>
           )}
@@ -165,7 +165,7 @@ export function UserForm({ me, user, schedules, entitlements, onClose }: { me: M
                       ) : (
                         <>
                           <span className="sched-hours">
-                            <input type="number" step="0.5" min="0" max="300" required value={r.hours} onChange={(e) => setRow(i, { hours: e.target.value })} aria-label="Sollstunden" />
+                            <input type="number" step="0.01" min="0" max="300" required value={r.hours} onChange={(e) => setRow(i, { hours: e.target.value })} aria-label="Sollstunden" />
                             <span className="muted">Std./{r.kind === 'monthly' ? 'Monat' : 'Woche'}</span>
                           </span>
                           <span className="sched-days">

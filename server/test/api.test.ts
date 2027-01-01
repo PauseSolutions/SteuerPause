@@ -1999,7 +1999,7 @@ describe('Rechte und Aufgaben-Boards', () => {
     expect(vb).toMatchObject({ ok: true, signature: { signed: true, intact: true } });
     // Storno: eigene Nummer, negative Beträge, Bezug, signiertes PDF, E-Rechnung als Gutschrift
     const st = (await app.inject({ method: 'POST', url: `/api/invoicing/invoices/${b.id}/cancel`, headers: chef, payload: { note: 'falscher Betrag' } })).json();
-    expect(st.status).toBe('cancelled'); expect(st.stornoNumber).toMatch(/^RE-2026-/);
+    expect(st.status).toBe('cancelled'); expect(st.stornoNumber).toMatch(/^RE-20\d\d-/);
     const sv = (await app.inject({ url: `/api/invoicing/invoices/${st.stornoId}`, headers: chef })).json();
     expect(sv).toMatchObject({ kind: 'storno', title: 'Stornorechnung', cancelsNumber: b.number, grossCents: -b.grossCents, netCents: -b.netCents, pdfSignedBy: expect.any(String) });
     expect(sv.items[0]).toMatchObject({ quantity: -2 }); expect(sv.can.cancel).toBe(false);

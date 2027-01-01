@@ -247,7 +247,7 @@ export function invoicingRoutes(db: Db) {
     app.addHook('preHandler', async (req) => {
       const route = req.routeOptions.url ?? '';
       const p = (req.params ?? {}) as { id?: string; type?: string };
-      if (!req.user || !p.id) return;
+      if (!req.user || !p.id || !z.string().uuid().safeParse(p.id).success) return; // ungültige Ids meldet die Route selbst (400)
       if (route.includes('/invoicing/invoices/:id') || route.includes('/invoicing/templates/from-invoice/:id')) await assertInvoiceAccess(db, req.user, p.id);
       else if (route.includes('/dms/documents/:type/:id') && p.type === 'invoice') await assertInvoiceAccess(db, req.user, p.id);
       else if (route.includes('/dms/documents/:type/:id') && p.type === 'reminder') {
