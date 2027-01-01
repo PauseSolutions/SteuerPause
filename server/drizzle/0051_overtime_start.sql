@@ -1,0 +1,1 @@
+ALTER TABLE "settings" ADD COLUMN "overtime_start" date;

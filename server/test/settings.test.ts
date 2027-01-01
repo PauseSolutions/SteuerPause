@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { effectiveLock, type Settings } from '../src/lib/settings.js';
 import { weeklyHoursOn } from '../src/lib/schedule.js';
 
-const base: Settings = { id: 1, lockedUntil: null, pastDaysLimit: null, chefBypassLock: false, sickNoteAfterDays: 3, companyName: 'Steuer-Pause', companyState: 'NW', defaultDay: { start: '08:00', end: '16:30', breakAt: '12:00', breakMin: 30 }, notifyNewRequest: true, notifyDecision: true, mailSender: null, appUrl: null, mailLastError: null, mailLastAt: null };
+const base: Settings = { id: 1, lockedUntil: null, overtimeStart: null, pastDaysLimit: null, chefBypassLock: false, sickNoteAfterDays: 3, companyName: 'Steuer-Pause', companyState: 'NW', defaultDay: { start: '08:00', end: '16:30', breakAt: '12:00', breakMin: 30 }, notifyNewRequest: true, notifyDecision: true, mailSender: null, appUrl: null, mailLastError: null, mailLastAt: null };
 
 describe('effectiveLock', () => {
   it('ohne Einstellung keine Sperre', () => expect(effectiveLock(base, '2026-11-24')).toBeNull());

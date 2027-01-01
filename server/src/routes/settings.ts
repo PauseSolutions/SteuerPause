@@ -27,6 +27,7 @@ export function settingsRoutes(db: Db) {
       const body = z
         .object({
           lockedUntil: dateStr.nullable(),
+          overtimeStart: dateStr.nullable(),
           pastDaysLimit: z.number().int().min(0).max(3650).nullable(),
           chefBypassLock: z.boolean(),
           companyState: z.enum(STATE_CODES as [string, ...string[]]),

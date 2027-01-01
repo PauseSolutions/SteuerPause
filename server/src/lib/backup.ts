@@ -51,7 +51,7 @@ const credentialsS = z.object({
 });
 const masterS = z.object({
   settings: z.object({
-    lockedUntil: dateS.nullable(), pastDaysLimit: z.number().int().nullable(), chefBypassLock: z.boolean(), companyName: str, companyState: str,
+    lockedUntil: dateS.nullable(), overtimeStart: dateS.nullable().optional(), pastDaysLimit: z.number().int().nullable(), chefBypassLock: z.boolean(), companyName: str, companyState: str,
     defaultDay: dayTemplate, sickNoteAfterDays: z.number().int().nullable(), notifyNewRequest: z.boolean(), notifyDecision: z.boolean(), mailSender: str.nullable(),
   }).nullable(),
   companyHolidays: z.array(z.object({ date: dateS, name: str, half: z.boolean() })),
@@ -167,7 +167,7 @@ export async function buildPayload(db: Db, sections: Section[]): Promise<Payload
     const skey = new Map(isv.map((x) => [x.id, serviceKey(x)]));
     out.masterdata = {
       settings: s ? {
-        lockedUntil: s.lockedUntil, pastDaysLimit: s.pastDaysLimit, chefBypassLock: s.chefBypassLock, companyName: s.companyName, companyState: s.companyState,
+        lockedUntil: s.lockedUntil, overtimeStart: s.overtimeStart, pastDaysLimit: s.pastDaysLimit, chefBypassLock: s.chefBypassLock, companyName: s.companyName, companyState: s.companyState,
         defaultDay: s.defaultDay, sickNoteAfterDays: s.sickNoteAfterDays, notifyNewRequest: s.notifyNewRequest, notifyDecision: s.notifyDecision, mailSender: s.mailSender,
       } : null,
       companyHolidays: (await db.select().from(companyHolidays).orderBy(companyHolidays.date)).map((h) => ({ date: h.date, name: h.name, half: h.half })),

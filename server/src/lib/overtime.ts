@@ -37,7 +37,8 @@ export async function computeOvertime(db: Db, userId: string, throughRequested: 
   if (!u) throw new HttpError(404, 'Benutzer nicht gefunden');
   const through = u.employmentEnd && u.employmentEnd < throughRequested ? u.employmentEnd : throughRequested; // nach Vertragsende: kein Soll mehr, Konto bleibt stehen
   const schedules = await db.select().from(workSchedules).where(eq(workSchedules.userId, userId));
-  const start = u.employmentStart;
+  const st = await getSettings(db);
+  const start = st.overtimeStart && st.overtimeStart > u.employmentStart ? st.overtimeStart : u.employmentStart; // Einführung des Portals: davor kein Soll
   const empty = { userId: u.id, userName: u.name, timeBinding: u.timeBinding, openingHours: u.openingOvertimeHours, through, months: [] as OvertimeMonth[], balanceHours: u.openingOvertimeHours };
   if (start > through) return empty;
 
@@ -45,7 +46,7 @@ export async function computeOvertime(db: Db, userId: string, throughRequested: 
   const throughMonthEnd = fmt(new Date(Date.UTC(ty, tm, 0)));
   const off = await companyOffDays(db, start, throughMonthEnd); // bis Monatsende: für die Arbeitstage ganzer Monate
   const halfDays = await companyHalfDays(db, start, throughMonthEnd); // betrieblich halbe Tage: nur 50 % Soll
-  const state = effectiveState(u.state, await getSettings(db));
+  const state = effectiveState(u.state, st);
   const wd = workdayLookup(schedules); // Teilzeit: nur die eigenen Arbeitstage haben Soll
   const workdays = workingDays(start, through, state, off, wd);
   const vd = vacationLookup(schedules); // Urlaub kann auf andere Wochentage gerechnet werden als gearbeitet wird

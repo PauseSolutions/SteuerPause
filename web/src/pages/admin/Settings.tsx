@@ -18,7 +18,7 @@ function SettingsForm({ st }: { st: Settings }) {
   const init = {
     companyName: st.companyName, companyState: st.companyState, defaultDay: st.defaultDay ?? FALLBACK_DAY,
     limitOn: st.pastDaysLimit !== null, limitDays: String(st.pastDaysLimit ?? 7),
-    lockedUntil: st.lockedUntil ?? '', bypass: st.chefBypassLock,
+    lockedUntil: st.lockedUntil ?? '', overtimeStart: st.overtimeStart ?? '', bypass: st.chefBypassLock,
     sickOn: st.sickNoteAfterDays !== null, sickDays: String(st.sickNoteAfterDays ?? 3),
   };
   const [d, setD] = useState(init);
@@ -41,6 +41,7 @@ function SettingsForm({ st }: { st: Settings }) {
           companyState: d.companyState,
           pastDaysLimit: d.limitOn ? Number(d.limitDays) : null,
           lockedUntil: d.lockedUntil || null,
+          overtimeStart: d.overtimeStart || null,
           chefBypassLock: d.bypass,
           sickNoteAfterDays: d.sickOn ? Number(d.sickDays) : null,
         });
@@ -81,6 +82,11 @@ function SettingsForm({ st }: { st: Settings }) {
             <input type="number" min={0} max={3650} required={d.limitOn} value={d.limitDays} disabled={!d.limitOn} onChange={(e) => upd({ limitDays: e.target.value })} style={{ width: 120 }} />
           </Field>
           <p className="muted small">Beispiel „7“: Heute und die 7 Tage davor sind bearbeitbar, alles davor ist gesperrt.</p>
+        </div>
+        <div className="settings-block">
+          <h3>Überstundenkonto</h3>
+          <Field label="Überstundenkonto rechnet ab (leer = ab dem Eintrittsdatum jeder Person)"><div style={{ width: 170 }}><DateField value={d.overtimeStart} onChange={(v) => upd({ overtimeStart: v })} label="Überstundenkonto ab" /></div></Field>
+          <p className="muted small">Für alle Mitarbeiter gibt es erst ab diesem Datum ein Soll, davor weder Plus- noch Minusstunden – z. B. der Tag, an dem das Portal eingeführt wurde. Eintrittsdaten und Urlaubsansprüche bleiben unverändert. Ein Anfangssaldo (Stammdaten) gilt zusätzlich.</p>
         </div>
         <div className="settings-block">
           <h3>Zusätzlich fest sperren (z. B. abgerechnete Monate)</h3>

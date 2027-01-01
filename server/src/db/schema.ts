@@ -110,6 +110,8 @@ export const settings = pgTable('settings', {
   id: integer('id').primaryKey().default(1),
   /** Einträge bis einschließlich diesem Datum sind gesperrt */
   lockedUntil: date('locked_until', { mode: 'string' }),
+  /** Überstundenkonto rechnet erst ab diesem Datum (Einführung des Portals); davor gibt es weder Soll noch Minusstunden. leer = ab Eintritt */
+  overtimeStart: date('overtime_start', { mode: 'string' }),
   /** Rückwirkend erlaubt: höchstens so viele Tage in die Vergangenheit (null = unbegrenzt) */
   pastDaysLimit: integer('past_days_limit'),
   /** Darf der Chef gesperrte Zeiträume trotzdem bearbeiten? */
