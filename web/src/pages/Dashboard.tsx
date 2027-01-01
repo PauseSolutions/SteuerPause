@@ -57,11 +57,10 @@ export function DashboardPage({ me }: { me: Me }) {
             <h2 style={{ fontSize: '1.4rem' }}>{greeting()}, {me.name.split(' ')[0]}!</h2>
             <p className="muted" style={{ margin: '0.2rem 0 0' }}>{noSoll || noBind ? <>Heute {hm(todayH)} h erfasst · diese Woche {hm(weekH)} h.</> : monthlyQuota != null ? <>Heute {hm(todayH)} h erfasst · diesen Monat {hm(monthH)} von {monthlyQuota.toLocaleString('de-DE')} h.</> : <>Heute {hm(todayH)} h erfasst · diese Woche {hm(weekH)} von {target} h.</>}</p>
           </div>
+          <AttendanceExport me={me} />
           <Link className="btn primary" to="/zeit"><Clock size={17} /> Zeit erfassen</Link>
         </div>
       </Card>
-
-      <AttendanceExport me={me} />
 
       <div className="grid3">
         <div className="card stat">

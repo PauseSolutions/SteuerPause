@@ -173,7 +173,7 @@ export function InvoiceEditor({ me }: { me: Me }) {
   const remove = async () => { setConfirm(null); try { await api(`/invoicing/invoices/${id}`, { method: 'DELETE' }); refresh(); navigate('/rechnungen'); } catch (e) { setError(e); } };
 
   const addFromService = (s: Service) => {
-    const now = new Date(); const m0 = `${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+    const now = new Date(); const m0 = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
     const pUnit: EditItem['pUnit'] = s.kind === 'stbvv' ? 'none' : s.billing === 'monthly' ? 'month' : s.billing === 'yearly' ? 'year' : 'none';
     const common = { key: newKey(), serviceId: s.id, title: s.name, description: s.description, discount: '', tax: fmtNum(s.taxRate), pUnit, pFrom: pUnit === 'month' ? m0 : pUnit === 'year' ? String(now.getFullYear()) : '', pTo: pUnit === 'month' ? m0 : pUnit === 'year' ? String(now.getFullYear()) : '' };
     if (s.kind === 'stbvv' && s.stbvvTable) {
@@ -344,13 +344,13 @@ export function InvoiceEditor({ me }: { me: Me }) {
                   {!s && (
                     <div className="inv-period">
                       <label className="field"><span>Leistungszeitraum</span>
-                        <select value={it.pUnit} onChange={(e) => { const u = e.target.value as EditItem['pUnit']; const now = new Date(); const m0 = `${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`; const y0 = String(now.getFullYear()); setItem(it.key, { pUnit: u, pFrom: u === 'month' ? (it.pFrom || m0) : u === 'year' ? (it.pFrom || y0) : '', pTo: u === 'month' ? (it.pTo || m0) : u === 'year' ? (it.pTo || y0) : '' }); }} aria-label={`Leistungszeitraum Position ${k + 1}`}>
+                        <select value={it.pUnit} onChange={(e) => { const u = e.target.value as EditItem['pUnit']; const now = new Date(); const m0 = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`; const y0 = String(now.getFullYear()); setItem(it.key, { pUnit: u, pFrom: u === 'month' ? (it.pFrom || m0) : u === 'year' ? (it.pFrom || y0) : '', pTo: u === 'month' ? (it.pTo || m0) : u === 'year' ? (it.pTo || y0) : '' }); }} aria-label={`Leistungszeitraum Position ${k + 1}`}>
                           <option value="none">Einmalig (ohne Zeitraum)</option><option value="month">Monate</option><option value="year">Jahre</option>
                         </select>
                       </label>
                       {it.pUnit !== 'none' && <>
-                        <label className="field"><span>von {it.pUnit === 'month' ? '(z. B. 4/27)' : '(z. B. 2026)'}</span><input value={it.pFrom} onChange={(e) => setItem(it.key, { pFrom: e.target.value })} placeholder={it.pUnit === 'month' ? '4/27' : '2026'} aria-label={`Zeitraum von Position ${k + 1}`} /></label>
-                        <label className="field"><span>bis {it.pUnit === 'month' ? '(z. B. 6/27)' : '(z. B. 2026)'}</span><input value={it.pTo} onChange={(e) => setItem(it.key, { pTo: e.target.value })} placeholder={it.pUnit === 'month' ? '6/27' : '2026'} aria-label={`Zeitraum bis Position ${k + 1}`} /></label>
+                        <label className="field"><span>von</span>{it.pUnit === 'month' ? <input type="month" value={parseMonthInput(it.pFrom) ?? ''} onChange={(e) => setItem(it.key, { pFrom: e.target.value })} min="2000-01" max="2100-12" aria-label={`Zeitraum von Position ${k + 1}`} /> : <input type="number" value={it.pFrom} onChange={(e) => setItem(it.key, { pFrom: e.target.value })} min={2000} max={2100} step={1} aria-label={`Zeitraum von Position ${k + 1}`} />}</label>
+                        <label className="field"><span>bis</span>{it.pUnit === 'month' ? <input type="month" value={parseMonthInput(it.pTo) ?? ''} onChange={(e) => setItem(it.key, { pTo: e.target.value })} min="2000-01" max="2100-12" aria-label={`Zeitraum bis Position ${k + 1}`} /> : <input type="number" value={it.pTo} onChange={(e) => setItem(it.key, { pTo: e.target.value })} min={2000} max={2100} step={1} aria-label={`Zeitraum bis Position ${k + 1}`} />}</label>
                         {(() => { const pr = periodOf(it); const bad = periodProblem(it); return bad ? <div className="notice" role="alert" style={{ flex: '1 1 100%' }}>{bad}</div> : pr ? <div className="muted small" style={{ flex: '1 1 100%' }}><strong>{periodLabel(pr)}</strong> → Menge {periodCount(pr)} {periodUnitName(pr)} × Einzelpreis</div> : null; })()}
                       </>}
                     </div>
