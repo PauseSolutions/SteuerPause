@@ -10,11 +10,22 @@ import { TimeBar } from './TimeBar';
 import { ClientPicker, ServiceChips, clientText, type PickedClient } from './ClientPicker';
 
 /* ---------- Dialog zum Anlegen/Bearbeiten: Arbeitszeit + was in dieser Zeit gemacht wurde ---------- */
-export interface DialogState { entry?: Entry; start: Date; end: Date }
+export interface DialogState { entry?: Entry; /** alle Einträge eines Arbeitsblocks mit mehreren Tätigkeiten (zeitlich sortiert) */ block?: Entry[]; start: Date; end: Date }
 
 /** Eine Tätigkeit innerhalb der Arbeitszeit */
 interface Row { key: number; client: PickedClient | null; serviceId: string; minutes: number; desc: string }
 let rowKey = 1;
+/** Tätigkeiten eines Arbeitsblocks: gleiche Mandant/Leistung/Beschreibung zusammengefasst, Dauer = Summe der Teile */
+function blockRows(block: Entry[]): Row[] {
+  const out: Row[] = [];
+  for (const x of block) {
+    const min = Math.round((new Date(x.endedAt!).getTime() - new Date(x.startedAt).getTime()) / 60_000);
+    const hit = out.find((r) => r.client?.id === x.clientId && r.serviceId === (x.serviceId ?? '') && r.desc === x.description);
+    if (hit) hit.minutes += min;
+    else out.push({ key: rowKey++, client: x.clientId ? { id: x.clientId, kind: (x.clientKind as 'internal' | 'client') ?? 'client', number: x.clientNumber, name: x.clientName ?? '' } : null, serviceId: x.serviceId ?? '', minutes: min, desc: x.description });
+  }
+  return out;
+}
 const newRow = (p: Partial<Row> = {}): Row => ({ key: rowKey++, client: null, serviceId: '', minutes: 0, desc: '', ...p });
 
 const hm = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
@@ -38,7 +49,11 @@ export function EntryDialog({ init, offDay, standardDay, onClose, onSave, onDele
   const [date, setDate] = useState(localISODate(init.start));
   const [start, setStart] = useState(hhmm(init.start));
   const [end, setEnd] = useState(hhmm(init.end));
-  const [brks, setBrks] = useState<{ at: string; min: number }[]>([{ at: '', min: 0 }]);
+  const [brks, setBrks] = useState<{ at: string; min: number }[]>(() => {
+    const b = init.block;
+    const gaps = b ? b.slice(1).map((x, i) => ({ at: hhmm(new Date(b[i]!.endedAt!)), min: Math.round((new Date(x.startedAt).getTime() - new Date(b[i]!.endedAt!).getTime()) / 60_000) })).filter((g) => g.min > 0) : [];
+    return gaps.length ? gaps : [{ at: '', min: 0 }];
+  });
   const brk = brks.reduce((sum, b) => sum + (b.min || 0), 0); // Pausenminuten gesamt
   const setBrk = (i: number, patch: Partial<{ at: string; min: number }>) => setBrks((l) => l.map((b, n) => (n === i ? { ...b, ...patch } : b)));
   const [dur, setDur] = useState('');
@@ -46,7 +61,7 @@ export function EntryDialog({ init, offDay, standardDay, onClose, onSave, onDele
   const [localErr, setLocalErr] = useState('');
 
   // Tätigkeiten: beim Bearbeiten genau eine (der Eintrag selbst)
-  const [rows, setRows] = useState<Row[]>(() => [e?.clientId ? newRow({ client: { id: e.clientId, kind: (e.clientKind as 'internal' | 'client') ?? 'client', number: e.clientNumber, name: e.clientName ?? '' }, serviceId: e.serviceId ?? '', desc: e.description }) : newRow({ desc: e?.description ?? '' })]);
+  const [rows, setRows] = useState<Row[]>(() => init.block ? blockRows(init.block) : [e?.clientId ? newRow({ client: { id: e.clientId, kind: (e.clientKind as 'internal' | 'client') ?? 'client', number: e.clientNumber, name: e.clientName ?? '' }, serviceId: e.serviceId ?? '', desc: e.description }) : newRow({ desc: e?.description ?? '' })]);
   const [focusSvc, setFocusSvc] = useState<number | null>(null);
 
   const netMin = Math.max(0, toMin(end) - toMin(start) - brk);
@@ -190,7 +205,7 @@ export function EntryDialog({ init, offDay, standardDay, onClose, onSave, onDele
     >
       <form onSubmit={submit}>
         <div className="md-head">
-          <span className="md-tab"><Clock size={15} /> {e ? 'Eintrag bearbeiten' : 'Zeit erfassen'}</span>
+          <span className="md-tab"><Clock size={15} /> {init.block ? 'Arbeitsblock bearbeiten' : e ? 'Eintrag bearbeiten' : 'Zeit erfassen'}</span>
           <button type="button" className="icon-btn" aria-label="Schließen" onClick={() => ref.current?.close()}><X size={20} /></button>
         </div>
 
@@ -331,7 +346,7 @@ export function EntryDialog({ init, offDay, standardDay, onClose, onSave, onDele
 
           <ErrorMsg error={localErr ? new Error(localErr) : error} />
           <div className="md-foot">
-            {onDelete && <button type="button" className="btn ghost-danger" onClick={() => confirm('Eintrag löschen?') && onDelete()}><Trash2 size={16} /> Löschen</button>}
+            {onDelete && <button type="button" className="btn ghost-danger" onClick={() => confirm(init.block ? `Den ganzen Arbeitsblock (${init.block.length} Teile) löschen?` : 'Eintrag löschen?') && onDelete()}><Trash2 size={16} /> Löschen</button>}
             <span className="spacer" />
             
             {!e && <label className="check"><input type="checkbox" checked={more} onChange={(ev) => setMore(ev.target.checked)} /> Weitere erstellen</label>}

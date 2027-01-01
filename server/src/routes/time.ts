@@ -1,4 +1,5 @@
-import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, like, lt, lte, ne, or } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
+import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, like, lt, lte, ne, notInArray, or } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -35,6 +36,7 @@ const entryCols = {
   updatedAt: timeEntries.updatedAt,
   updatedByName: editor.name,
   externalId: timeEntries.externalId,
+  blockId: timeEntries.blockId,
 };
 
 const MAX_HOURS = 24;
@@ -105,7 +107,8 @@ export function timeRoutes(db: Db) {
    * Keine Doppelbuchung: Pro Person dürfen sich Zeiten nicht überschneiden (Anschließen ist erlaubt).
    * `ignoreId` = der Eintrag, der gerade geändert wird.
    */
-  async function assertNoOverlap(userId: string, spans: { startedAt: Date; endedAt: Date }[], ignoreId?: string) {
+  async function assertNoOverlap(userId: string, spans: { startedAt: Date; endedAt: Date }[], ignoreId?: string | string[]) {
+    const ignore = ignoreId === undefined ? [] : Array.isArray(ignoreId) ? ignoreId : [ignoreId];
     const fmt = (d: Date) => new Intl.DateTimeFormat('de-DE', { timeZone: config.timezone, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(d);
     for (const sp of spans) {
       const [clash] = await db
@@ -117,7 +120,7 @@ export function timeRoutes(db: Db) {
             isNotNull(timeEntries.endedAt),
             lt(timeEntries.startedAt, sp.endedAt),
             gt(timeEntries.endedAt, sp.startedAt),
-            ignoreId ? ne(timeEntries.id, ignoreId) : undefined,
+            ignore.length ? notInArray(timeEntries.id, ignore) : undefined,
           ),
         )
         .limit(1);
@@ -129,7 +132,7 @@ export function timeRoutes(db: Db) {
    * Pausenpflicht (ArbZG): Ein Block von mehr als 6 Stunden ohne Pause wird nicht gespeichert (Fehler).
    * Weitere Verstöße (Pause zu kurz, mehr als 10 h) werden als Hinweis zurückgegeben und dem Chef angezeigt.
    */
-  async function checkBreaks(userId: string, parts: { startedAt: Date; endedAt: Date }[], ignoreId?: string) {
+  async function checkBreaks(userId: string, parts: { startedAt: Date; endedAt: Date }[], ignoreId?: string | string[]) {
     const spans = await spansOnDays(db, userId, parts.map((p) => ({ start: p.startedAt, end: p.endedAt })), ignoreId);
     const msg = blockingMessage(spans);
     if (msg) throw new HttpError(422, msg, 'break_required');
@@ -309,11 +312,12 @@ export function timeRoutes(db: Db) {
       await assertUnlocked(db, req.user!, ...parts.map((p) => day(p.startedAt)));
       await assertNoOverlap(uid, parts);
       const spans = await checkBreaks(uid, parts);
+      const blockId = acts.length > 1 ? randomUUID() : null; // mehrere Tätigkeiten = ein gemeinsamer Arbeitsblock
       const created = await db.transaction(async (tx) =>
         tx
           .insert(timeEntries)
           .values(slices.map((p) => ({
-            userId: uid, clientId: p.act.clientId, serviceId: p.act.serviceId, description: p.act.description, startedAt: p.startedAt, endedAt: p.endedAt,
+            userId: uid, blockId, clientId: p.act.clientId, serviceId: p.act.serviceId, description: p.act.description, startedAt: p.startedAt, endedAt: p.endedAt,
             createdBy: req.user!.id, updatedBy: req.user!.id,
           })))
           .returning(),
@@ -332,6 +336,8 @@ export function timeRoutes(db: Db) {
           startedAt: z.coerce.date(),
           endedAt: z.coerce.date(),
           activities: z.array(activitySchema).min(2).max(12),
+          /** Den ganzen Arbeitsblock (alle Einträge mit derselben blockId) durch die neue Aufteilung ersetzen */
+          replaceBlock: z.boolean(),
         })
         .partial()
         .and(pause)
@@ -342,8 +348,13 @@ export function timeRoutes(db: Db) {
       timing.parse({ startedAt: start, endedAt: end });
       const parts = splitAroundBreak(start, end, body);
       await assertUnlocked(db, req.user!, day(existing.startedAt), ...parts.map((p) => day(p.startedAt)));
-      await assertNoOverlap(existing.userId, parts, id);
-      const spans = await checkBreaks(existing.userId, parts, id);
+      const others = body.replaceBlock && existing.blockId
+        ? await db.select({ id: timeEntries.id, startedAt: timeEntries.startedAt }).from(timeEntries).where(and(eq(timeEntries.blockId, existing.blockId), eq(timeEntries.userId, existing.userId), ne(timeEntries.id, id)))
+        : [];
+      if (others.length) await assertUnlocked(db, req.user!, ...others.map((o) => day(o.startedAt)));
+      const ignore = [id, ...others.map((o) => o.id)];
+      await assertNoOverlap(existing.userId, parts, ignore);
+      const spans = await checkBreaks(existing.userId, parts, ignore);
 
       if (body.activities) for (const a of body.activities) await checkTarget(req.user!, a.clientId, a.serviceId, existing);
       if (!!body.clientId !== !!body.serviceId) throw new HttpError(400, 'Mandant und Leistung immer zusammen angeben', 'validation');
@@ -354,21 +365,25 @@ export function timeRoutes(db: Db) {
       if (body.activities) {
         /* mehrere Tätigkeiten im Eintrag: erster Teil bleibt dieser Eintrag, die weiteren werden neu angelegt */
         const slices = allocate(parts, body.activities);
+        const blockId = existing.blockId ?? randomUUID();
         return db.transaction(async (tx) => {
+          if (others.length) await tx.delete(timeEntries).where(inArray(timeEntries.id, others.map((o) => o.id)));
           const f = slices[0]!;
           const [first] = await tx.update(timeEntries)
-            .set({ clientId: f.act.clientId, serviceId: f.act.serviceId, description: f.act.description, startedAt: f.startedAt, endedAt: f.endedAt, updatedAt: now, updatedBy: req.user!.id })
+            .set({ blockId, clientId: f.act.clientId, serviceId: f.act.serviceId, description: f.act.description, startedAt: f.startedAt, endedAt: f.endedAt, updatedAt: now, updatedBy: req.user!.id })
             .where(eq(timeEntries.id, id)).returning();
           const more = await tx.insert(timeEntries)
-            .values(slices.slice(1).map((p) => ({ userId: existing.userId, clientId: p.act.clientId, serviceId: p.act.serviceId, description: p.act.description, startedAt: p.startedAt, endedAt: p.endedAt, createdBy: req.user!.id, updatedBy: req.user!.id })))
+            .values(slices.slice(1).map((p) => ({ userId: existing.userId, blockId, clientId: p.act.clientId, serviceId: p.act.serviceId, description: p.act.description, startedAt: p.startedAt, endedAt: p.endedAt, createdBy: req.user!.id, updatedBy: req.user!.id })))
             .returning();
           return { ...first!, parts: [first!, ...more], warnings: warningsFor(spans) };
         });
       }
       return db.transaction(async (tx) => {
+        if (others.length) await tx.delete(timeEntries).where(inArray(timeEntries.id, others.map((o) => o.id)));
+        const blockId = body.replaceBlock ? null : existing.blockId; // Einzeltätigkeit nach „Block ersetzen“: kein Block mehr
         const [first] = await tx
           .update(timeEntries)
-          .set({ clientId, serviceId, description, startedAt: parts[0]!.startedAt, endedAt: parts[0]!.endedAt, updatedAt: now, updatedBy: req.user!.id })
+          .set({ blockId, clientId, serviceId, description, startedAt: parts[0]!.startedAt, endedAt: parts[0]!.endedAt, updatedAt: now, updatedBy: req.user!.id })
           .where(eq(timeEntries.id, id))
           .returning();
         // Pausen beim Bearbeiten: der Eintrag wird geteilt, die weiteren Teile werden neu angelegt
@@ -376,7 +391,7 @@ export function timeRoutes(db: Db) {
           ? await tx
               .insert(timeEntries)
               .values(parts.slice(1).map((pt) => ({
-                userId: existing.userId, clientId, serviceId, description, startedAt: pt.startedAt, endedAt: pt.endedAt,
+                userId: existing.userId, blockId, clientId, serviceId, description, startedAt: pt.startedAt, endedAt: pt.endedAt,
                 createdBy: req.user!.id, updatedBy: req.user!.id,
               })))
               .returning()
@@ -388,9 +403,13 @@ export function timeRoutes(db: Db) {
     app.delete('/time/entries/:id', async (req) => {
       const { id } = z.object({ id: uuid }).parse(req.params);
       const existing = await load(id, req.user!);
-      await assertUnlocked(db, req.user!, day(existing.startedAt));
-      await db.delete(timeEntries).where(eq(timeEntries.id, id));
-      return { ok: true };
+      const wholeBlock = z.object({ block: z.enum(['true', 'false']).optional() }).parse(req.query).block === 'true' && !!existing.blockId;
+      const rows = wholeBlock
+        ? await db.select({ id: timeEntries.id, startedAt: timeEntries.startedAt }).from(timeEntries).where(and(eq(timeEntries.blockId, existing.blockId!), eq(timeEntries.userId, existing.userId)))
+        : [{ id, startedAt: existing.startedAt }];
+      await assertUnlocked(db, req.user!, ...rows.map((r) => day(r.startedAt)));
+      await db.delete(timeEntries).where(inArray(timeEntries.id, rows.map((r) => r.id)));
+      return { ok: true, deleted: rows.length };
     });
   };
 }

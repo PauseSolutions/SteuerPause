@@ -1,3 +1,4 @@
+import { MonthField } from '../../components/MonthField';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowLeft, ArrowUp, CheckCircle2, Copy, FileDown, LayoutTemplate, Mail, Plus, Search, Send, Trash2, Undo2, UserPlus } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -349,8 +350,8 @@ export function InvoiceEditor({ me }: { me: Me }) {
                         </select>
                       </label>
                       {it.pUnit !== 'none' && <>
-                        <label className="field"><span>von</span>{it.pUnit === 'month' ? <input type="month" value={parseMonthInput(it.pFrom) ?? ''} onChange={(e) => setItem(it.key, { pFrom: e.target.value })} min="2000-01" max="2100-12" aria-label={`Zeitraum von Position ${k + 1}`} /> : <input type="number" value={it.pFrom} onChange={(e) => setItem(it.key, { pFrom: e.target.value })} min={2000} max={2100} step={1} aria-label={`Zeitraum von Position ${k + 1}`} />}</label>
-                        <label className="field"><span>bis</span>{it.pUnit === 'month' ? <input type="month" value={parseMonthInput(it.pTo) ?? ''} onChange={(e) => setItem(it.key, { pTo: e.target.value })} min="2000-01" max="2100-12" aria-label={`Zeitraum bis Position ${k + 1}`} /> : <input type="number" value={it.pTo} onChange={(e) => setItem(it.key, { pTo: e.target.value })} min={2000} max={2100} step={1} aria-label={`Zeitraum bis Position ${k + 1}`} />}</label>
+                        <div className="field"><span>von</span>{it.pUnit === 'month' ? <MonthField value={parseMonthInput(it.pFrom) ?? ''} onChange={(v) => setItem(it.key, { pFrom: v })} label={`Zeitraum von Position ${k + 1}`} /> : <input type="number" value={it.pFrom} onChange={(e) => setItem(it.key, { pFrom: e.target.value })} min={2000} max={2100} step={1} aria-label={`Zeitraum von Position ${k + 1}`} />}</div>
+                        <div className="field"><span>bis</span>{it.pUnit === 'month' ? <MonthField value={parseMonthInput(it.pTo) ?? ''} onChange={(v) => setItem(it.key, { pTo: v })} label={`Zeitraum bis Position ${k + 1}`} /> : <input type="number" value={it.pTo} onChange={(e) => setItem(it.key, { pTo: e.target.value })} min={2000} max={2100} step={1} aria-label={`Zeitraum bis Position ${k + 1}`} />}</div>
                         {(() => { const pr = periodOf(it); const bad = periodProblem(it); return bad ? <div className="notice" role="alert" style={{ flex: '1 1 100%' }}>{bad}</div> : pr ? <div className="muted small" style={{ flex: '1 1 100%' }}><strong>{periodLabel(pr)}</strong> → Menge {periodCount(pr)} {periodUnitName(pr)} × Einzelpreis</div> : null; })()}
                       </>}
                     </div>

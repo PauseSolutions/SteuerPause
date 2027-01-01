@@ -236,3 +236,9 @@ dialog.tt-wide { width: min(720px, 96vw); max-height: 94vh; overflow-y: auto; }
 }
 @media not all and (min-height: 640px) and (min-width: 900px) { .tt-card > .fc { height: max(440px, calc(100vh - 300px)); } }
 .act-span { align-self: center; font-variant-numeric: tabular-nums; }
+
+/* Arbeitsblock mit mehreren Tätigkeiten: geriffelt, jede Tätigkeit in ihrer Mandantenfarbe */
+.fc .fc-event.multi-block { cursor: pointer; }
+.ev-multi { position: relative; }
+.ev-multi::before { content: ''; position: absolute; inset: 0; z-index: 0; opacity: 0.38; background: var(--stripes); pointer-events: none; border-radius: inherit; }
+.ev-multi > * { position: relative; z-index: 1; }

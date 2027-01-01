@@ -253,8 +253,11 @@ export const timeEntries = pgTable(
     updatedBy: uuid('updated_by').references(() => users.id),
     /** Herkunft bei Import/Sync, z. B. „clockodo:12345“ – macht den Abgleich wiederholbar (anlegen/aktualisieren/löschen) */
     externalId: text('external_id'),
+    /** Gehören mehrere Einträge zu einem gemeinsamen Arbeitsblock (ein Block, mehrere Tätigkeiten), tragen sie dieselbe blockId */
+    blockId: uuid('block_id'),
   },
   (t) => [
+    index('time_entries_block_idx').on(t.blockId),
     index('time_entries_user_start_idx').on(t.userId, t.startedAt),
     index('time_entries_start_idx').on(t.startedAt), // Berichte/Kontrolle über alle Personen im Zeitraum
     index('time_entries_client_idx').on(t.clientId, t.startedAt), // gebuchte Zeiten je Mandant (Rechnung, Berichte)

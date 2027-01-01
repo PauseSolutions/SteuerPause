@@ -137,7 +137,8 @@ export async function findIssues(db: Db, from: string, to: string, userIds?: str
 }
 
 /** Alle Zeiten eines Benutzers an den Tagen der neuen Teile (für die Prüfung beim Speichern) */
-export async function spansOnDays(db: Db, userId: string, parts: Span[], ignoreId?: string): Promise<Span[]> {
+export async function spansOnDays(db: Db, userId: string, parts: Span[], ignoreId?: string | string[]): Promise<Span[]> {
+  const ignore = ignoreId === undefined ? [] : Array.isArray(ignoreId) ? ignoreId : [ignoreId];
   const tz = config.timezone;
   const days = [...new Set(parts.map((p) => localDate(p.start, tz)))];
   const out: Span[] = [...parts];
@@ -146,7 +147,7 @@ export async function spansOnDays(db: Db, userId: string, parts: Span[], ignoreI
       .select({ id: timeEntries.id, startedAt: timeEntries.startedAt, endedAt: timeEntries.endedAt })
       .from(timeEntries)
       .where(and(eq(timeEntries.userId, userId), isNotNull(timeEntries.endedAt), gte(timeEntries.startedAt, startOfLocalDay(d, tz)), lt(timeEntries.startedAt, startOfLocalDay(fmt(addDays(parseDate(d), 1)), tz))));
-    for (const r of rows) if (r.id !== ignoreId) out.push({ start: r.startedAt, end: r.endedAt! });
+    for (const r of rows) if (!ignore.includes(r.id)) out.push({ start: r.startedAt, end: r.endedAt! });
   }
   return out;
 }

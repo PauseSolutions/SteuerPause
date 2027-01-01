@@ -71,7 +71,7 @@ export function TimePage({ me }: { me: Me }) {
   const [pendingMore, setPendingMore] = useState<{ more: boolean; end: Date }>({ more: false, end: new Date() });
   const create = useApiMutation((v: Record<string, unknown>) => post('/time/entries', { ...v, ...(own ? {} : { userId: viewUser }) }).then(warn), keys, () => afterSave(pendingMore.more, pendingMore.end));
   const update = useApiMutation((v: { id: string; body: object }) => api(`/time/entries/${v.id}`, { method: 'PATCH', body: v.body }).then(warn), keys, () => setDialog(null));
-  const remove = useApiMutation((id: string) => api(`/time/entries/${id}`, { method: 'DELETE' }), keys, () => setDialog(null));
+  const remove = useApiMutation((v: { id: string; block?: boolean }) => api(`/time/entries/${v.id}${v.block ? '?block=true' : ''}`, { method: 'DELETE' }), keys, () => setDialog(null));
   const move = useApiMutation((v: { id: string; body: object }) => api(`/time/entries/${v.id}`, { method: 'PATCH', body: v.body }).then(warn), keys);
 
   /* Sperr-Logik (identisch zum Server: Chef-Ausnahme nur per Einstellung) */
@@ -137,7 +137,27 @@ export function TimePage({ me }: { me: Me }) {
   /* Kalender-Events */
   const events = useMemo<EventInput[]>(() => {
     const list: EventInput[] = [];
+    /* Arbeitsblöcke mit mehreren Tätigkeiten: zusammenhängende Teile (ohne Pause dazwischen) als ein geriffelter Block anzeigen */
+    const blocks = new Map<string, Entry[]>();
+    for (const e of entries.data ?? []) if (e.blockId && e.endedAt) (blocks.get(e.blockId) ?? blocks.set(e.blockId, []).get(e.blockId)!).push(e);
+    const merged = new Set<string>();
+    for (const [bid, all] of blocks) {
+      all.sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+      if (new Set(all.map((x) => `${x.clientId}|${x.serviceId}`)).size < 2) continue; // nur eine Tätigkeit: normal anzeigen
+      const segs: Entry[][] = [];
+      for (const x of all) { const cur = segs[segs.length - 1]; if (cur && cur[cur.length - 1]!.endedAt === x.startedAt) cur.push(x); else segs.push([x]); }
+      segs.forEach((seg, n) => {
+        for (const x of seg) merged.add(x.id);
+        const colors = seg.map((x) => `hsl(${hue(x.clientKind === 'internal' ? x.serviceId : x.clientId)} 62% 50%)`); // Intern: je Kategorie eine Farbe
+        list.push({
+          id: `blk-${bid}-${n}`, start: seg[0]!.startedAt, end: seg[seg.length - 1]!.endedAt!, title: 'Mehrere Tätigkeiten', editable: false,
+          backgroundColor: 'var(--surface)', borderColor: colors[0], textColor: 'var(--text)', classNames: ['multi-block', ...(seg.some((x) => x.locked) ? ['locked'] : [])],
+          extendedProps: { entry: seg[0], block: all, seg, stripes: [...new Set(colors)].map((c, k) => `${c} ${k * 9}px ${(k + 1) * 9}px`) },
+        });
+      });
+    }
     for (const e of entries.data ?? []) {
+      if (merged.has(e.id)) continue;
       const h = hue(e.clientKind === 'internal' ? null : e.clientId);
       list.push({
         id: e.id,
@@ -208,14 +228,29 @@ export function TimePage({ me }: { me: Me }) {
     const entry = c.event.extendedProps.entry as Entry | undefined;
     if (!entry) return;
     if (entry.locked) return toast('Dieser Zeitraum ist gesperrt.', 'error');
+    const block = c.event.extendedProps.block as Entry[] | undefined;
+    if (block) return setDialog({ entry: block[0]!, block, start: new Date(block[0]!.startedAt), end: new Date(block[block.length - 1]!.endedAt!) });
     setDialog({ entry, start: new Date(entry.startedAt), end: new Date(entry.endedAt!) });
   };
 
   const eventContent = (arg: EventContentArg) => {
-    const x = arg.event.extendedProps as { entry?: Entry; bgLabel?: string };
+    const x = arg.event.extendedProps as { entry?: Entry; bgLabel?: string; seg?: Entry[]; stripes?: string[] };
     if (arg.event.display === 'background') return x.bgLabel ? <div className="bg-label">{x.bgLabel}</div> : undefined;
     const e = x.entry;
     if (!e) return undefined;
+    if (x.seg) {
+      const total = x.seg.reduce((m, s) => m + netHours(s), 0);
+      // gleiche Tätigkeit zusammenfassen: „Mandant · Leistung – Dauer“
+      const lines = new Map<string, number>();
+      for (const s of x.seg) lines.set(titleOf(s), (lines.get(titleOf(s)) ?? 0) + netHours(s));
+      if (arg.view.type.startsWith('list')) return <span><strong>{[...lines].map(([t, h]) => `${t} (${hm(h)} h)`).join(' + ')}</strong> <strong>· {hm(total)} h</strong></span>;
+      return (
+        <div className="ev ev-multi" style={{ ['--stripes' as string]: `repeating-linear-gradient(135deg, ${(x.stripes ?? []).join(', ')})` }}>
+          <div className="ev-head"><span className="ev-title">{lines.size} Tätigkeiten</span><span className="ev-dur">{hm(total)} h</span></div>
+          {[...lines].map(([t, h]) => <div key={t} className="ev-desc">{t} · {hm(h)} h</div>)}
+        </div>
+      );
+    }
     if (arg.view.type.startsWith('list'))
       return (
         <span>
@@ -353,11 +388,11 @@ export function TimePage({ me }: { me: Me }) {
           standardDay={(date) => standardDayFor(me.dayTemplates, settings.data?.defaultDay, date)}
           onClose={() => setDialog(null)}
           onSave={(body, more) => {
-            if (dialog.entry) return update.mutate({ id: dialog.entry.id, body });
+            if (dialog.entry) return update.mutate({ id: dialog.entry.id, body: dialog.block ? { ...body, replaceBlock: true } : body });
             setPendingMore({ more, end: new Date(body.endedAt as string) });
             create.mutate(body);
           }}
-          onDelete={dialog.entry ? () => remove.mutate(dialog.entry!.id) : undefined}
+          onDelete={dialog.entry ? () => remove.mutate({ id: dialog.entry!.id, block: !!dialog.block }) : undefined}
           pending={create.isPending || update.isPending}
           error={create.error ?? update.error ?? remove.error}
         />

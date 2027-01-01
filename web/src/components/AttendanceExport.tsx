@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { FileDown } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { MonthField } from './MonthField';
 import { api, isPriv, localISODate, type Me, type User } from '../api';
 
 /** Kleines Symbol: öffnet ein Fenster mit Monatsauswahl und PDF-Download der Anwesenheitsliste (Chefs: Mitarbeiter oder alle) */
@@ -26,7 +27,7 @@ export function AttendanceExport({ me, source = 'start' }: { me: Me; source?: 's
         <div className="att-pop card" style={pos} role="dialog" aria-label="Export Anwesenheitsliste">
           <strong>Anwesenheitsliste (PDF)</strong>
           <p className="muted small" style={{ margin: '0.2rem 0 0.6rem' }}>Zeiten, Soll, Saldo, Feiertage, Urlaub und Krankheit je Tag.</p>
-          <label className="field"><span>Monat</span><input type="month" value={month} max="2100-12" onChange={(e) => e.target.value && setMonth(e.target.value)} /></label>
+          <div className="field"><span>Monat</span><MonthField value={month} onChange={setMonth} label="Monat" /></div>
           {chef && (
             <label className="field"><span>Mitarbeiter</span>
               <select value={who} onChange={(e) => setWho(e.target.value)}>

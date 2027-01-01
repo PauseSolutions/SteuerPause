@@ -171,3 +171,17 @@
 .audit-filter { gap: 0.8rem; margin-bottom: 0.8rem; align-items: flex-end; }
 .audit-pre { margin: 0.3rem 0; padding: 0.5rem 0.7rem; background: color-mix(in srgb, var(--border) 25%, transparent); border-radius: 8px; font-size: 0.75rem; overflow: auto; max-height: 260px; white-space: pre-wrap; word-break: break-word; }
 .audit-table td { vertical-align: top; }
+
+/* Monatsauswahl */
+.mfield { position: relative; }
+.mfield-btn { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; width: 100%; min-width: 9.5rem; padding: 0.5rem 0.7rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
+.mfield-btn:hover, .mfield-btn[aria-expanded='true'] { border-color: var(--accent, #9b1c1c); }
+.mfield-pop { margin-top: 0.3rem; padding: 0.6rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: 0 6px 20px rgb(0 0 0 / 0.12); min-width: 15rem; }
+.mfield-year { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.4rem; }
+.mfield-year button { border: 0; background: transparent; color: var(--text); padding: 0.3rem; border-radius: 6px; cursor: pointer; display: grid; place-items: center; }
+.mfield-year button:hover:not(:disabled) { background: color-mix(in srgb, var(--border) 40%, transparent); }
+.mfield-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.3rem; }
+.mfield-grid button { border: 1px solid transparent; background: transparent; color: var(--text); padding: 0.5rem 0.2rem; border-radius: 8px; font: inherit; cursor: pointer; }
+.mfield-grid button:hover:not(:disabled) { background: color-mix(in srgb, var(--border) 40%, transparent); }
+.mfield-grid button.on { background: var(--accent, #9b1c1c); color: #fff; }
+.mfield-grid button:disabled { opacity: 0.35; cursor: default; }

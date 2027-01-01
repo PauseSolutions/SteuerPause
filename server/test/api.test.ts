@@ -2114,3 +2114,38 @@ describe('Rechte und Aufgaben-Boards', () => {
     }
   }, 120_000);
 });
+
+describe('Arbeitsblock mit mehreren Tätigkeiten', () => {
+  it('teilt 08:00–14:00 mit 30 Min. Pause auf zwei Mandanten auf, gruppiert per blockId, ersetzt und löscht den Block', async () => {
+    const ma = (await login('emp@t.de')).headers;
+    const cl = (await app.inject({ url: '/api/clients', headers: ma })).json();
+    const list = (cl.items ?? cl) as { id: string; kind: string }[];
+    const internal = list.find((c) => c.kind === 'internal')!;
+    const svcs = (await app.inject({ url: `/api/clients/${internal.id}/services`, headers: ma })).json() as { id: string }[];
+    const [s1, s2] = [svcs[0]!.id, svcs[1]?.id ?? svcs[0]!.id];
+    const day = '2027-05-04';
+    const mk = await app.inject({ method: 'POST', url: '/api/time/entries', headers: ma, payload: {
+      startedAt: `${day}T06:00:00Z`, endedAt: `${day}T12:00:00Z`, breaks: [{ at: `${day}T09:00:00Z`, minutes: 30 }],
+      activities: [{ clientId: internal.id, serviceId: s1, minutes: 180 }, { clientId: internal.id, serviceId: s2 }] } });
+    expect(mk.statusCode, mk.body).toBe(201);
+    const parts = mk.json().parts as { id: string; blockId: string; startedAt: string; endedAt: string }[];
+    expect(new Set(parts.map((p) => p.blockId)).size).toBe(1);
+    expect(parts[0]!.blockId).toBeTruthy();
+    const mins = parts.reduce((m, p) => m + (new Date(p.endedAt).getTime() - new Date(p.startedAt).getTime()) / 60_000, 0);
+    expect(mins).toBe(330); // 6 h minus 30 Min. Pause
+    // Block ersetzen: jetzt 3 Tätigkeiten
+    const rep = await app.inject({ method: 'PATCH', url: `/api/time/entries/${parts[0]!.id}`, headers: ma, payload: {
+      replaceBlock: true, startedAt: `${day}T06:00:00Z`, endedAt: `${day}T12:00:00Z`, breaks: [{ at: `${day}T09:00:00Z`, minutes: 30 }],
+      activities: [{ clientId: internal.id, serviceId: s1, minutes: 60 }, { clientId: internal.id, serviceId: s2, minutes: 120 }, { clientId: internal.id, serviceId: s1 }] } });
+    expect(rep.statusCode, rep.body).toBe(200);
+    const after = (await app.inject({ url: `/api/time/entries?from=${day}T00:00:00Z&to=${day}T23:59:59Z`, headers: ma })).json() as { blockId: string; startedAt: string; endedAt: string }[];
+    const mine = after.filter((e) => e.blockId === parts[0]!.blockId);
+    expect(mine.length).toBeGreaterThanOrEqual(3);
+    expect(mine.reduce((m, p) => m + (new Date(p.endedAt).getTime() - new Date(p.startedAt).getTime()) / 60_000, 0)).toBe(330);
+    // ganzen Block löschen
+    const del = await app.inject({ method: 'DELETE', url: `/api/time/entries/${parts[0]!.id}?block=true`, headers: ma });
+    expect(del.statusCode).toBe(200); expect(del.json().deleted).toBe(mine.length);
+    const gone = (await app.inject({ url: `/api/time/entries?from=${day}T00:00:00Z&to=${day}T23:59:59Z`, headers: ma })).json() as unknown[];
+    expect(gone.length).toBe(after.length - mine.length);
+  });
+});
