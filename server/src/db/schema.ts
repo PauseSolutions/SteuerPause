@@ -499,6 +499,8 @@ export const invoiceServices = pgTable('invoice_services', {
   source: text('source').notNull().default('custom'),
   standardKey: text('standard_key'),
   active: boolean('active').notNull().default(true),
+  /** Favorit: erscheint im Katalog-Dialog der Rechnung ganz oben */
+  favorite: boolean('favorite').notNull().default(false),
   createdAt: createdAt(),
 });
 

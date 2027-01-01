@@ -36,8 +36,8 @@ export const settingsSchema = z.object({
   company: z.object({
     name: str(), legalForm: str(60), street: str(), zip: str(20), city: str(), country: str(60).default('Deutschland'),
     email: str(), phone: str(60), website: str(), contactName: str(120),
-    vatId: str(30), taxNumber: str(40), managingDirector: str(), register: str(), chamber: str(),
-  }).default({ name: '', legalForm: '', street: '', zip: '', city: '', country: 'Deutschland', email: '', phone: '', website: '', contactName: '', vatId: '', taxNumber: '', managingDirector: '', register: '', chamber: '' }),
+    vatId: str(30), taxNumber: str(40), managingDirector: str(), register: str(), registerCourt: str(), registerNumber: str(), chamber: str(),
+  }).default({ name: '', legalForm: '', street: '', zip: '', city: '', country: 'Deutschland', email: '', phone: '', website: '', contactName: '', vatId: '', taxNumber: '', managingDirector: '', register: '', registerCourt: '', registerNumber: '', chamber: '' }),
   bank: z.object({ holder: str(), iban: str(40), bic: str(20), bankName: str() }).default({ holder: '', iban: '', bic: '', bankName: '' }),
   numbering: z.object({
     /** Platzhalter: {JJJJ} Jahr, {JJ} Jahr zweistellig, {MM} Monat, {NNNN} laufende Nummer (Anzahl N = Stellen) */

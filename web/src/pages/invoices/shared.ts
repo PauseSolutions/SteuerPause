@@ -9,7 +9,7 @@ export interface ItemPeriod { unit: 'month' | 'year'; from: string; to: string }
 export interface Service {
   id: string; name: string; description: string; area: string; kind: ServiceKind; unit: string; unitPriceCents: number; taxRate: number;
   stbvvTable: 'A' | 'B' | 'C' | null; tenthFrom: number | null; tenthTo: number | null; tenthDefault: number | null; rateBase?: 10 | 20; valueLabel: string; valueMin: number | null; paragraph: string;
-  source: 'custom' | 'standard'; standardKey: string | null; active: boolean; billing?: Billing;
+  source: 'custom' | 'standard'; standardKey: string | null; active: boolean; billing?: Billing; favorite?: boolean;
 }
 export interface StandardService {
   key: string; name: string; description: string; area: string; kind: ServiceKind; unit: string; unitPriceCents?: number; stbvvTable?: 'A' | 'B' | 'C';
@@ -147,4 +147,23 @@ export function periodLabel(p: ItemPeriod): string {
   const n = periodCount(p);
   if (n <= 1) return `${p.unit === 'month' ? 'Monat' : 'Jahr'} ${periodShow(p, p.from)}`;
   return `Zeitraum ${periodShow(p, p.from)} – ${periodShow(p, p.to)} (${n} ${periodUnitName(p, n)})`;
+}
+
+/** Suchtext normalisieren: „§ 34 Abs. 3“, „34 Absatz 3“, „§34 abs 3“ und „34.3“ werden gleich behandelt */
+export function normSearch(t: string): string {
+  return ` ${t.toLowerCase()
+    .replace(/§+/g, ' ').replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+    .replace(/\b(absatz|abs)\b\.?/g, ' abs ').replace(/\b(nummer|nr)\b\.?/g, ' nr ').replace(/\b(satz|s)\b\.?(?=\s*\d)/g, ' satz ')
+    .replace(/(\d)\s*([a-z])\b/g, '$1$2')
+    .replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ')} `;
+}
+/** Passt die Leistung zur Suche? Mit Zahlen wird die Fundstelle als zusammenhängende Folge gesucht („34 abs 3“), sonst müssen alle Wörter (als Wortanfang) vorkommen. */
+export function matchesSearch(fields: { name: string; paragraph: string; area: string; description?: string }, q: string): boolean {
+  const nq = normSearch(q).trim();
+  if (!nq) return true;
+  const para = normSearch(fields.paragraph), all = normSearch(`${fields.name} ${fields.area} ${fields.description ?? ''}`) + para;
+  const last = nq.split(' ').pop()!;
+  const phrase = (hay: string) => hay.includes(` ${nq} `) || (!/^\d+[a-z]?$/.test(last) && hay.includes(` ${nq}`));
+  if (/\d/.test(nq)) return phrase(para) || phrase(all);
+  return nq.split(' ').every((w) => all.includes(` ${w}`));
 }

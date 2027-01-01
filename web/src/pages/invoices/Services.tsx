@@ -1,9 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Calculator, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Calculator, Pencil, Plus, Star, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../api';
 import { Card, ConfirmDialog, ErrorMsg, Field, useToast } from '../../ui';
-import { BILLING_LABEL, type Billing, centsFromInput, eur, fmtNum, feeCents, fullFeeCents, inputFromCents, numFromInput, rateTxt, tenthOptions, type Service, type ServiceKind, type StandardService, type Tables } from './shared';
+import { matchesSearch, BILLING_LABEL, type Billing, centsFromInput, eur, fmtNum, feeCents, fullFeeCents, inputFromCents, numFromInput, rateTxt, tenthOptions, type Service, type ServiceKind, type StandardService, type Tables } from './shared';
 
 const KIND_LABEL: Record<ServiceKind, string> = { fixed: 'Festbetrag', hourly: 'Zeitgebühr / Stunden', stbvv: 'Gebühr nach Gegenstandswert (StBVV)' };
 export const useTables = () => useQuery({ queryKey: ['stbvv-tables'], queryFn: () => api<Tables>('/invoicing/stbvv/tables'), staleTime: Infinity });
@@ -78,7 +78,7 @@ function CatalogCard({ onImported }: { onImported: () => void }) {
   const done = all.filter((s) => s.imported).length;
   const groups = useMemo(() => {
     const m = new Map<string, StandardService[]>();
-    for (const s of all.filter((x) => (show === 'all' || (show === 'done') === x.imported) && (!q || `${x.name} ${x.paragraph} ${x.area}`.toLowerCase().includes(q.toLowerCase())))) m.set(s.area, [...(m.get(s.area) ?? []), s]);
+    for (const s of all.filter((x) => (show === 'all' || (show === 'done') === x.imported) && matchesSearch(x, q))) m.set(s.area, [...(m.get(s.area) ?? []), s]);
     return [...m.entries()];
   }, [all, q, show]);
   const toggle = (k: string) => setSel((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
@@ -146,7 +146,8 @@ export function ServicesTab() {
   const [del, setDel] = useState<Service | null>(null);
   const [delAll, setDelAll] = useState(false);
   const refresh = () => { void qc.invalidateQueries({ queryKey: ['services'] }); void qc.invalidateQueries({ queryKey: ['std-services'] }); };
-  const groups = useMemo(() => { const m = new Map<string, Service[]>(); for (const s of list.data ?? []) m.set(s.area || 'Ohne Bereich', [...(m.get(s.area || 'Ohne Bereich') ?? []), s]); return [...m.entries()]; }, [list.data]);
+  const groups = useMemo(() => { const m = new Map<string, Service[]>(); const fav = (list.data ?? []).filter((s) => s.favorite); if (fav.length) m.set('★ Favoriten', fav); for (const s of (list.data ?? []).filter((x) => !x.favorite)) m.set(s.area || 'Ohne Bereich', [...(m.get(s.area || 'Ohne Bereich') ?? []), s]); return [...m.entries()]; }, [list.data]);
+  const toggleFav = async (s: Service) => { try { await api(`/invoicing/services/${s.id}`, { method: 'PATCH', body: { favorite: !s.favorite } }); refresh(); } catch (e) { toast((e as Error).message, 'error'); } };
   const removeAll = async () => { try { const r = await api<{ deleted: number }>('/invoicing/services', { method: 'DELETE' }); setDelAll(false); refresh(); toast(`${r.deleted} Leistungen gelöscht.`); } catch (e) { setDelAll(false); toast((e as Error).message, 'error'); } };
   const remove = async (s: Service) => { try { await api(`/invoicing/services/${s.id}`, { method: 'DELETE' }); setDel(null); refresh(); } catch (e) { setDel(null); toast((e as Error).message, 'error'); } };
   return (
@@ -164,7 +165,7 @@ export function ServicesTab() {
                 <tr key={s.id} className={s.active ? '' : 'dim'}>
                   <td><strong>{s.name}</strong>{s.source === 'standard' && <span className="badge brand" style={{ marginLeft: '0.4rem' }}>Standard</span>}{s.paragraph && <div className="muted small">{s.paragraph}</div>}</td>
                   <td>{s.kind === 'stbvv' ? <span>Tabelle {s.stbvvTable} · {rate(s)}{s.valueMin ? <div className="muted small">ab {eur(s.valueMin * 100)} Gegenstandswert</div> : null}</span> : s.kind === 'hourly' ? `${eur(s.unitPriceCents)} / ${s.unit}` : s.billing === 'monthly' ? `${eur(s.unitPriceCents)} je Monat` : s.billing === 'yearly' ? `${eur(s.unitPriceCents)} je Jahr` : eur(s.unitPriceCents)}</td>
-                  <td className="num nowrap"><button type="button" className="icon-btn" aria-label={`${s.name} bearbeiten`} onClick={() => setEdit(s)}><Pencil size={16} /></button><button type="button" className="icon-btn" aria-label={`${s.name} löschen`} onClick={() => setDel(s)}><Trash2 size={16} /></button></td>
+                  <td className="num nowrap"><button type="button" className={`icon-btn fav${s.favorite ? ' on' : ''}`} aria-pressed={!!s.favorite} aria-label={s.favorite ? `${s.name} aus Favoriten entfernen` : `${s.name} zu Favoriten`} title={s.favorite ? 'Favorit' : 'Als Favorit markieren'} onClick={() => void toggleFav(s)}><Star size={16} /></button><button type="button" className="icon-btn" aria-label={`${s.name} bearbeiten`} onClick={() => setEdit(s)}><Pencil size={16} /></button><button type="button" className="icon-btn" aria-label={`${s.name} löschen`} onClick={() => setDel(s)}><Trash2 size={16} /></button></td>
                 </tr>
               ))}
             </tbody></table></div>

@@ -57,3 +57,13 @@ describe('Leistungszeitraum', () => {
     expect(copy.items[0].period.from).toBe('2027-04');
   });
 });
+
+describe('Favoriten', () => {
+  it('Favorit setzen ändert nur dieses Feld', async () => {
+    const mk = await app.inject({ method: 'POST', url: '/api/invoicing/services', headers: chef, payload: { name: 'Fibu', kind: 'fixed', billing: 'monthly', unitPriceCents: 10000, active: false, paragraph: '§ 34 Abs. 3 StBVV' } });
+    const id = mk.json().id;
+    const r = await app.inject({ method: 'PATCH', url: `/api/invoicing/services/${id}`, headers: chef, payload: { favorite: true } });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ favorite: true, billing: 'monthly', active: false, unitPriceCents: 10000, paragraph: '§ 34 Abs. 3 StBVV' });
+  });
+});

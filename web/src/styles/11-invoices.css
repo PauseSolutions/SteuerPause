@@ -165,3 +165,4 @@
 .inv-period .field { min-width: 9rem; }
 .danger-list { display: grid; gap: 0.6rem; }
 .danger-row { display: flex; gap: 1rem; align-items: center; padding: 0.7rem 0.9rem; border: 1px solid var(--border); border-radius: 10px; }
+.icon-btn.fav.on { color: #d49a00; } .icon-btn.fav.on svg { fill: currentColor; }

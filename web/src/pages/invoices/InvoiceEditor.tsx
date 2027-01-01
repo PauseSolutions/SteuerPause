@@ -13,7 +13,7 @@ import { ReminderCard } from './Reminders';
 import { useTables } from './Services';
 import {
   centsFromInput, eur, feeCents, fmtNum, parseMonthInput, parseYearInput, periodCount, periodLabel, periodShow, periodUnitName, type ItemPeriod, inputFromCents, numFromInput, payOf, rateTxt, tenthOptions, totals, itemNet, fullFeeCents,
-  type Customer, type InvoiceDto, type ItemDto, type Service, type StbvvInfo, type Tables,
+  matchesSearch, type Customer, type InvoiceDto, type ItemDto, type Service, type StbvvInfo, type Tables,
 } from './shared';
 
 interface EditItem {
@@ -64,14 +64,20 @@ function CatalogDialog({ onClose, onPick }: { onClose: () => void; onPick: (s: S
   const [q, setQ] = useState('');
   const list = useQuery({ queryKey: ['services'], queryFn: () => api<Service[]>('/invoicing/services') });
   const groups = useMemo(() => {
-    const m = new Map<string, Service[]>();
-    for (const s of (list.data ?? []).filter((x) => x.active && (!q || `${x.name} ${x.paragraph} ${x.area}`.toLowerCase().includes(q.toLowerCase())))) m.set(s.area || 'Ohne Bereich', [...(m.get(s.area || 'Ohne Bereich') ?? []), s]);
-    return [...m.entries()];
+    // Reihenfolge: Favoriten, dann selbst angelegte, dann die übernommenen Standard-Leistungen (je Gruppe nach Bereich)
+    const hit = (list.data ?? []).filter((x) => x.active && matchesSearch(x, q));
+    const byArea = (a: Service, b: Service) => (a.area || '').localeCompare(b.area || '', 'de') || a.name.localeCompare(b.name, 'de');
+    const out: [string, Service[]][] = [
+      ['★ Favoriten', hit.filter((x) => x.favorite).sort(byArea)],
+      ['Eigene Leistungen', hit.filter((x) => !x.favorite && x.source === 'custom').sort(byArea)],
+      ['Weitere Leistungen (Standard)', hit.filter((x) => !x.favorite && x.source !== 'custom').sort(byArea)],
+    ];
+    return out.filter(([, l]) => l.length);
   }, [list.data, q]);
   return (
     <dialog ref={ref} className="modal card-modal std-modal" aria-label="Leistung aus Katalog" onClose={onClose} onClick={(e) => e.target === ref.current && ref.current?.close()}>
       <h2>Leistung aus dem Katalog</h2>
-      <div className="row" style={{ margin: '0.4rem 0' }}><Search size={16} className="muted" /><input autoFocus type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Suchen …" aria-label="Leistung suchen" style={{ flex: 1 }} /></div>
+      <div className="row" style={{ margin: '0.4rem 0' }}><Search size={16} className="muted" /><input autoFocus type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Suchen … (Name oder Fundstelle, z. B. 34 Absatz 3)" aria-label="Leistung suchen" style={{ flex: 1 }} /></div>
       <div className="std-list">
         {list.data && list.data.length === 0 && <p className="muted">Der Katalog ist leer. Lege unter <Link to="/einstellungen/leistungen" className="link">Einstellungen → Leistungen</Link> eigene an oder übernimm die Standard-Leistungen nach StBVV.</p>}
         {groups.map(([area, items]) => (
@@ -79,7 +85,7 @@ function CatalogDialog({ onClose, onPick }: { onClose: () => void; onPick: (s: S
             <h3 className="sub">{area}</h3>
             {items.map((s) => (
               <button key={s.id} type="button" className="std-row pick" onClick={() => { onPick(s); ref.current?.close(); }}>
-                <span><strong>{s.name}</strong><span className="muted small"> {s.paragraph}{s.kind === 'stbvv' ? ` · Tabelle ${s.stbvvTable} · ${rateTxt(s.tenthFrom ?? 0, s.rateBase)}–${rateTxt(s.tenthTo ?? 0, s.rateBase)}` : ` · ${eur(s.unitPriceCents)}${s.kind === 'hourly' ? ` / ${s.unit}` : ''}`}</span></span>
+                <span><strong>{s.name}</strong>{s.area && <span className="badge" style={{ marginLeft: '0.4rem' }}>{s.area}</span>}<span className="muted small"> {s.paragraph}{s.kind === 'stbvv' ? ` · Tabelle ${s.stbvvTable} · ${rateTxt(s.tenthFrom ?? 0, s.rateBase)}–${rateTxt(s.tenthTo ?? 0, s.rateBase)}` : ` · ${eur(s.unitPriceCents)}${s.kind === 'hourly' ? ` / ${s.unit}` : ''}`}</span></span>
               </button>
             ))}
           </section>

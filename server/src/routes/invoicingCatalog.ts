@@ -26,7 +26,7 @@ const serviceBody = z.object({
   name: z.string().trim().min(1, 'Bitte eine Bezeichnung angeben').max(200), description: txt(2000), area: txt(100), kind: z.enum(['fixed', 'hourly', 'stbvv']).default('fixed'), billing: z.enum(['once', 'monthly', 'yearly']).default('once'),
   unit: txt(30).default('Stk.'), unitPriceCents: z.number().int().min(0).max(1_000_000_000).default(0), taxRate: z.number().min(0).max(100).default(19),
   stbvvTable: tableEnum.nullish(), tenthFrom: z.number().min(0).max(100).nullish(), tenthTo: z.number().min(0).max(100).nullish(), tenthDefault: z.number().min(0).max(100).nullish(),
-  rateBase: z.union([z.literal(10), z.literal(20)]).default(10), valueLabel: txt(200), valueMin: z.number().min(0).nullish(), paragraph: txt(100), active: z.boolean().default(true),
+  rateBase: z.union([z.literal(10), z.literal(20)]).default(10), valueLabel: txt(200), valueMin: z.number().min(0).nullish(), paragraph: txt(100), active: z.boolean().default(true), favorite: z.boolean().default(false),
 });
 
 export function registerCatalog(app: FastifyInstance, db: Db, chefOnly: RouteShorthandOptions) {
@@ -38,7 +38,11 @@ export function registerCatalog(app: FastifyInstance, db: Db, chefOnly: RouteSho
     });
     app.patch('/invoicing/services/:id', chefOnly, async (req) => {
       const { id } = z.object({ id: uuid }).parse(req.params);
-      const [s] = await db.update(invoiceServices).set(serviceBody.partial().parse(req.body)).where(eq(invoiceServices.id, id)).returning();
+      // nur die mitgeschickten Felder ändern (partial() würde sonst Vorgabewerte wie „aktiv“ oder „Abrechnung“ zurücksetzen)
+      const sent = Object.keys((req.body ?? {}) as object);
+      const parsed = serviceBody.partial().parse(req.body) as Record<string, unknown>;
+      const patch = Object.fromEntries(Object.entries(parsed).filter(([k]) => sent.includes(k)));
+      const [s] = await db.update(invoiceServices).set(patch).where(eq(invoiceServices.id, id)).returning();
       if (!s) throw new HttpError(404, 'Leistung nicht gefunden');
       return s;
     });

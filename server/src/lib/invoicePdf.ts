@@ -68,7 +68,8 @@ export function fillText(t: string, inv: PdfInvoice): string {
 
 function footerColumns(s: InvoiceSettings): string[] {
   const c = s.company, b = s.bank;
-  const vars: Record<string, string> = { Firma: c.name, Strasse: c.street, PLZ: c.zip, Ort: c.city, IBAN: b.iban, BIC: b.bic, Bank: b.bankName, 'USt-IdNr': c.vatId, Steuernummer: c.taxNumber, Telefon: c.phone, 'E-Mail': c.email, Web: c.website };
+  const reg = [c.registerCourt, c.registerNumber].filter(Boolean).join(', ') || c.register;
+  const vars: Record<string, string> = { Handelsregister: reg, HRB: c.registerNumber, Registergericht: c.registerCourt, Firma: c.name, Strasse: c.street, PLZ: c.zip, Ort: c.city, IBAN: b.iban, BIC: b.bic, Bank: b.bankName, 'USt-IdNr': c.vatId, Steuernummer: c.taxNumber, Telefon: c.phone, 'E-Mail': c.email, Web: c.website };
   const fill = (t: string) => t.replace(/\{([^}]+)\}/g, (_, k: string) => vars[k] ?? '');
   if (!s.design.footerAuto && s.design.footerTexts.length) return s.design.footerTexts.map(fill);
   const l = (label: string, v: string) => (v ? `${label} ${v}` : '');
@@ -76,8 +77,8 @@ function footerColumns(s: InvoiceSettings): string[] {
   return [
     join(c.name + (c.legalForm ? ` ${c.legalForm}` : ''), c.street, [c.zip, c.city].filter(Boolean).join(' ')),
     join(l('Tel.', c.phone), l('E-Mail:', c.email), c.website),
-    join(l('USt-IdNr.:', c.vatId), l('Steuer-Nr.:', c.taxNumber), c.managingDirector ? `Geschäftsführung: ${c.managingDirector}` : '', c.register),
-    join(b.bankName, l('IBAN:', b.iban), l('BIC:', b.bic)),
+    join(l('USt-IdNr.:', c.vatId), l('Steuer-Nr.:', c.taxNumber), c.managingDirector ? `Geschäftsführung: ${c.managingDirector}` : '', reg),
+    join(b.bankName, l('IBAN:', b.iban.replace(/\s+/g, '').replace(/(.{4})/g, '$1 ').trim()), l('BIC:', b.bic)),
   ].filter(Boolean).slice(0, 4);
 }
 
@@ -247,10 +248,12 @@ export function renderInvoicePdf(settings: InvoiceSettings, inv: PdfInvoice, des
     const margins = doc.page.margins; const oldBottom = margins.bottom; margins.bottom = 0;
     const fy = doc.page.height - (m.bottom - 4) * MM;
     doc.moveTo(L, fy - 4).lineTo(R, fy - 4).lineWidth(0.6).strokeColor(accent).stroke();
-    const n = Math.max(1, cols.length);
-    const gw = W / n;
+    const gap = 10;
+    const weights = cols.length === 4 ? [1, 1.05, 1.15, 1.35] : cols.map(() => 1);
+    const sum = weights.reduce((a, b) => a + b, 0), usable = W - gap * (cols.length - 1);
     doc.font(F).fontSize(7).fillColor(gray);
-    cols.forEach((t, k) => doc.text(t, L + k * gw, fy, { width: gw - 8, lineGap: 1 }));
+    let fx = L;
+    cols.forEach((t, k) => { const w = (usable * weights[k]!) / sum; doc.text(t, fx, fy, { width: w, lineGap: 1.5 }); fx += w + gap; });
     if (d.showPageNumbers) doc.fontSize(7).fillColor(gray).text(`Seite ${i + 1} von ${range.count}`, L, doc.page.height - 6 * MM, { width: W, align: 'right' });
     if (inv.status === 'draft' && d.draftWatermark) {
       doc.save(); doc.rotate(-35, { origin: [doc.page.width / 2, doc.page.height / 2] });

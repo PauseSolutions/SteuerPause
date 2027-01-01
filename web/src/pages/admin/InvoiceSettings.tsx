@@ -11,7 +11,7 @@ interface Design {
   tableStyle: 'lines' | 'zebra' | 'minimal'; headerBand: boolean; marginsMm: { top: number; bottom: number; left: number; right: number }; titleSize: number; footerAuto: boolean; footerTexts: string[]; showPageNumbers: boolean; draftWatermark: boolean;
 }
 interface Settings {
-  company: { contactName: string; name: string; legalForm: string; street: string; zip: string; city: string; country: string; email: string; phone: string; website: string; vatId: string; taxNumber: string; managingDirector: string; register: string; chamber: string };
+  company: { contactName: string; name: string; legalForm: string; street: string; zip: string; city: string; country: string; email: string; phone: string; website: string; vatId: string; taxNumber: string; managingDirector: string; registerCourt: string; registerNumber: string; register: string; chamber: string };
   bank: { holder: string; iban: string; bic: string; bankName: string };
   numbering: { pattern: string; counters: Record<string, number> };
   defaults: { paymentDays: number; taxRate: number; smallBusiness: boolean; title: string; intro: string; outro: string };
@@ -96,7 +96,9 @@ export function InvoiceSettingsTab() {
             <Field invalid={noTax} label="USt-IdNr."><input value={s.company.vatId} onChange={co('vatId')} placeholder="DE123456789" maxLength={30} /></Field>
             <Field invalid={noTax} label="Steuernummer"><input value={s.company.taxNumber} onChange={co('taxNumber')} maxLength={40} /></Field>
             <Field label="Geschäftsführung"><input value={s.company.managingDirector} onChange={co('managingDirector')} /></Field>
-            <Field label="Handelsregister"><input value={s.company.register} onChange={co('register')} placeholder="z. B. AG Berlin HRB 12345" /></Field>
+            <Field label="Registergericht"><input value={s.company.registerCourt} onChange={co('registerCourt')} placeholder="z. B. Amtsgericht Köln" /></Field>
+            <Field label="HRB-Nummer"><input value={s.company.registerNumber} onChange={co('registerNumber')} placeholder="z. B. HRB 123456" /></Field>
+            <Field label="Handelsregister (frei, nur falls oben leer)"><input value={s.company.register} onChange={co('register')} placeholder="z. B. AG Berlin HRB 12345" /></Field>
             <Field label="Steuerberaterkammer / Aufsicht"><input value={s.company.chamber} onChange={co('chamber')} /></Field>
           </div>
         </Card>
