@@ -7,6 +7,7 @@ import { GreyedValue } from '../components/NoBinding';
 import { Logo } from '../Logo';
 import { ComplianceList } from '../components/ComplianceList';
 import { Card } from '../ui';
+import { AttendanceExport } from '../components/AttendanceExport';
 
 const mondayOf = (d: Date) => {
   const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -59,6 +60,8 @@ export function DashboardPage({ me }: { me: Me }) {
           <Link className="btn primary" to="/zeit"><Clock size={17} /> Zeit erfassen</Link>
         </div>
       </Card>
+
+      <AttendanceExport me={me} />
 
       <div className="grid3">
         <div className="card stat">

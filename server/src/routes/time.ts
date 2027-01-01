@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, gte, inArray, isNotNull, like, lt, ne, or } from 'drizzle-orm';
+import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, like, lt, lte, ne, or } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -11,6 +11,8 @@ import { localDate } from '../lib/dates.js';
 import { blockingMessage, dayIssues, spansOnDays } from '../lib/compliance.js';
 import { HttpError, uuid } from '../lib/http.js';
 import { assertUnlocked, getSettings, isLocked } from '../lib/settings.js';
+import { buildSheet, monthOf, renderAttendancePdf } from '../lib/attendanceSheet.js';
+import { appBase } from '../lib/mail.js';
 
 const creator = alias(users, 'creator');
 const editor = alias(users, 'editor');
@@ -184,6 +186,24 @@ export function timeRoutes(db: Db) {
   return async (app: FastifyInstance) => {
     app.addHook('preHandler', requireRole());
 
+    /** Anwesenheitsliste eines Monats als PDF: eigene Liste; Chefs auch für einzelne Mitarbeiter oder alle (eine Seite je Person) */
+    app.get('/time/export/attendance', async (req, reply) => {
+      const q = z.object({ month: z.string().refine(monthOf, 'Monat als JJJJ-MM'), userId: z.union([uuid, z.literal('all')]).optional(), source: z.enum(['start', 'zeit']).default('start') }).parse(req.query);
+      const me = req.user!;
+      let ids: string[];
+      if (q.userId === 'all') {
+        if (me.role !== 'chef') throw new HttpError(403, 'Keine Berechtigung');
+        const last = `${q.month}-31`;
+        ids = (await db.select({ id: users.id }).from(users).where(and(eq(users.archived, false), eq(users.active, true), lte(users.employmentStart, last), or(isNull(users.employmentEnd), gte(users.employmentEnd, `${q.month}-01`)))).orderBy(users.name)).map((r) => r.id);
+        if (!ids.length) throw new HttpError(404, 'In diesem Monat war niemand angestellt');
+      } else ids = [targetUser(me, q.userId)];
+      const sheets = [];
+      for (const id of ids) sheets.push(await buildSheet(db, id, q.month));
+      const base = (await appBase(db, `${req.protocol}://${req.headers.host ?? 'localhost'}`)) ?? '';
+      const pdf = await renderAttendancePdf(sheets, { createdAt: new Date(), url: `${base}/${q.source}` });
+      const who = sheets.length > 1 ? 'Alle' : sheets[0]!.userName.replace(/[^\p{L}\p{N}]+/gu, '_');
+      return reply.header('content-type', 'application/pdf').header('content-disposition', `attachment; filename="Anwesenheitsliste_${q.month}_${who}.pdf"`).send(pdf);
+    });
     app.get('/time/entries', async (req) => {
       const q = z.object({ from: z.coerce.date(), to: z.coerce.date(), userId: uuid.optional() }).parse(req.query);
       const uid = targetUser(req.user!, q.userId);
