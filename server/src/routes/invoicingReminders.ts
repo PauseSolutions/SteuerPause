@@ -12,7 +12,7 @@ import { HttpError } from '../lib/http.js';
 
 import { renderInvoicePdf, type PdfInvoice, dateDE } from '../lib/invoicePdf.js';
 
-import { getInvoiceSettings, type InvoiceSettings } from '../lib/invoiceSettings.js';
+import { getInvoiceSettings, hasMail, type InvoiceSettings } from '../lib/invoiceSettings.js';
 
 import { customerInvoiceMail, mailHint, mailReady, sendMailNow } from '../lib/mail.js';
 
@@ -131,15 +131,19 @@ export function registerReminders(app: FastifyInstance, db: Db) {
     const inv = await loadInv(id);
     const r = (await list(id)).find((x) => x.level === level);
     if (!r) throw new HttpError(404, 'Mahnung nicht gefunden');
-    const cu = inv.customer as { email?: string };
-    const to = body.to ?? cu.email ?? '';
-    if (!to) throw new HttpError(400, 'Beim Kunden ist keine E-Mail-Adresse hinterlegt. Bitte eine Adresse angeben oder das PDF laden.', 'validation');
+    const cu = inv.customer as { email?: string; name?: string; contact?: string; street?: string; zip?: string; city?: string; country?: string };
+    const settings0 = await getInvoiceSettings(db);
+    // Kunde ohne E-Mail: Papier-Mahnung – die Mail geht an das Druck-Postfach aus den Einstellungen („Bitte ausdrucken und verschicken“)
+    const print = !hasMail(cu);
+    const to = print ? settings0.workflow.printMail.trim() : (body.to ?? cu.email ?? '');
+    if (!to) throw new HttpError(400, print ? 'Dieser Kunde hat keine E-Mail-Adresse. Bitte unter Einstellungen → Rechnungen die „E-Mail-Adresse zum Ausdrucken“ eintragen oder das PDF laden.' : 'Bitte eine gültige E-Mail-Adresse angeben.', 'validation');
     if (!(await mailReady(db))) throw new HttpError(400, 'Der E-Mail-Versand ist nicht eingerichtet (Office 365 unter Einstellungen). Du kannst die Mahnung als PDF laden.', 'validation');
     const pdf = await storedPdf(inv, r);
     const company = (inv.seller as { company: InvoiceSettings['company'] } | null)?.company;
     const name = reminderName(level);
-    const subject = body.subject || `${name} zu Rechnung ${inv.number}`;
-    const text = body.body || `Guten Tag,\n\nanbei erhalten Sie die ${name} zu unserer Rechnung ${inv.number}. Bitte überweisen Sie den offenen Betrag bis zum ${dateDE(r.dueDate)}.\n\nMit freundlichen Grüßen\n${company?.name ?? ''}`;
+    const anschrift = [cu.name, cu.contact, cu.street, [cu.zip, cu.city].filter(Boolean).join(' '), cu.country && cu.country !== 'Deutschland' ? cu.country : ''].filter((x) => x && x.trim()).join('\n');
+    const subject = print ? `Bitte ausdrucken und verschicken: ${name} zu Rechnung ${inv.number} – ${cu.name ?? ''}`.slice(0, 200) : body.subject || `${name} zu Rechnung ${inv.number}`;
+    const text = print ? `Bitte ausdrucken und verschicken.\n\n${name} zu Rechnung ${inv.number}. Der Kunde hat keine E-Mail-Adresse, die Mahnung geht deshalb per Post.\n\nAnschrift:\n${anschrift}\n\nDas PDF hängt an.` : body.body || `Guten Tag,\n\nanbei erhalten Sie die ${name} zu unserer Rechnung ${inv.number}. Bitte überweisen Sie den offenen Betrag bis zum ${dateDE(r.dueDate)}.\n\nMit freundlichen Grüßen\n${company?.name ?? ''}`;
     try {
       await sendMailNow(db, customerInvoiceMail(to, subject, text, { cc: [], replyTo: company?.email || undefined, attachments: [{ name: `${level}-Mahnung_${(inv.number ?? '').replace(/[^\w.-]+/g, '_')}.pdf`, contentType: 'application/pdf', contentBase64: pdf.toString('base64') }] }));
     } catch (e) {

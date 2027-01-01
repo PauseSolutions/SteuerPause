@@ -60,6 +60,18 @@ describe('Papierrechnung (Kunde ohne E-Mail)', () => {
     const send = await call('POST', `/api/invoicing/invoices/${inv.id}/send`, { to: 'fremd@evil.example', subject: d2.subject, body: d2.body });
     expect(send.statusCode).toBe(400); expect(send.json().error).toContain('nicht eingerichtet');
   });
+  it('Mahnung an Kunden ohne E-Mail: geht an das Druck-Postfach, nie an eine fremde Adresse', async () => {
+    const inv = await invoice((await customer({ name: 'Mahn GmbH' })).id);
+    const rem = await call('POST', `/api/invoicing/invoices/${inv.id}/reminders`, { issueDate: '2027-01-15', dueDate: '2027-01-29', feeCents: 0, interestCents: 0, note: '' });
+    expect(rem.statusCode).toBeLessThan(300);
+    const s = (await call('GET', '/api/invoicing/settings')).json();
+    s.workflow.printMail = ''; await call('PUT', '/api/invoicing/settings', s);
+    const a = await call('POST', `/api/invoicing/invoices/${inv.id}/reminders/1/send`, { to: 'fremd@evil.example' });
+    expect(a.statusCode).toBe(400); expect(a.json().error).toContain('Ausdrucken');
+    s.workflow.printMail = 'sekretariat@steuer-pause.example'; await call('PUT', '/api/invoicing/settings', s);
+    const b = await call('POST', `/api/invoicing/invoices/${inv.id}/reminders/1/send`, { to: 'fremd@evil.example' });
+    expect(b.statusCode).toBe(400); expect(b.json().error).toContain('nicht eingerichtet'); // Adresse ok, aber kein Office-365-Zugang im Test
+  });
   it('ungültige E-Mail beim Kunden bleibt ein Fehler', async () => {
     const c = await customer({ name: 'Kaputt GmbH', email: 'keine-mail' });
     const r = await call('POST', '/api/invoicing/invoices', { customerId: c.id, issueDate: '2026-12-15', items: [] });

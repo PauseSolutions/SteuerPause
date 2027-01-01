@@ -49,7 +49,7 @@ export function DatevTab() {
   return (
     <>
       <Card title="DATEV-Server">
-        <p className="muted">Mandanten, Mitarbeiter und Zuständigkeiten kommen aus DATEV (DATEVconnect) und werden <strong>jede Stunde</strong> automatisch abgeglichen; mit „Jetzt abgleichen“ sofort. Hier werden sie nur gelesen und angezeigt, geändert wird ausschließlich in DATEV. Wer in DATEV für einen Mandanten zuständig ist, ist sein Betreuer und darf ihn sehen (wenn unter Einstellungen → Allgemein „Mandanten-Zugriff“ eingeschaltet ist).</p>
+        <p className="muted">Mandanten, Mitarbeiter und Zuständigkeiten kommen aus DATEV (DATEVconnect) und werden <strong>jede Stunde</strong> automatisch abgeglichen; mit „Jetzt abgleichen“ sofort. Hier werden sie nur gelesen und angezeigt, geändert wird ausschließlich in DATEV. Wer in DATEV für einen Mandanten zuständig ist, ist sein Betreuer; seine Mandanten stehen in Zeiterfassung und Rechnungen ganz oben. Alle Mitarbeiter, die mit einem DATEV-Mitarbeiter verknüpft sind, sehen alle Mandanten – außer den unter Rechteverwaltung gesperrten.</p>
         {form && (
           <form className="stack" onSubmit={(e) => { e.preventDefault(); void save(); }}>
             <label className="check" style={{ display: 'flex', gap: '.5rem' }}><input type="checkbox" checked={form.enabled} onChange={(e) => set({ enabled: e.target.checked })} /> <strong>Anbindung aktiv</strong></label>

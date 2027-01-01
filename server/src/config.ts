@@ -21,6 +21,8 @@ export const config = {
   trustProxyHops: Number(process.env.TRUST_PROXY_HOPS ?? 1),
   /** Zusätzlicher CSRF-Schutz: Schreibende Anfragen mit fremdem Origin-Header werden abgelehnt (Standard: in Produktion an) */
   originCheck: (process.env.ORIGIN_CHECK ?? (process.env.NODE_ENV === 'production' ? 'on' : 'off')) === 'on',
+  /** Anfragen pro Minute und IP an /api (0 = aus; Standard: in Produktion 1500) */
+  globalRateMax: Number(process.env.GLOBAL_RATE_MAX ?? (process.env.NODE_ENV === 'production' ? 1500 : 0)),
   loginRateMax: Number(process.env.LOGIN_RATE_MAX ?? 10),
   webDist: process.env.WEB_DIST ?? new URL('../../web/dist', import.meta.url).pathname,
 };

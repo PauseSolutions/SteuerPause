@@ -66,7 +66,7 @@ export function InvoiceList() {
         <div className="abs-title"><h2>Rechnungen</h2><span className="muted small">Rechnungen schreiben, zur Freigabe abgeben, freigeben und versenden</span></div>
         <button type="button" className="btn primary" disabled={ready.data ? !ready.data.ready : false} onClick={() => setPick(true)}><Plus size={17} /> Neue Rechnung</button>
       </div>
-      {ready.data && !ready.data.ready && <p className="notice" role="alert">Neue Rechnungen sind erst möglich, wenn die Angaben für die E-Rechnung vollständig sind. Es fehlen: <strong>{ready.data.missing.join(', ')}</strong>. <Link to="/einstellungen/rechnungen" className="link">Zu den Einstellungen</Link></p>}
+      {ready.data && !ready.data.ready && <p className="notice" role="alert">Neue Rechnungen sind erst möglich, wenn die Pflichtangaben der Rechnung vollständig sind. Es fehlen: <strong>{ready.data.missing.join(', ')}</strong>. <Link to="/einstellungen/rechnungen" className="link">Zu den Einstellungen</Link></p>}
       <div className="abs-kpis inv-kpis">
         <div className="kpi"><div className="muted small">Offen</div><div className="big">{eur(s?.openCents ?? 0)}</div><div className="muted small">{s?.openCount ?? 0} Rechnungen</div></div>
         <div className="kpi"><div className="muted small">Überfällig</div><div className={`big ${s?.overdueCount ? 'neg' : ''}`}>{eur(s?.overdueCents ?? 0)}</div><div className="muted small">{s?.overdueCount ?? 0} Rechnungen</div></div>

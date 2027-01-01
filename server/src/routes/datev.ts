@@ -53,7 +53,7 @@ export function datevRoutes(db: Db) {
         const hints: string[] = [];
         if (r.rawClients && !r.clients.length) hints.push('Die Mandanten haben keine erkennbare Nummer/Name – Feldnamen siehe Rohdaten.');
         if (rs.error) hints.push(`Zuständigkeiten sind nicht abrufbar (${rs.error}). Ohne sie kennt die App keine Zugriffsrechte aus DATEV; der Pfad steht unter „Erweitert“.`);
-        else if (rs.fetched && !rs.withData) hints.push(`Bei den ersten ${rs.fetched} Mandanten ist in DATEV niemand als zuständig eingetragen. Solange das so ist, sehen Mitarbeiter bei eingeschaltetem „Mandanten-Zugriff“ keine Mandanten.`);
+        else if (rs.fetched && !rs.withData) hints.push(`Bei den ersten ${rs.fetched} Mandanten ist in DATEV niemand als zuständig eingetragen. Solange das so ist, gibt es keine „eigenen“ Mandanten, die oben stehen – sehen können alle verknüpften Mitarbeiter trotzdem alle.`);
         if (r.employeesError) hints.push(`Mitarbeiterliste nicht abrufbar (${r.employeesError}).`);
         const message = `Verbindung steht: ${r.clients.length} Mandanten, ${r.employees.length} Mitarbeiter. Zuständigkeiten: ${rs.withData} von ${rs.fetched} geprüften Mandanten haben Zuständige.`;
         return { ok: true, message, clients: r.clients.length, employees: r.employees.length, responsibilities: rs, hints, sample: r.sample, responsibilitySample: r.clients.filter((c) => c.access?.length).slice(0, 3).map((c) => ({ number: c.number, name: c.name, zustaendig: c.access!.map((p) => p.name) })) };

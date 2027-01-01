@@ -32,7 +32,12 @@ export async function buildApp(db: Db, opts: { logger?: boolean | { level: strin
 
   await app.register(helmet, { contentSecurityPolicy: { directives: { upgradeInsecureRequests: null, defaultSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'"], imgSrc: ["'self'", 'data:', 'blob:'], frameSrc: ["'self'", 'blob:'], objectSrc: ["'self'", 'blob:'] } } });
   await app.register(cookie);
-  await app.register(rateLimit, { global: false });
+  // Großzügige Grundbegrenzung je IP (Schutz vor Überlastung); Anmeldung & Co. haben zusätzlich ihre strengen Grenzen
+  await app.register(rateLimit, config.globalRateMax > 0 ? { global: true, max: config.globalRateMax, timeWindow: '1 minute', allowList: (req) => !req.url.startsWith('/api/') } : { global: false });
+  // Antworten der Schnittstelle (Rechnungen, Zeiten, Personen …) gehören nicht in Browser- oder Proxy-Caches
+  app.addHook('onSend', async (req, reply) => {
+    if (req.url.startsWith('/api/') && !reply.hasHeader('cache-control')) reply.header('cache-control', 'no-store');
+  });
 
   // CSRF, zweite Verteidigungslinie (neben SameSite=Lax): Browser senden bei fremden Seiten einen Origin-Header, der nicht zum Host passt.
   // Apps mit Bearer-Token senden keinen Origin und sind nicht betroffen.

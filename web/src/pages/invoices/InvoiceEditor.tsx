@@ -271,7 +271,7 @@ export function InvoiceEditor({ me }: { me: Me }) {
             <label className="field" style={{ gridColumn: '1 / -1' }}><span>Einleitung</span><textarea rows={3} value={f.intro} onChange={(e) => set('intro', e.target.value)} maxLength={3000} /></label>
           </div>
 
-          {selCust?.missing?.length ? <p className="notice" role="alert">Rechnung an „{selCust.name}“ ist noch nicht möglich – für die E-Rechnung fehlen beim Kunden: <strong>{selCust.missing.join(', ')}</strong>. <Link to="/rechnungen/kunden" className="link">Kunden ergänzen</Link></p> : null}
+          {selCust?.missing?.length ? <p className="notice" role="alert">Rechnung an „{selCust.name}“ ist noch nicht möglich – beim Kunden fehlen: <strong>{selCust.missing.join(', ')}</strong>. <Link to="/rechnungen/kunden" className="link">Kunden ergänzen</Link></p> : null}
           {selCust && !selCust.missing?.length && !selCust.email?.trim() && (
             <p className="notice tip" role="status"><span><strong>Papierrechnung:</strong> „{selCust.name}“ hat keine E-Mail-Adresse. Die Rechnung wird deshalb <strong>keine E-Rechnung</strong> (normales PDF). Beim Versenden geht sie {settings.data?.workflow.printMail ? <>an <strong>{settings.data.workflow.printMail}</strong> zum Ausdrucken („Bitte ausdrucken und verschicken“)</> : <>zum Ausdrucken an eine Adresse, die noch fehlt – bitte unter <Link to="/einstellungen/rechnungen" className="link">Einstellungen → Rechnungen</Link> eintragen</>}.</span></p>
           )}
