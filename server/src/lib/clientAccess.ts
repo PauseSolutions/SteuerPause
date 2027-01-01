@@ -6,22 +6,22 @@ import { nameKey } from './datev.js';
 import { HttpError } from './http.js';
 
 type Role = 'chef' | 'ma';
+const roleOf = (user: Pick<AuthUser, 'role'>): Role => (user.role === 'chef' ? 'chef' : 'ma');
 
 /**
- * Wer Mandanten sehen darf: Jede Rolle (Chef / MA) hat eine Sperrliste (Rechteverwaltung) – gesperrte Mandanten sind unsichtbar,
- * darauf lässt sich keine Zeit buchen, keine Rechnung erstellen und keine vorhandene Rechnung ansehen.
- * Ist DATEV angebunden, sehen Mitarbeiter ohne Verknüpfung zu einem DATEV-Mitarbeiter gar keine Mandanten (auch nicht „Intern“).
- * Die in DATEV für sie zuständigen Mandanten stehen zuerst. (DATEVconnect liefert keine Mandantenberechtigungen.)
+ * Alle sehen alle Mandanten (Zeiterfassung und Rechnungen) – außer denen, die für ihre Rolle (Chef / MA) gesperrt sind
+ * (Rechteverwaltung). Die in DATEV für die Person zuständigen Mandanten stehen nur zuerst.
+ * Ausnahme: Ist DATEV angebunden und ein Mitarbeiter nicht mit einem DATEV-Mitarbeiter verknüpft, sieht und bucht er nur „Intern“.
  */
-export type ClientScope = { kind: 'all' | 'none'; role: Role };
+export type ClientScope = { role: Role; internalOnly: boolean };
 
 export async function clientScope(db: Db, user: Pick<AuthUser, 'id' | 'role'>): Promise<ClientScope> {
-  const role: Role = user.role === 'chef' ? 'chef' : 'ma';
-  if (role === 'chef') return { kind: 'all', role };
+  const role = roleOf(user);
+  if (role === 'chef') return { role, internalOnly: false };
   const [datev] = await db.select({ on: datevIntegration.enabled }).from(datevIntegration);
-  if (!datev?.on) return { kind: 'all', role };
+  if (!datev?.on) return { role, internalOnly: false };
   const [linked] = await db.select({ id: datevStaff.id }).from(datevStaff).where(eq(datevStaff.userId, user.id)).limit(1);
-  return { kind: linked ? 'all' : 'none', role };
+  return { role, internalOnly: !linked };
 }
 
 /** „Meine“ Mandanten: ich bin Betreuer oder in DATEV mitzuständig */
@@ -38,7 +38,8 @@ const blocked = (role: Role, clientIdCol: SQL | AnyColumn): SQL => sql`(
   ))`;
 
 /** Bedingung für Abfragen auf `clients` */
-export const visibleClients = (scope: ClientScope): SQL => (scope.kind === 'none' ? sql`false` : sql`not ${blocked(scope.role, clients.id)}`);
+export const visibleClients = (scope: ClientScope): SQL =>
+  scope.internalOnly ? sql`(${clients.kind} = 'internal' and not ${blocked(scope.role, clients.id)})` : sql`not ${blocked(scope.role, clients.id)}`;
 
 /** Bedingung für Abfragen auf `invoices`: Rechnungen an gesperrte Mandanten sind unsichtbar */
 export const visibleInvoices = (role: Role): SQL =>
@@ -47,7 +48,6 @@ export const visibleInvoices = (role: Role): SQL =>
 /** Bedingung für Abfragen auf `invoice_customers` */
 export const visibleCustomers = (role: Role): SQL => sql`not ${blocked(role, invoiceCustomers.clientId)}`;
 
-const roleOf = (user: Pick<AuthUser, 'role'>): Role => (user.role === 'chef' ? 'chef' : 'ma');
 
 /** Wirft 404 (wie bei einem unbekannten Mandanten), wenn die Person diesen Mandanten nicht sehen darf */
 export async function assertClientAccess(db: Db, user: Pick<AuthUser, 'id' | 'role'>, clientId: string) {

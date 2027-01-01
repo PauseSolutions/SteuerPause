@@ -4,7 +4,7 @@ import { createDb, type DbHandle } from '../src/db/index.js';
 import { clientAccess, datevStaff, users } from '../src/db/schema.js';
 import { createSession, hashPassword } from '../src/lib/auth.js';
 
-/* Mandanten-Zugriff: Mitarbeiter sehen nur Betreute und Freigegebene; mit DATEV nur, wenn mit einem DATEV-Mitarbeiter verknüpft */
+/* Mandanten-Zugriff: alle sehen alle (eigene zuerst); mit DATEV sehen nicht verknüpfte Mitarbeiter nur Intern; Rollen-Sperren gesondert */
 let h: DbHandle, app: Awaited<ReturnType<typeof buildApp>>, chef: Record<string, string>, ma: Record<string, string>, maId: string;
 const ids: Record<string, string> = {};
 beforeAll(async () => {
@@ -27,23 +27,26 @@ describe('Mandanten-Zugriff', () => {
   it('ohne DATEV: alle sehen alle', async () => {
     expect(await names()).toEqual(expect.arrayContaining(['Eigener AG', 'Freigegeben AG', 'Fremd AG']));
   });
-  it('mit DATEV: ohne Verknüpfung zu einem DATEV-Mitarbeiter sieht man gar nichts, mit Verknüpfung alles (eigene zuerst)', async () => {
+  it('mit DATEV: ohne Verknüpfung zu einem DATEV-Mitarbeiter nur „Intern“, mit Verknüpfung alle Mandanten (eigene zuerst)', async () => {
     await call('PATCH', `/api/clients/${ids['80001']}`, { ownerId: maId }, chef);
     await h.db.insert(clientAccess).values({ clientId: ids['80002']!, userId: maId }); // wie vom DATEV-Abgleich gesetzt
     await call('PUT', '/api/integrations/datev', { enabled: true, baseUrl: 'http://127.0.0.1:9/datev/api', username: '', verifyTls: true, responsibleField: '' }, chef);
-    expect(await names()).toEqual([]);
-    expect((await call('GET', `/api/clients/${ids['80003']}/services`)).statusCode).toBe(404);
+    const kinds = async () => (await call('GET', '/api/clients?limit=100')).json().items.map((c: { kind: string }) => c.kind);
+    expect([...new Set(await kinds())]).toEqual(['internal']); // nicht verknüpft: nur Intern
     const svc = (await call('GET', `/api/clients/${ids['80003']}/services`, undefined, chef)).json()[0];
-    const book = () => call('POST', '/api/time/entries', { clientId: ids['80003'], serviceId: svc.id, description: 'x', startedAt: '2026-06-01T08:00:00Z', endedAt: '2026-06-01T09:00:00Z' });
-    expect((await book()).statusCode).toBe(404);
-    expect((await call('GET', '/api/clients/recent')).json()).toEqual([]);
+    let hour = 6;
+    const book = (clientId: string, serviceId: string) => call('POST', '/api/time/entries', { clientId, serviceId, description: 'x', startedAt: `2026-06-01T0${hour}:00:00Z`, endedAt: `2026-06-01T0${hour++}:30:00Z` });
+    expect((await call('GET', `/api/clients/${ids['80003']}/services`)).statusCode).toBe(404);
+    expect((await book(ids['80003']!, svc.id)).statusCode).toBe(404);
+    const intern = (await call('GET', '/api/clients?limit=100')).json().items[0];
+    const cat = (await call('GET', `/api/clients/${intern.id}/services`)).json()[0];
+    expect((await book(intern.id, cat.id)).statusCode).toBe(201); // auf Intern buchen geht
 
     await h.db.insert(datevStaff).values({ datevKey: '7', name: 'Mitarbeiter, Max', userId: maId });
-    const all = await names();
-    expect(all).toEqual(expect.arrayContaining(['Eigener AG', 'Freigegeben AG', 'Fremd AG']));
+    expect(await names()).toEqual(expect.arrayContaining(['Eigener AG', 'Freigegeben AG', 'Fremd AG']));
     const ordered = (await call('GET', '/api/clients?limit=100')).json().items.map((c: { name: string }) => c.name);
     expect(ordered.indexOf('Fremd AG')).toBeGreaterThan(Math.max(ordered.indexOf('Eigener AG'), ordered.indexOf('Freigegeben AG')));
-    expect((await call('GET', `/api/clients/${ids['80003']}/services`)).statusCode).toBe(200);
+    expect((await book(ids['80003']!, svc.id)).statusCode).toBe(201);
     expect(await names(chef)).toContain('Fremd AG');
   });
   it('mit angebundenem DATEV sind Mandanten nur lesbar (kein Anlegen, Ändern, Löschen, keine Freigaben von Hand)', async () => {
